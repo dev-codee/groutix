@@ -328,16 +328,36 @@ type JobMatchingInput = {
   additionalBalconies?: QuoteBalcony[];
 };
 
-export function getMatchedQuoteItemsForLead(lead: JobMatchingInput & {
+type QuoteMatchingInput = JobMatchingInput & {
   checklist?: ChecklistDoc;
   checklistSubmittedAt?: string;
   additionalShowers?: AdditionalShower[];
-}, templates: ServiceTemplate[] = SERVICE_TEMPLATES): MatchedQuoteItem[] {
+};
+
+export function getMatchedQuoteItemsForLead(lead: QuoteMatchingInput, templates: ServiceTemplate[] = SERVICE_TEMPLATES): MatchedQuoteItem[] {
+  return getQuoteMatchesForLead(lead, templates).items;
+}
+
+function findAreaTemplate(area: string, templates: ServiceTemplate[]) {
+  const name = area.trim().toUpperCase();
+  if (!name) return null;
+  const matches = templates.filter(template => template.code && template.service.trim().toUpperCase() === name);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export function getQuoteMatchesForLead(lead: QuoteMatchingInput, templates: ServiceTemplate[] = SERVICE_TEMPLATES) {
   const detailed = lead.checklist;
   const newerJobChecklist = lead.quoteChecklist && detailed?.submittedAt && lead.checklistSubmittedAt
     && lead.checklistSubmittedAt > detailed.submittedAt;
   const detailedItems = detailed?.answers && !newerJobChecklist ? checklistToQuoteItems(detailed.answers, lead) : [];
   const primaryItems = detailedItems.length ? detailedItems.map(item => {
+    if (!item.code && item.matchedFrom === "Checklist: additional area") {
+      const template = findAreaTemplate(item.service, templates);
+      if (template) return {
+        ...item, templateNo: template.no, code: template.code, service: template.service,
+        scope: [template.scope, item.scope].filter(Boolean).join("\n"), price: template.price,
+      };
+    }
     const template = templates.find(row => row.no === item.templateNo && row.code === item.code);
     if (!template) return item;
     const original = SERVICE_TEMPLATES.find(row => row.no === item.templateNo && row.code === item.code);
@@ -360,7 +380,14 @@ export function getMatchedQuoteItemsForLead(lead: JobMatchingInput & {
       scope: [area, balconyDetails, item.scope].filter(Boolean).join("\n"),
     }));
   });
-  return [...primaryItems, ...additionalItems];
+  const availableCodes = new Set(templates.map(template => template.code.trim().toUpperCase()).filter(Boolean));
+  const items: MatchedQuoteItem[] = [];
+  const unmatched: string[] = [];
+  for (const item of [...primaryItems, ...additionalItems]) {
+    if (availableCodes.has(item.code.trim().toUpperCase())) items.push(item);
+    else unmatched.push(item.service);
+  }
+  return { items, unmatched: [...new Set(unmatched)] };
 }
 
 function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): MatchedQuoteItem[] {
@@ -387,7 +414,7 @@ function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): Ma
   const jobTemplate = checklist && groutWork
     ? isShower ? jobShowerTemplate(answer, findJobTemplate) : findJobTemplate("BALCONY")
     : null;
-  const siliconeItems = isShower && work === "silicone only"
+  const siliconeItems = isShower && (work === "silicone only" || work === "grout and silicone")
     ? (["verticalJoints", "horizontalJoints"] as const).flatMap((key) => {
       const joint = key === "verticalJoints" ? "V" : "H";
       const sides = checklist?.[key];
@@ -396,14 +423,15 @@ function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): Ma
     : [];
   const matchingService = jobTemplate?.code || lead.service || lead.enquiry || "";
   const useCustomScope = Boolean(unscopedRequest || (checklist && !jobTemplate));
-  const customerServices = useCustomScope ? siliconeItems : parseCustomerServices(matchingService);
+  const customerServices = [...(useCustomScope ? [] : parseCustomerServices(matchingService)), ...siliconeItems];
   const areas = lead.areas || "";
   const items: MatchedQuoteItem[] = [];
   const usedTemplateCodes = new Set<string>();
 
   for (const svc of customerServices) {
-    const standard = jobTemplate ? null : findBestTemplateForService(svc, areas);
-    const matched = jobTemplate || byCode(svc.toUpperCase()) || (standard && templates.find(row => row.no === standard.no && row.code === standard.code));
+    const standard = findBestTemplateForService(svc, areas);
+    const matched = (jobTemplate?.code === svc ? jobTemplate : null) || byCode(svc.toUpperCase())
+      || (standard && templates.find(row => row.no === standard.no && row.code === standard.code));
 
     if (matched) {
       if (usedTemplateCodes.has(matched.code)) continue;
@@ -431,7 +459,7 @@ function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): Ma
     }
   }
 
-  if (useCustomScope && siliconeItems.length === 0) {
+  if (useCustomScope && (work !== "silicone only" || siliconeItems.length === 0)) {
     items.push({
       templateNo: "",
       code: "",
@@ -465,8 +493,7 @@ function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): Ma
 
   const additionalAreas = Array.isArray(checklist?.additional) ? checklist.additional : savedAreas.slice(1);
   for (const area of additionalAreas) {
-    const exact = templates.filter(template => template.service.trim().toLowerCase() === area.trim().toLowerCase());
-    const matched = exact.length === 1 ? exact[0] : null;
+    const matched = findAreaTemplate(area, templates);
     items.push({
       templateNo: matched?.no ?? "", code: matched?.code ?? "", service: matched?.service ?? `${area} — additional work`,
       scope: matched?.scope ?? "Confirm work and price from customer photos or inspection.",
@@ -490,7 +517,7 @@ function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): Ma
       const selected = Array.isArray(areaActions) && areaActions.length
         ? areaActions
         : saved?.[2].match(/repair|replace/g) || generalActions;
-      const actions = Array.isArray(selected) ? selected : selected ? [selected] : [legacyCondition];
+      const actions = Array.isArray(selected) ? selected : selected ? [selected] : [];
       const distinctActions = [...new Set(actions.map(value => value.toLowerCase()))];
       let code = "";
       if (distinctActions.length === 1 && !count.endsWith("+")) {
@@ -499,7 +526,7 @@ function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): Ma
       }
       const group = tileGroups.get(code) ?? { qty: 0, details: [] };
       group.qty += Number.parseInt(count, 10);
-      group.details.push(`${count} ${area} tiles (${actions.join(", ")})`);
+      group.details.push(`${count} ${area} tiles${actions.length ? ` (${actions.join(", ")})` : ""}`);
       tileGroups.set(code, group);
     }
 
@@ -519,19 +546,6 @@ function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): Ma
         matchedFrom: `Customer condition: ${detail}`,
       });
     }
-  }
-
-  // Fallback if no services were specified
-  if (items.length === 0) {
-    const defaultTemplate = SERVICE_TEMPLATES.find((x) => x.code === "MB-SS-WF-SH-EG") || SERVICE_TEMPLATES[0];
-    items.push({
-      templateNo: defaultTemplate.no,
-      code: defaultTemplate.code,
-      service: lead.service || defaultTemplate.service,
-      scope: defaultTemplate.scope,
-      price: Number(defaultTemplate.price) || 0,
-      qty: 1,
-    });
   }
 
   return items;

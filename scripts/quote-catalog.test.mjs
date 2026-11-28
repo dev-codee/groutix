@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadTs } from "./test-ts-loader.mjs";
 
 const { SERVICE_TEMPLATES, bestTemplateForTask } = loadTs("lib/serviceTemplates.ts");
-const { findBestTemplateForService, getMatchedQuoteItemsForLead, parseCustomerServices } = loadTs("lib/serviceMatching.ts");
+const { findBestTemplateForService, getMatchedQuoteItemsForLead, getQuoteMatchesForLead, parseCustomerServices } = loadTs("lib/serviceMatching.ts");
 const { customerQuoteLead } = loadTs("lib/customerQuoteSelection.ts");
 const { normalizeJobChecklist, jobChecklistText, parseAdditionalShowers } = loadTs("lib/quoteJobChecklist.ts");
 
@@ -22,10 +22,10 @@ test("each additional shower keeps its own answers, quantities and line items in
   const summary = jobChecklistText(lead.quoteChecklist, lead.leaking, [], lead.additionalShowers);
   assert.match(summary, /Additional shower 1\nShower leakage: Yes[\s\S]*Leakage notes: Leak by the door/);
   assert.match(summary, /Additional shower 2\nShower leakage: No\nShower areas: Main bathroom shower[\s\S]*Balcony area: 8 m²/);
-  const items = getMatchedQuoteItemsForLead(lead);
-  assert.deepEqual(Array.from(items, item => [item.code, item.qty]), [["EN-SS-FO-EG", 1], ["EN-SS-FO-EG", 1], ["TILE REPAIR", 2], ["C-V-I", 1], ["", 1]]);
+  const { items, unmatched } = getQuoteMatchesForLead(lead);
+  assert.deepEqual(Array.from(items, item => [item.code, item.qty]), [["EN-SS-FO-EG", 1], ["EN-SS-FO-EG", 1], ["TILE REPAIR", 2], ["C-V-I", 1]]);
   assert.match(items[1].scope, /^Additional shower 1 · Ensuite shower/);
-  assert.match(items[4].scope, /^Additional shower 2 · Main bathroom shower\n8 m² · Leaking: No · Tile sizes: Large/);
+  assert.deepEqual(Array.from(unmatched), ["Balcony — additional work"]);
 });
 
 test("the additional area checklist can save a standalone balcony and match a balcony item", () => {
@@ -54,42 +54,40 @@ test("selecting a quote version keeps saved answers and matches repair and repla
     assert.equal(byCode.get("CT - GROUTIX TO SUPPLY & INSTALL"), 1);
     assert.equal(byCode.get("TILE REPAIR"), 2);
   }
-  const older = getMatchedQuoteItemsForLead({ service: "Shower Grout and silicone", areas: "Ensuite shower" });
-  assert.equal(older[0].code, "");
-  assert.match(older[0].scope, /Ensuite shower.*Confirm work/);
+  const older = getQuoteMatchesForLead({ service: "Shower Grout and silicone", areas: "Ensuite shower" });
+  assert.equal(older.items.length, 0);
+  assert.deepEqual(Array.from(older.unmatched), ["Shower Grout and silicone"]);
 });
 
-test("auto-match uses submitted detailed pages and keeps a partial balcony scope for review", () => {
-  const items = getMatchedQuoteItemsForLead({
+test("auto-match flags a partial balcony scope for review without creating a line item", () => {
+  const { items, unmatched } = getQuoteMatchesForLead({
     service: "Shower Grout and silicone",
     checklist: { answers: { pages: [
       { id: "shower", service: "Shower", areaName: "Ensuite", showerType: "SS", workRequired: "FO", groutPreference: "EG" },
       { id: "balcony", service: "Balcony", areaName: "Rear balcony", balconyWork: ["Perimeter resealing only"] },
     ] } },
   });
-  assert.deepEqual(Array.from(items, item => item.code), ["EN-SS-FO-EG", ""]);
-  assert.match(items[1].scope, /Perimeter resealing only/);
+  assert.deepEqual(Array.from(items, item => item.code), ["EN-SS-FO-EG"]);
+  assert.deepEqual(Array.from(unmatched), ["Rear balcony — review"]);
 });
 
-test("website checklist suggests the matching shower scope and separate extra work", () => {
-  const items = getMatchedQuoteItemsForLead({ service: "Shower Grout and silicone", areas: "Ensuite shower", quoteChecklist: { location: "Ensuite shower", work: "Grout and silicone", showerType: "Double", showerScope: "Walls and floor", wallHeight: "To ceiling", wallTiles: "2", floorTiles: "None", additional: ["Vanity"] } });
-  assert.ok(items.some(item => item.code.startsWith("EN-DS-WF-TC-")));
-  assert.ok(items.some(item => item.service.includes("Vanity")));
-  assert.ok(items.some(item => item.service.toLowerCase().includes("tile")));
+test("website checklist matches specific codes and flags areas without an applicable code", () => {
+  const { items, unmatched } = getQuoteMatchesForLead({ quoteChecklist: {
+    location: "Ensuite shower", work: "Grout and silicone", showerType: "Double", showerScope: "Walls and floor", wallHeight: "To ceiling",
+    verticalJoints: ["Outside"], wallTiles: "2", wallTileActions: ["Repair"], floorTiles: "1", additional: ["Kitchen", "Bathtub"],
+  } });
+  assert.deepEqual(Array.from(items, item => [item.code, item.qty]), [["EN-DS-WF-TC-EG", 1], ["C-V-O", 1], ["TILE REPAIR", 2]]);
+  assert.deepEqual(Array.from(unmatched), ["Kitchen — additional work", "Bathtub — additional work", "Tile work — confirm scope and quantity"]);
 });
 
 test("silicone-only checklist does not suggest a regrouting template", () => {
   const items = getMatchedQuoteItemsForLead({ service: "Shower Silicone only", quoteChecklist: { location: "Main bathroom shower", work: "Silicone only", showerScope: "Walls and floor", siliconeJoints: "Both", additional: [] } });
-  assert.equal(items.length, 1);
-  assert.equal(items[0].code, "");
-  assert.match(items[0].service, /Silicone only/);
+  assert.equal(items.length, 0);
 });
 
 test("a grout-only checklist without a shower size stays manual when the catalog scopes differ", () => {
   const items = getMatchedQuoteItemsForLead({ quoteChecklist: { location: "Ensuite shower", work: "Grout only", showerScope: "Floor only", additional: [] } });
-  assert.equal(items.length, 1);
-  assert.equal(items[0].code, "");
-  assert.match(items[0].service, /Grout only/);
+  assert.equal(items.length, 0);
 });
 
 test("main bathroom floor-only grout matches the catalog floor scope and keeps the bundled price out", () => {
@@ -102,8 +100,7 @@ test("main bathroom floor-only grout matches the catalog floor scope and keeps t
   assert.match(items[0].scope, /Removal of existing grout from the floor tiles/);
   assert.doesNotMatch(items[0].scope, /SILICONE WORK|Installation of premium sanitary/);
   assert.equal(items[0].price, 0);
-  assert.equal(items[1].code, "");
-  assert.match(items[1].service, /Kitchen/);
+  assert.equal(items.length, 1);
 
   const savedGrout = { ...floor, no: "custom-grout", service: "Main bathroom floor grout only", scope: "Remove and replace grout on the shower floor.", price: 580 };
   const savedKitchen = { no: "custom-kitchen", code: "KITCHEN", service: "Kitchen", scope: "Regrout the tiled kitchen floor.", price: 420 };
@@ -125,17 +122,13 @@ test("combined grout and silicone work uses the saved price and scope for the ma
   assert.equal(item.scope, "Saved floor scope");
   assert.equal(item.price, 990);
 });
-test("older grout-only leads suggest the requested scope and saved tile counts", () => {
-  const items = getMatchedQuoteItemsForLead({
+test("older grout-only leads match explicit tile work and flag unscoped requests", () => {
+  const { items, unmatched } = getQuoteMatchesForLead({
     service: "Shower Grout only", areas: "Main bathroom shower, Balcony, Kitchen",
     damagedTiles: "2 wall Replace, 2 floor Replace",
   });
-  assert.equal(items[0].service, "Shower Grout only");
-  assert.equal(items[0].code, "");
-  assert.match(items[0].scope, /Main bathroom shower/);
-  assert.equal(items[1].service, "Balcony — additional work");
-  assert.equal(items[2].service, "Kitchen — additional work");
-  assert.equal(items[3].qty, 4);
+  assert.deepEqual(Array.from(unmatched), ["Shower Grout only", "Balcony — additional work", "Kitchen — additional work"]);
+  assert.deepEqual(Array.from(items, item => [item.code, item.qty]), [["CT - GROUTIX TO SUPPLY & INSTALL", 4]]);
 });
 
 const byCode = code => SERVICE_TEMPLATES.find(item => item.code === code);
@@ -287,7 +280,7 @@ test("automatic recommendations use codes after rows move, including specified s
     ["Single shower walls to pan to ceiling epoxy", "Main bathroom", "MB-SS-WP-TC-EG"],
   ];
   for (const [service, area, code] of cases) assert.equal(findBestTemplateForService(service, area).code, code, service);
-  assert.equal(getMatchedQuoteItemsForLead({})[0].code, "MB-SS-WF-SH-EG");
+  assert.equal(getMatchedQuoteItemsForLead({}).length, 0);
   const items = getMatchedQuoteItemsForLead({ service: "CT - (CLIENT TO SOURCE)", damagedTiles: "Cracked tiles" });
   assert.equal(items.length, 1, "do not duplicate an existing tile-repair code");
 });
@@ -318,13 +311,12 @@ test("natural requests select the actual surface and screen joint from the revis
   }
 });
 
-test("requests without a suitable catalog scope stay custom rather than picking different work", () => {
+test("requests without a suitable catalog scope are flagged for review", () => {
   for (const service of ["Silicone Replacement", "Double shower walls only to ceiling polymer"]) {
     assert.equal(findBestTemplateForService(service, "Main Bathroom"), null, service);
-    const item = getMatchedQuoteItemsForLead({ service, message: "Requested work details" })[0];
-    assert.equal(item.code, "");
-    assert.equal(item.service, service);
-    assert.equal(item.scope, "Requested work details");
+    const { items, unmatched } = getQuoteMatchesForLead({ service, message: "Requested work details" });
+    assert.equal(items.length, 0);
+    assert.deepEqual(Array.from(unmatched), [service]);
   }
 });
 

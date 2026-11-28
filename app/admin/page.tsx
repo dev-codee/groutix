@@ -136,7 +136,8 @@ import {
 } from "@/lib/serviceTemplates";
 import {
   parseCustomerServices,
-  getMatchedQuoteItemsForLead
+  getMatchedQuoteItemsForLead,
+  getQuoteMatchesForLead
 } from "@/lib/serviceMatching";
 import { checklistRequestText } from "@/lib/checklistOptions";
 import { jobChecklistText } from "@/lib/quoteJobChecklist";
@@ -508,8 +509,8 @@ export default function CrmDashboardPage() {
   const [activeQuoteLead, setActiveQuoteLead] = useState<Lead | null>(null);
   const [quoteMatchTemplates, setQuoteMatchTemplates] = useState(SERVICE_TEMPLATES);
   const [quoteMatchLibraryUnavailable, setQuoteMatchLibraryUnavailable] = useState(false);
-  const suggestedQuoteItems = useMemo(
-    () => activeQuoteLead ? getMatchedQuoteItemsForLead(activeQuoteLead, quoteMatchTemplates) : [],
+  const quoteMatches = useMemo(
+    () => activeQuoteLead ? getQuoteMatchesForLead(activeQuoteLead, quoteMatchTemplates) : { items: [], unmatched: [] },
     [activeQuoteLead, quoteMatchTemplates],
   );
   const writtenQuoteChecklist = activeQuoteLead && jobChecklistText(
@@ -5190,15 +5191,18 @@ export default function CrmDashboardPage() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setQuoteItems(suggestedQuoteItems)}
-                          disabled={suggestedQuoteItems.length === 0}
+                          onClick={() => setQuoteItems(quoteMatches.items)}
+                          disabled={quoteMatches.items.length === 0}
                           className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-[11px] hover:bg-blue-700 transition-colors shadow-2xs cursor-pointer"
-                          title="Replace the current quote items with all suggestions"
+                          title="Replace the current quote items with the matching item codes"
                         >
                           Auto-Match All Items
                         </button>
                       </div>
                       {quoteMatchLibraryUnavailable && <p role="status" className="text-xs text-amber-800">Saved library prices are unavailable. Check prices before sending.</p>}
+                      {quoteMatches.unmatched.length > 0 && (
+                        <p className="text-xs text-amber-800"><strong>No matching item code</strong> · {quoteMatches.unmatched.join(", ")}</p>
+                      )}
 
                       <section className="space-y-2 rounded-lg border border-blue-200 bg-white p-3 text-xs text-slate-700">
                         <h4 className="font-bold text-slate-900">Customer checklist</h4>

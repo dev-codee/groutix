@@ -218,14 +218,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (photos.length) await appendSubmissionPhotos(id, photos);
 
   const additions = checklistToQuoteItems(answers, lead);
+  const matchedItems = additions.filter(item => item.code);
   const services = checklistServiceNames(additions);
   const requestText = checklistRequestText(answers);
 
   // Never overwrite the items of an already-accepted quote.
   const locked = Boolean(lead.quoteAcceptedAt || lead.quoteSignedAt);
-  const quoteItems = locked ? undefined : mergeQuoteItems(lead.quoteItems, additions);
+  const quoteItems = locked || !matchedItems.length ? undefined : mergeQuoteItems(lead.quoteItems, matchedItems);
 
   await recordChecklistSubmission(id, answers, { services, requestText, quoteItems });
 
-  return NextResponse.json({ ok: true, services, items: additions });
+  return NextResponse.json({ ok: true, services, items: matchedItems });
 }
