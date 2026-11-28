@@ -37,6 +37,7 @@ interface TemplatePickerProps {
   selectedTemplateCode?: string;
   onSelectTemplate: (template: ServiceTemplate | null) => void;
   buttonLabel?: string;
+  emptyLabel?: string;
   triggerClassName?: string;
   modalTitle?: string;
 }
@@ -46,6 +47,7 @@ export function TemplatePicker({
   selectedTemplateCode,
   onSelectTemplate,
   buttonLabel,
+  emptyLabel = "Select item",
   triggerClassName,
   modalTitle = "Groutix Template & Item Library"
 }: TemplatePickerProps) {
@@ -276,7 +278,7 @@ export function TemplatePicker({
           }`}
         >
           <span className={`min-w-0 truncate text-[11px] font-semibold ${currentTemplate ? "font-mono text-blue-800" : "text-slate-500"}`}>
-            {currentTemplate?.code || "Select item"}
+            {currentTemplate?.code || selectedTemplateCode || emptyLabel}
           </span>
           <ChevronDown className="h-3 w-3 shrink-0 text-slate-400 group-hover:text-slate-600" />
         </button>

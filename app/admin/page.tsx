@@ -131,7 +131,8 @@ import { STATUS_KEYS, STAGES, type StageGroup, inRoleQueue, stageOwner, statusAf
 import {
   SERVICE_TEMPLATES,
   DEFAULT_QUOTE_CONDITIONS,
-  GROUTIX_QUOTE_TERMS
+  GROUTIX_QUOTE_TERMS,
+  type ServiceTemplate
 } from "@/lib/serviceTemplates";
 import {
   parseCustomerServices,
@@ -505,9 +506,11 @@ export default function CrmDashboardPage() {
   const [quoteFullscreen, setQuoteFullscreen] = useState(true);
   const [quoteViewTab, setQuoteViewTab] = useState<"split" | "form" | "preview">("form");
   const [activeQuoteLead, setActiveQuoteLead] = useState<Lead | null>(null);
+  const [quoteMatchTemplates, setQuoteMatchTemplates] = useState(SERVICE_TEMPLATES);
+  const [quoteMatchLibraryUnavailable, setQuoteMatchLibraryUnavailable] = useState(false);
   const suggestedQuoteItems = useMemo(
-    () => activeQuoteLead ? getMatchedQuoteItemsForLead(activeQuoteLead) : [],
-    [activeQuoteLead],
+    () => activeQuoteLead ? getMatchedQuoteItemsForLead(activeQuoteLead, quoteMatchTemplates) : [],
+    [activeQuoteLead, quoteMatchTemplates],
   );
   const writtenQuoteChecklist = activeQuoteLead && jobChecklistText(
     activeQuoteLead.quoteChecklist, activeQuoteLead.leaking, activeQuoteLead.additionalBalconies, activeQuoteLead.additionalShowers,
@@ -1865,12 +1868,25 @@ export default function CrmDashboardPage() {
   }
 
   // Quote Builder Logic
-  function selectCustomerQuote(lead: Lead, quote: CustomerQuote) {
-    openQuoteModal(customerQuoteLead(lead, quote));
+  function selectCustomerQuote(lead: Lead, quote: CustomerQuote, templates = quoteMatchTemplates) {
+    openQuoteModal(customerQuoteLead(lead, quote), templates);
     if (quote.values.quoteItems) setQuoteItems(quote.values.quoteItems as QuoteItem[]);
     setActiveCustomerQuote(quote);
     setCustomerQuoteTitle(quote.title);
   }
+
+  useEffect(() => {
+    if (!quoteModalOpen) return;
+    const updateTemplate = (event: Event) => {
+      const template = (event as CustomEvent<ServiceTemplate>).detail;
+      if (!template?.no) return;
+      setQuoteMatchTemplates(current => current.some(row => row.no === template.no && row.code === template.code)
+        ? current.map(row => row.no === template.no && row.code === template.code ? template : row)
+        : [...current, template]);
+    };
+    window.addEventListener("quote-library-updated", updateTemplate);
+    return () => window.removeEventListener("quote-library-updated", updateTemplate);
+  }, [quoteModalOpen]);
 
   useEffect(() => {
     if (!quoteModalOpen || !activeQuoteLead) return;
@@ -1879,14 +1895,26 @@ export default function CrmDashboardPage() {
     setCustomerQuotesLoading(true);
     setActiveCustomerQuote(null);
     setCustomerQuotes([]);
-    fetch(`/api/admin/customer-quotes/${lead.id}`, { cache: "no-store" })
-      .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not load quotes."); return data; })
-      .then(data => {
+    setQuoteMatchLibraryUnavailable(false);
+    const quotesRequest = fetch(`/api/admin/customer-quotes/${lead.id}`, { cache: "no-store" })
+      .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not load quotes."); return data; });
+    const libraryRequest = fetch("/api/admin/quote-templates", { cache: "no-store", signal: AbortSignal.timeout(8000) })
+      .then(async response => {
+        if (!response.ok) return null;
+        const data = await response.json();
+        return Array.isArray(data.templates) && data.templates.length > 0 ? data.templates as ServiceTemplate[] : null;
+      })
+      .catch(() => null);
+    Promise.all([quotesRequest, libraryRequest])
+      .then(([data, library]) => {
         if (cancelled) return;
+        const templates = library ?? SERVICE_TEMPLATES;
+        setQuoteMatchTemplates(templates);
+        setQuoteMatchLibraryUnavailable(library === null);
         const quotes: CustomerQuote[] = data.quotes;
         setCustomerQuotes(quotes);
         const chosen = preferredCustomerQuote(quotes, lead.quoteReference);
-        if (chosen) selectCustomerQuote(lead, chosen);
+        if (chosen) selectCustomerQuote(lead, chosen, templates);
         else { setQuoteItems([]); setQuoteScope(""); setQuoteTerms(""); setCustomerQuoteTitle(""); }
       })
       .catch(error => { if (!cancelled) setQuoteSaveError(error.message); })
@@ -1946,7 +1974,7 @@ export default function CrmDashboardPage() {
     finally { setCustomerQuoteBusy(false); }
   }
 
-  async function openQuoteModal(lead: Lead) {
+  async function openQuoteModal(lead: Lead, templates?: ServiceTemplate[]) {
     const session = ++quoteSaveSession.current;
     if (lead.dashboardSummary) {
       try {
@@ -1974,7 +2002,7 @@ export default function CrmDashboardPage() {
 
     const initialItems: QuoteItem[] = hasExistingItems
       ? lead.quoteItems!
-      : getMatchedQuoteItemsForLead(lead);
+      : getMatchedQuoteItemsForLead(lead, templates);
 
     setQuoteItems(initialItems);
     setQuoteTaxMode(lead.quoteTaxMode || (hasExistingItems ? "exclusive" : "inclusive"));
@@ -5170,6 +5198,7 @@ export default function CrmDashboardPage() {
                           Auto-Match All Items
                         </button>
                       </div>
+                      {quoteMatchLibraryUnavailable && <p role="status" className="text-xs text-amber-800">Saved library prices are unavailable. Check prices before sending.</p>}
 
                       <section className="space-y-2 rounded-lg border border-blue-200 bg-white p-3 text-xs text-slate-700">
                         <h4 className="font-bold text-slate-900">Customer checklist</h4>
@@ -5486,6 +5515,7 @@ export default function CrmDashboardPage() {
                                   <TemplatePicker
                                     selectedTemplateNo={item.templateNo}
                                     selectedTemplateCode={item.code}
+                                    emptyLabel={item.service && item.service !== "Custom Service Item" ? "Manual item" : undefined}
                                     onSelectTemplate={(t) => {
                                       const updated = [...quoteItems];
                                       if (t) {
@@ -5626,6 +5656,7 @@ export default function CrmDashboardPage() {
                                       type="number"
                                       min="0"
                                       step="0.01"
+                                      placeholder="Enter price"
                                       value={item.price ? Number(Number(item.price).toFixed(2)) : ""}
                                       onChange={(e) => {
                                         const updated = [...quoteItems];

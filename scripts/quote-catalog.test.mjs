@@ -85,11 +85,45 @@ test("silicone-only checklist does not suggest a regrouting template", () => {
   assert.match(items[0].service, /Silicone only/);
 });
 
-test("grout-only checklist stays custom when catalog scopes also include silicone", () => {
+test("a grout-only checklist without a shower size stays manual when the catalog scopes differ", () => {
   const items = getMatchedQuoteItemsForLead({ quoteChecklist: { location: "Ensuite shower", work: "Grout only", showerScope: "Floor only", additional: [] } });
   assert.equal(items.length, 1);
   assert.equal(items[0].code, "");
   assert.match(items[0].service, /Grout only/);
+});
+
+test("main bathroom floor-only grout matches the catalog floor scope and keeps the bundled price out", () => {
+  const floor = SERVICE_TEMPLATES.find(row => row.code === "MB-SS-FO-EG");
+  const items = getMatchedQuoteItemsForLead({
+    quoteChecklist: { location: "Main bathroom shower", work: "Grout only", showerScope: "Floor only", additional: ["Kitchen"] },
+  });
+  assert.equal(items[0].code, floor.code);
+  assert.match(items[0].service, /FLOOR ONLY REGROUTING ONLY/);
+  assert.match(items[0].scope, /Removal of existing grout from the floor tiles/);
+  assert.doesNotMatch(items[0].scope, /SILICONE WORK|Installation of premium sanitary/);
+  assert.equal(items[0].price, 0);
+  assert.equal(items[1].code, "");
+  assert.match(items[1].service, /Kitchen/);
+
+  const savedGrout = { ...floor, no: "custom-grout", service: "Main bathroom floor grout only", scope: "Remove and replace grout on the shower floor.", price: 580 };
+  const savedKitchen = { no: "custom-kitchen", code: "KITCHEN", service: "Kitchen", scope: "Regrout the tiled kitchen floor.", price: 420 };
+  const saved = getMatchedQuoteItemsForLead({
+    quoteChecklist: { location: "Main bathroom shower", work: "Grout only", showerType: "Single", showerScope: "Floor only", additional: ["Kitchen"] },
+  }, [...SERVICE_TEMPLATES, savedGrout, savedKitchen]);
+  assert.equal(saved[0].templateNo, "custom-grout");
+  assert.equal(saved[0].price, 580);
+  assert.equal(saved[1].code, "KITCHEN");
+  assert.equal(saved[1].price, 420);
+});
+
+test("combined grout and silicone work uses the saved price and scope for the matching catalog row", () => {
+  const templates = SERVICE_TEMPLATES.map(row => row.code === "MB-SS-FO-EG" ? { ...row, scope: "Saved floor scope", price: 990 } : row);
+  const [item] = getMatchedQuoteItemsForLead({
+    quoteChecklist: { location: "Main bathroom shower", work: "Grout and silicone", showerType: "Single", showerScope: "Floor only" },
+  }, templates);
+  assert.equal(item.code, "MB-SS-FO-EG");
+  assert.equal(item.scope, "Saved floor scope");
+  assert.equal(item.price, 990);
 });
 test("older grout-only leads suggest the requested scope and saved tile counts", () => {
   const items = getMatchedQuoteItemsForLead({
