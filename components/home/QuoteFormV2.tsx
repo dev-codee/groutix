@@ -7,8 +7,9 @@
 // HeroQuoteForm is untouched and is still used by the older pages.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
-import { CalendarDays, Camera, Check, ImagePlus, Info, MapPin, X } from "lucide-react";
+import { CalendarDays, Camera, Check, ClipboardCheck, ImagePlus, Info, MapPin, X } from "lucide-react";
 import { formatBytes, MAX_FILE_SIZE_BYTES, MAX_TOTAL_BYTES } from "@/lib/imageCompression";
 import { trackEvent } from "@/lib/analytics";
 import { formatSlotRange } from "@/lib/scheduling";
@@ -84,6 +85,26 @@ function FieldError({ msg }: { msg?: string }) {
     <p role="alert" className="mt-1 text-[12px] leading-tight text-red-700">
       {msg}
     </p>
+  );
+}
+
+function ChecklistBanner({ mode }: { mode: Mode }) {
+  return (
+    <div className="relative isolate mb-2.5 overflow-hidden rounded-xl border border-[#D9E5FF] border-b-2 border-b-[#F4B521] bg-[#F3F7FF] px-4 py-3 @container">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-14 -bottom-20 -z-10 h-32 w-64 -rotate-12 rounded-[50%] border-t-4 border-[#F4B521] bg-linear-to-r from-[#214FBA] to-[#001F97]" />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 @min-[420px]:flex-nowrap">
+        <Image src="/logo.png" width={112} height={35} alt="Groutix" className="h-auto w-24 shrink-0 @min-[420px]:w-28" />
+        <div className="flex w-full items-center gap-2 @min-[420px]:w-auto @min-[420px]:border-l @min-[420px]:border-[#D9E5FF] @min-[420px]:pl-4">
+          <ClipboardCheck aria-hidden="true" className="h-7 w-7 shrink-0 text-[#001F97]" />
+          <div className="min-w-0">
+            <h2 className="text-base leading-tight font-extrabold text-[#101E55] @min-[420px]:text-lg">Complete your checklist</h2>
+            <p className="mt-1 inline-block rounded-md bg-[#001F97] px-2 py-0.5 text-xs font-bold text-white">
+              {mode === "quote" ? <>Get your quote <span className="text-[#FFD264]">the same day</span></> : "Prepare for your free inspection"}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -758,11 +779,13 @@ export default function QuoteFormV2({
         </div>
       ) : (
         <>
-          {!areaDraft && <h2 className="text-[20px] font-bold leading-tight text-[#001F97]">{checklistRequest ? "Job Checklist" : "Request a Quote"}</h2>}
+          {!areaDraft && (checklistRequest || step === "details") && (
+            <h2 className="text-[20px] font-bold leading-tight text-[#001F97]">{checklistRequest ? "Job Checklist" : "Request a Quote"}</h2>
+          )}
 
           {!checklistRequest && !areaDraft && (
             <>
-              <div className="mb-2.5 mt-3.5 grid grid-cols-2 gap-2.5">
+              {step === "details" ? <div className="mb-2.5 mt-3.5 grid grid-cols-2 gap-2.5">
                 {([
                   ["quote", "Just get a quote", "Send details or photos"],
                   ["insp", "Book free inspection", "Pick a day, we come to you"],
@@ -776,7 +799,6 @@ export default function QuoteFormV2({
                       setMode(m);
                       setInspError("");
                       setCalendarOpen(false);
-                      if (m === "insp" && m !== mode && step === "job") back();
                       if (!startedRef.current) {
                         startedRef.current = true;
                         trackEvent("form_start", { form: "quote_form_v2", mode: m });
@@ -793,7 +815,7 @@ export default function QuoteFormV2({
                     <span className="block text-xs leading-snug text-neutral-500">{s}</span>
                   </button>
                 ))}
-              </div>
+              </div> : <ChecklistBanner mode={mode} />}
 
               <div className="mb-1.5 flex gap-1.5" aria-hidden="true">
                 {steps.map((s, i) => (
@@ -802,7 +824,7 @@ export default function QuoteFormV2({
               </div>
               <div className="mb-1 flex justify-between text-xs text-neutral-500" aria-live="polite">
                 <span>Step {stepIndex + 1} of {steps.length} · {stepLabels[step]}</span>
-                <span>Just a few details</span>
+                {step === "details" && <span>Just a few details</span>}
               </div>
             </>
           )}
