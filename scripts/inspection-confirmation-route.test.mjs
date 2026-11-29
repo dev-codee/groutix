@@ -2,6 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadTs } from "./test-ts-loader.mjs";
 
+const { verifyJobChecklistLink } = loadTs("lib/quoteChecklistLink.ts", {}, { process: { env: {} } });
+
+function assertCompletedChecklistButton(html, leadId) {
+  const href = html.match(/href="([^"]+)"[^>]*>View my completed checklist<\/a>/)?.[1];
+  assert.ok(href);
+  const url = new URL(href.replaceAll("&amp;", "&"));
+  assert.equal(url.pathname, `/checklist/${leadId}/job`);
+  assert.ok(verifyJobChecklistLink(leadId, url.searchParams.get("revision"), url.searchParams.get("token")));
+  assert.equal(verifyJobChecklistLink("another-lead", url.searchParams.get("revision"), url.searchParams.get("token")), false);
+}
+
 for (const booked of [true, false]) {
   test(`quote submission sends matching three-hour email and SMS for a ${booked ? "confirmed" : "requested"} inspection`, async () => {
     const emails = [], texts = [], submissions = [], updates = [], activities = [];
@@ -9,7 +20,7 @@ for (const booked of [true, false]) {
     rules.inspection.slotMinutes = 180;
     const scheduling = loadTs("lib/scheduling.ts");
     const submissionApi = {
-      recordSubmission: async (...args) => { submissions.push(args); return "lead"; },
+      recordSubmission: async (...args) => { submissions.push(args); return `lead-${submissions.length}`; },
       updateSubmission: async (...args) => { updates.push(args); return true; },
       updateEmailDelivered: async () => {},
       appendActivity: async (...args) => { activities.push(args); },
@@ -35,7 +46,7 @@ for (const booked of [true, false]) {
       "@/lib/zoneRulesServer": { getZoneRules: async () => loadTs("lib/zoneRules.ts").DEFAULT_ZONE_RULES },
       "@/lib/scheduling": { ...scheduling, isSlotOffered: () => true, computeAvailability: () => [] },
       "@/lib/cloudinary": { isCloudinaryConfigured: () => false },
-    }, { process: { env: {} }, console: { ...console, warn: () => {} } });
+    }, { process: { env: {} }, URLSearchParams, console: { ...console, warn: () => {} } });
     const fields = {
       firstName: "Sam", lastName: "Customer", email: "sam@example.test", phone: "0400000000",
       checklist: JSON.stringify({ location: "Main bathroom shower", work: "Grout only", showerScope: "Floor only", additional: ["Kitchen"] }),
@@ -81,7 +92,8 @@ for (const booked of [true, false]) {
     const customerEmail = customerEmails[0];
     assert.match(customerEmail.html, /Thanks, Sam\. We’ve received your request and completed checklist/);
     assert.doesNotMatch(customerEmail.html, /Complete My Quote Form|Fill in My Checklist|Book Free Inspection/i);
-    assert.doesNotMatch(customerEmail.html, /\/checklist\/|\/book\//i);
+    assertCompletedChecklistButton(customerEmail.html, "lead-1");
+    assert.doesNotMatch(customerEmail.html, /\/book\//i);
     assert.ok(!updates.some(([, changes]) => changes.checklistSentAt));
     assert.ok(!activities.some(([, entry]) => entry.action === "Checklist emailed"));
     assert.ok(customerEmail.html.includes("9:00 AM – 12:00 PM"));
@@ -100,7 +112,8 @@ for (const booked of [true, false]) {
     assert.equal(quote.status, 200);
     assert.equal(emails.length, 2);
     assert.match(emails[1].html, /Thanks, Sam\. We’ve received your request and completed checklist/);
-    assert.doesNotMatch(emails[1].html, /Complete My Quote Form|\/checklist\//i);
+    assertCompletedChecklistButton(emails[1].html, "lead-2");
+    assert.doesNotMatch(emails[1].html, /Complete My Quote Form/i);
     const coverage = { ...fields, address: "", city: "Melbourne", enquiryType: "coverage", inspectionDate: "", inspectionTime: "", checklist: "", additionalShowers: "" };
     const callback = await POST({
       headers: { get: () => null },
@@ -110,6 +123,7 @@ for (const booked of [true, false]) {
     assert.equal(emails.length, 3);
     assert.equal(emails[2].toEmail, fields.email);
     assert.doesNotMatch(emails[2].html, /Complete My Quote Form|Book Free Inspection/i);
+    assert.doesNotMatch(emails[2].html, /View my completed checklist|\/checklist\//i);
     assert.equal(submissions[2][0].checklistSubmittedAt, undefined);
   });
 }

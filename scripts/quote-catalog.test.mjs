@@ -85,6 +85,37 @@ test("silicone-only checklist does not suggest a regrouting template", () => {
   assert.equal(items.length, 0);
 });
 
+test("explicit shower-screen joint choices match all selected sides independently of the main work", () => {
+  const checklist = { location: "Main bathroom shower", work: "Grout only", showerType: "Single", showerScope: "Floor only" };
+  const items = getMatchedQuoteItemsForLead({ quoteChecklist: { ...checklist, verticalJoints: ["Both"], horizontalJoints: "Inside and outside" } });
+  assert.deepEqual(Array.from(items, item => item.code), ["MB-SS-FO-EG", "C-V-I", "C-V-O", "C-H-I", "C-H-O"]);
+
+  const saved = parseAdditionalShowers(JSON.stringify([{
+    checklist: { ...checklist, work: "Silicone only", verticalJoints: "outside", horizontalJoints: ["Both"] },
+    leaking: "Yes",
+  }]));
+  const reopened = getMatchedQuoteItemsForLead({ additionalShowers: saved });
+  assert.deepEqual(Array.from(reopened, item => item.code), ["C-V-O", "C-H-I", "C-H-O"]);
+  assert.match(reopened[0].scope, /^Additional shower 1/);
+});
+
+test("additional areas recognize dedicated saved codes and descriptions with no ambiguous matches", () => {
+  const areaTemplates = [
+    { no: "custom-kitchen", code: "KITCHEN", service: "Kitchen splashback regrouting", scope: "Saved kitchen scope", price: 420 },
+    { no: "custom-bath", code: "BATH-01", service: "Bathtub — additional work", scope: "Saved bath scope", price: 250 },
+    { no: "custom-floor", code: "BATHROOM-FLOOR", service: "Bathroom floor regrouting", scope: "Saved floor scope", price: 350 },
+  ];
+  const { items, unmatched } = getQuoteMatchesForLead({ quoteChecklist: { additional: ["Kitchen", "Bathtub", "Bathroom floor outside shower", "Niche"] } },
+    [...SERVICE_TEMPLATES, ...areaTemplates]);
+  assert.deepEqual(Array.from(items, item => [item.code, item.price]), [["KITCHEN", 420], ["BATH-01", 250], ["BATHROOM-FLOOR", 350]]);
+  assert.ok(unmatched.includes("Niche — additional work"));
+
+  const ambiguous = getMatchedQuoteItemsForLead({ quoteChecklist: { additional: ["Kitchen"] } }, [
+    ...SERVICE_TEMPLATES, ...areaTemplates, { ...areaTemplates[0], no: "another-kitchen", code: "KITCHEN-2", service: "Kitchen" },
+  ]);
+  assert.equal(ambiguous.length, 0);
+});
+
 test("a grout-only checklist without a shower size stays manual when the catalog scopes differ", () => {
   const items = getMatchedQuoteItemsForLead({ quoteChecklist: { location: "Ensuite shower", work: "Grout only", showerScope: "Floor only", additional: [] } });
   assert.equal(items.length, 0);

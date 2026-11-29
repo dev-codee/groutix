@@ -1,7 +1,7 @@
 import { SERVICE_TEMPLATES, uniqueTemplateForCode, type ServiceTemplate } from "@/lib/serviceTemplates";
 import type { QuoteBalcony } from "@/lib/quoteBalconies";
 import { checklistToQuoteItems, type ChecklistDoc } from "@/lib/checklist";
-import { additionalAreaLabel, describeJobChecklist, type AdditionalShower } from "@/lib/quoteJobChecklist";
+import { additionalAreaLabel, describeJobChecklist, showerJointSides, type AdditionalShower } from "@/lib/quoteJobChecklist";
 
 export interface MatchedQuoteItem {
   templateNo: string;
@@ -339,9 +339,13 @@ export function getMatchedQuoteItemsForLead(lead: QuoteMatchingInput, templates:
 }
 
 function findAreaTemplate(area: string, templates: ServiceTemplate[]) {
-  const name = area.trim().toUpperCase();
+  const normalize = (label: string) => label.toUpperCase().replace(/\b(?:ADDITIONAL WORK|OUTSIDE (?:THE )?SHOWER)\s*$/, "").replace(/[^A-Z0-9]/g, "");
+  const name = normalize(area);
   if (!name) return null;
-  const matches = templates.filter(template => template.code && template.service.trim().toUpperCase() === name);
+  const matches = templates.filter(template => template.code && (
+    normalize(template.service) === name ||
+    (name !== "BALCONY" && normalize(template.code) === name)
+  ));
   return matches.length === 1 ? matches[0] : null;
 }
 
@@ -414,11 +418,14 @@ function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): Ma
   const jobTemplate = checklist && groutWork
     ? isShower ? jobShowerTemplate(answer, findJobTemplate) : findJobTemplate("BALCONY")
     : null;
-  const siliconeItems = isShower && (work === "silicone only" || work === "grout and silicone")
+  const legacyJoints = checklist?.siliconeJoints;
+  const legacyCodes = (Array.isArray(legacyJoints) ? legacyJoints.join(",") : legacyJoints ?? "").toUpperCase().match(/\bC-[VH]-[IO]\b/g) ?? [];
+  const siliconeItems = isShower
     ? (["verticalJoints", "horizontalJoints"] as const).flatMap((key) => {
       const joint = key === "verticalJoints" ? "V" : "H";
-      const sides = checklist?.[key];
-      return Array.isArray(sides) ? sides.flatMap((side) => side === "Inside" ? [`C-${joint}-I`] : side === "Outside" ? [`C-${joint}-O`] : []) : [];
+      const sides = showerJointSides(checklist?.[key]);
+      if (sides.length) return sides.map(side => `C-${joint}-${side === "Inside" ? "I" : "O"}`);
+      return legacyCodes.filter(code => code.startsWith(`C-${joint}-`));
     })
     : [];
   const matchingService = jobTemplate?.code || lead.service || lead.enquiry || "";

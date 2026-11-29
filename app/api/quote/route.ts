@@ -10,6 +10,8 @@ import { getSiteContent } from "@/lib/siteContentServer";
 import { sendEmail, isInternalEmailAlertEnabled, isEmailConfigured, wrapEmailHtml, getEmailLogoUrl } from "@/lib/email";
 import { sendSms } from "@/lib/sms";
 import { buildBookingSmsUrl } from "@/lib/bookingToken";
+import { buildJobChecklistUrl } from "@/lib/quoteChecklistLink";
+import { emailActionButton } from "@/lib/emailPresentation";
 import { resolveArea, isSlotOffered } from "@/lib/scheduling";
 import { createBooking, isSlotTaken } from "@/lib/bookings";
 import { getBookingRules } from "@/lib/bookingRulesServer";
@@ -421,6 +423,7 @@ export async function POST(req: NextRequest) {
     const customerHtml = `
       <p style="margin:12px 0 8px;">Thanks, ${esc(firstName)}. We’ve received your request${checklistSubmitted ? " and completed checklist" : ""}.</p>
       ${quoteRequestMode === "inspection" ? inspectionConfirmationHtml(inspectionDate, inspectionTime, inspectionSelfBooked, bookingRules.inspection.slotMinutes) : ""}
+      ${submissionId && checklistSubmitted ? emailActionButton(buildJobChecklistUrl(submissionId), "View my completed checklist") : ""}
       ${submissionId && !checklistSubmitted ? `<p style="margin:0 0 8px;font-size:13px;color:#64748b;">Remote quotes may require verification.</p>` : ""}
       <p style="margin:0;">Questions? Reply or call <a href="tel:${contactPhone.replace(/[^\d+]/g, "")}">${esc(contactPhone)}</a>.</p>`;
 

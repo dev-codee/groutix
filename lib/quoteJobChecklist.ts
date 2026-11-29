@@ -26,10 +26,20 @@ export function parseAdditionalShowers(raw: string): AdditionalShower[] {
   });
 }
 
+export function showerJointSides(selection: string | string[] | undefined) {
+  const options = (Array.isArray(selection) ? selection.join(",") : selection ?? "")
+    .toLowerCase().split(/[,+/&]|\band\b/).map(value => value.trim());
+  return ["Inside", "Outside"].filter(side => options.includes("both") || options.includes(side.toLowerCase()));
+}
+
 export function normalizeJobChecklist(raw: unknown): Checklist {
   const answers = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   return Object.fromEntries(Object.entries(emptyChecklist).map(([key, fallback]) => {
     const value = answers[key];
+    if (key === "verticalJoints" || key === "horizontalJoints") {
+      return [key, showerJointSides(typeof value === "string" ? value : Array.isArray(value)
+        ? value.filter((option): option is string => typeof option === "string") : undefined)];
+    }
     if (Array.isArray(fallback)) {
       return [key, Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").slice(0, 30).map(item => item.slice(0, 120)) : []];
     }

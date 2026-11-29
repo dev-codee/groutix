@@ -88,7 +88,7 @@ function FieldError({ msg }: { msg?: string }) {
   );
 }
 
-function ChecklistBanner({ mode }: { mode: Mode }) {
+function ChecklistBanner() {
   return (
     <div className="relative isolate mb-2.5 overflow-hidden rounded-xl border border-[#D9E5FF] border-b-2 border-b-[#F4B521] bg-[#F3F7FF] px-4 py-3 @container">
       <div aria-hidden="true" className="pointer-events-none absolute -right-14 -bottom-20 -z-10 h-32 w-64 -rotate-12 rounded-[50%] border-t-4 border-[#F4B521] bg-linear-to-r from-[#214FBA] to-[#001F97]" />
@@ -96,12 +96,12 @@ function ChecklistBanner({ mode }: { mode: Mode }) {
         <Image src="/logo.png" width={112} height={35} alt="Groutix" className="h-auto w-24 shrink-0 @min-[420px]:w-28" />
         <div className="flex w-full items-center gap-2 @min-[420px]:w-auto @min-[420px]:border-l @min-[420px]:border-[#D9E5FF] @min-[420px]:pl-4">
           <ClipboardCheck aria-hidden="true" className="h-7 w-7 shrink-0 text-[#001F97]" />
-          <div className="min-w-0">
-            <h2 className="text-base leading-tight font-extrabold text-[#101E55] @min-[420px]:text-lg">Complete your checklist</h2>
-            <p className="mt-1 inline-block rounded-md bg-[#001F97] px-2 py-0.5 text-xs font-bold text-white">
-              {mode === "quote" ? <>Get your quote <span className="text-[#FFD264]">the same day</span></> : "Prepare for your free inspection"}
-            </p>
-          </div>
+          <h2 className="min-w-0 text-base leading-tight font-extrabold text-[#101E55] @min-[420px]:text-lg">
+            Complete Our Checklist and Receive Your{" "}
+            <span className="mt-1 inline-block rounded-md bg-[#001F97] px-2 py-0.5 text-white">
+              Quote the <span className="text-[#FFD264]">Same Day!</span>
+            </span>
+          </h2>
         </div>
       </div>
     </div>
@@ -815,7 +815,7 @@ export default function QuoteFormV2({
                     <span className="block text-xs leading-snug text-neutral-500">{s}</span>
                   </button>
                 ))}
-              </div> : <ChecklistBanner mode={mode} />}
+              </div> : <ChecklistBanner />}
 
               <div className="mb-1.5 flex gap-1.5" aria-hidden="true">
                 {steps.map((s, i) => (
