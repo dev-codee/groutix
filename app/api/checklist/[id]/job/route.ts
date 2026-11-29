@@ -5,6 +5,8 @@ import { initialChecklistRevision, verifyJobChecklistLink } from "@/lib/quoteChe
 import { describeJobChecklist, jobChecklistErrors, normalizeJobChecklist, parseAdditionalShowers, type AdditionalShower } from "@/lib/quoteJobChecklist";
 import { readQuotePhotos } from "@/lib/quotePhotoUpload";
 import { getSubmission, saveResentJobChecklist } from "@/lib/submissions";
+import { getChecklistForm } from "@/lib/checklistFormServer";
+import { parseJobChecklistAnswers, validateJobChecklistAnswers } from "@/lib/jobChecklistSettings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,20 +38,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   let additionalShowers: AdditionalShower[];
   try {
     checklist = normalizeJobChecklist(JSON.parse(raw));
+    checklist.customAnswers = parseJobChecklistAnswers(field("checklistCustomAnswers"));
     additionalBalconies = balconiesRaw ? parseAdditionalBalconies(balconiesRaw) : [];
     additionalShowers = parseAdditionalShowers(field("additionalShowers"));
   } catch {
     return NextResponse.json({ error: "Check the shower and balcony details and try again." }, { status: 400 });
   }
   const leaking = checklist.location === "Balcony" ? "" : field("leaking");
-  const errors = jobChecklistErrors(checklist, leaking, additionalBalconies, additionalShowers);
+  const { job: settings } = await getChecklistForm();
+  const errors = jobChecklistErrors(checklist, leaking, additionalBalconies, additionalShowers, settings);
   if (Object.keys(errors).length) {
-    return NextResponse.json({ error: "Complete the highlighted checklist fields.", errors }, { status: 400 });
+    return NextResponse.json({ error: "Complete the highlighted checklist fields.", errors, settings }, { status: 400 });
   }
 
-  const uploaded = await readQuotePhotos(form, { cloudinaryOnly: true });
+  const uploaded = await readQuotePhotos(form, { cloudinaryOnly: true, categories: settings.photoCategories });
   if (!uploaded) return NextResponse.json({ error: "Please upload smaller images." }, { status: 400 });
 
+  const currentQuestions = new Set(settings.questions.map(question => question.id));
+  checklist.customAnswers = [
+    ...(lead.jobChecklistCustomAnswers ?? []).filter(answer => !currentQuestions.has(answer.id)),
+    ...validateJobChecklistAnswers(checklist.customAnswers, settings).answers,
+  ];
+  for (const { checklist } of additionalShowers) checklist.customAnswers = validateJobChecklistAnswers(checklist.customAnswers, settings).answers;
   const job = describeJobChecklist(checklist, leaking, additionalBalconies);
   const saved = await saveResentJobChecklist(id, revision, job, additionalBalconies, uploaded.submissionPhotos, additionalShowers);
   if (!saved) {

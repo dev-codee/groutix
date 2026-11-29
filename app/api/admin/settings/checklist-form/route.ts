@@ -28,10 +28,15 @@ export async function PUT(req: NextRequest) {
   if (!isMongoConfigured()) return NextResponse.json({ error: "Database is not configured; checklist changes cannot be saved." }, { status: 500 });
   let body: unknown;
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }); }
-  const form = sanitizeChecklistForm((body as { form?: unknown })?.form);
+  const submitted = (body as { form?: unknown } | null)?.form;
+  if (!submitted || typeof submitted !== "object" || Array.isArray(submitted)) {
+    return NextResponse.json({ error: "Missing checklist form settings." }, { status: 400 });
+  }
+  const form = sanitizeChecklistForm(submitted);
+  const includesJob = "job" in submitted;
   try {
-    await saveChecklistForm(form, session.username);
-    return NextResponse.json({ ok: true, form });
+    await saveChecklistForm(form, session.username, includesJob);
+    return NextResponse.json({ ok: true, form: includesJob ? form : await getChecklistForm({ strict: true }) });
   } catch (error) {
     console.error("Could not save checklist form:", error);
     return NextResponse.json({ error: "Could not save checklist form." }, { status: 500 });

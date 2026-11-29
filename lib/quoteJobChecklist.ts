@@ -1,6 +1,8 @@
-import type { QuoteBalcony } from "./quoteBalconies";
+import { balconyAreaSquareMetres, type QuoteBalcony } from "./quoteBalconies";
+import { readJobChecklistAnswers, validateJobChecklistAnswers, type JobChecklistAnswer, type JobChecklistSettings } from "./jobChecklistSettings";
 
 export type Checklist = {
+  customAnswers: JobChecklistAnswer[];
   location: string; showerType: string; wallHeight: string; work: string; showerScope: string;
   wallCount: string; tileSize: string; mosaic: string; screen: string; siliconeJoints: string;
   wallTiles: string; floorTiles: string; tileAction: string; balconyArea: string;
@@ -10,7 +12,7 @@ export type Checklist = {
   leakNotes: string; includeBalcony: string; balconyLeakage: string;
   workDetails: string; summaryNotes: string; wallTileActions: string[]; floorTileActions: string[];
 };
-export const emptyChecklist: Checklist = { location: "", showerType: "", wallHeight: "", work: "", showerScope: "", wallCount: "", tileSize: "", mosaic: "", screen: "", siliconeJoints: "", wallTiles: "", floorTiles: "", tileAction: "", balconyArea: "", balconyTileSize: "", additional: [], notes: "", leakAreas: [], tileSizes: [], balconyTileSizes: [], verticalJoints: [], horizontalJoints: [], tileActions: [], leakNotes: "", includeBalcony: "", balconyLeakage: "", workDetails: "", summaryNotes: "", wallTileActions: [], floorTileActions: [] };
+export const emptyChecklist: Checklist = { customAnswers: [], location: "", showerType: "", wallHeight: "", work: "", showerScope: "", wallCount: "", tileSize: "", mosaic: "", screen: "", siliconeJoints: "", wallTiles: "", floorTiles: "", tileAction: "", balconyArea: "", balconyTileSize: "", additional: [], notes: "", leakAreas: [], tileSizes: [], balconyTileSizes: [], verticalJoints: [], horizontalJoints: [], tileActions: [], leakNotes: "", includeBalcony: "", balconyLeakage: "", workDetails: "", summaryNotes: "", wallTileActions: [], floorTileActions: [] };
 
 export type AdditionalShower = { checklist: Checklist; leaking: string };
 
@@ -22,7 +24,9 @@ export function parseAdditionalShowers(raw: string): AdditionalShower[] {
     if (!entry || typeof entry !== "object" || !("checklist" in entry) || !("leaking" in entry) || typeof entry.leaking !== "string") {
       throw new Error("Invalid shower details");
     }
-    return { checklist: normalizeJobChecklist(entry.checklist), leaking: entry.leaking };
+    const checklist = normalizeJobChecklist(entry.checklist);
+    checklist.balconyArea = balconyAreaSquareMetres(checklist.balconyArea) ?? checklist.balconyArea;
+    return { checklist, leaking: entry.leaking };
   });
 }
 
@@ -36,6 +40,7 @@ export function normalizeJobChecklist(raw: unknown): Checklist {
   const answers = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   return Object.fromEntries(Object.entries(emptyChecklist).map(([key, fallback]) => {
     const value = answers[key];
+    if (key === "customAnswers") return [key, readJobChecklistAnswers(value)];
     if (key === "verticalJoints" || key === "horizontalJoints") {
       return [key, showerJointSides(typeof value === "string" ? value : Array.isArray(value)
         ? value.filter((option): option is string => typeof option === "string") : undefined)];
@@ -58,8 +63,8 @@ function jobAreas(checklist: Checklist, leaking: string, additionalBalconies: Qu
   return { hasBalcony, balconyOnly: hasBalcony && !hasShower };
 }
 
-export function jobChecklistErrors(checklist: Checklist, leaking: string, additionalBalconies: QuoteBalcony[], additionalShowers: AdditionalShower[] = []) {
-  return { ...checklistErrors(checklist, leaking, additionalBalconies), ...additionalShowerErrors(additionalShowers) };
+export function jobChecklistErrors(checklist: Checklist, leaking: string, additionalBalconies: QuoteBalcony[], additionalShowers: AdditionalShower[] = [], settings?: JobChecklistSettings) {
+  return { ...checklistErrors(checklist, leaking, additionalBalconies, settings), ...additionalShowerErrors(additionalShowers, settings) };
 }
 
 export function hasSubmittedQuoteChecklist(lead: {
@@ -79,20 +84,19 @@ export function hasSubmittedQuoteChecklist(lead: {
   return Object.keys(jobChecklistErrors(checklist, lead.leaking ?? "", lead.additionalBalconies ?? [], lead.additionalShowers)).length === 0;
 }
 
-export function additionalShowerErrors(additionalShowers: AdditionalShower[]) {
+export function additionalShowerErrors(additionalShowers: AdditionalShower[], settings?: JobChecklistSettings) {
   const errors: Record<string, string> = {};
   additionalShowers.forEach((shower, index) => {
-    for (const [field, message] of Object.entries(checklistErrors(shower.checklist, shower.leaking, []))) {
+    for (const [field, message] of Object.entries(checklistErrors(shower.checklist, shower.leaking, [], settings))) {
       errors[`shower-${index + 1}-${field}`] = message;
     }
   });
   return errors;
 }
 
-function checklistErrors(checklist: Checklist, leaking: string, additionalBalconies: QuoteBalcony[]) {
+function checklistErrors(checklist: Checklist, leaking: string, additionalBalconies: QuoteBalcony[], settings?: JobChecklistSettings) {
   const { hasBalcony, balconyOnly } = jobAreas(checklist, leaking, additionalBalconies);
-  const errors: Record<string, string> = {};
-  const validArea = (value: string) => Number.isFinite(Number(value)) && Number(value) > 0;
+  const errors: Record<string, string> = settings ? validateJobChecklistAnswers(checklist.customAnswers ?? [], settings).errors : {};
   if (!["Silicone only", "Grout only", "Grout and silicone"].includes(checklist.work)) errors.work = "Choose the work required";
   if (!balconyOnly) {
     if (leaking !== "Yes" && leaking !== "No") errors.leaking = "Choose yes or no";
@@ -101,11 +105,11 @@ function checklistErrors(checklist: Checklist, leaking: string, additionalBalcon
   }
   if (hasBalcony) {
     if (checklist.balconyLeakage !== "Yes" && checklist.balconyLeakage !== "No") errors.balconyLeakage = "Choose yes or no";
-    if (!validArea(checklist.balconyArea)) errors.balconyArea = "Enter a balcony area greater than zero";
+    if (!balconyAreaSquareMetres(checklist.balconyArea)) errors.balconyArea = "Enter the area in square metres or dimensions such as 3 x 5";
   }
   additionalBalconies.forEach((balcony, index) => {
     if (!balcony.leakage) errors[`balcony-${index}-leakage`] = "Choose yes or no";
-    if (!validArea(balcony.area)) errors[`balcony-${index}-area`] = "Enter a balcony area greater than zero";
+    if (!balconyAreaSquareMetres(balcony.area)) errors[`balcony-${index}-area`] = "Enter the area in square metres or dimensions such as 3 x 5";
   });
   return errors;
 }
@@ -115,12 +119,12 @@ export function additionalAreaLabel(area: AdditionalShower, index: number) {
   return `Additional ${balconyOnly ? "balcony" : "shower"} ${index + 1}`;
 }
 
-export function jobChecklistText(answers: Record<string, string | string[]> | undefined, leaking = "", additionalBalconies: QuoteBalcony[] = [], additionalShowers: AdditionalShower[] = []) {
-  const first = answers ? checklistText(normalizeJobChecklist(answers), leaking, additionalBalconies, answers.photoLabels ?? []) : "";
+export function jobChecklistText(answers: Record<string, string | string[]> | undefined, leaking = "", additionalBalconies: QuoteBalcony[] = [], additionalShowers: AdditionalShower[] = [], customAnswers: JobChecklistAnswer[] = []) {
+  const first = answers ? checklistText({ ...normalizeJobChecklist(answers), customAnswers }, leaking, additionalBalconies, answers.photoLabels ?? []) : "";
   return [first, ...additionalShowers.map((area, index) => {
     const checklist = normalizeJobChecklist(area.checklist);
     const job = describeJobChecklist(checklist, area.leaking, []);
-    return `${additionalAreaLabel({ ...area, checklist }, index)}\n${checklistText(job.quoteChecklist, job.leaking)}`;
+    return `${additionalAreaLabel({ ...area, checklist }, index)}\n${checklistText({ ...job.quoteChecklist, customAnswers: checklist.customAnswers }, job.leaking)}`;
   })].filter(Boolean).join("\n\n");
 }
 
@@ -150,6 +154,7 @@ function checklistText(checklist: Checklist, leaking: string, additionalBalconie
     `Balcony ${index + 2}`, [`${balcony.area} m²`, `Leakage ${balcony.leakage}`, ...balcony.tileSizes],
   ]));
   rows.push(["Additional notes", checklist.summaryNotes], ["Photos", photoLabels]);
+  for (const answer of checklist.customAnswers) if (answer.label) rows.push([answer.label, answer.value]);
   return rows.flatMap(([label, value]) => {
     const text = Array.isArray(value) ? value.join(", ") : value.trim();
     return text ? [`${label}: ${text}`] : [];
@@ -157,6 +162,7 @@ function checklistText(checklist: Checklist, leaking: string, additionalBalconie
 }
 
 export function describeJobChecklist(checklist: Checklist, leaking: string, additionalBalconies: QuoteBalcony[]) {
+  const { customAnswers, ...standardAnswers } = checklist;
   const { hasBalcony, balconyOnly } = jobAreas(checklist, leaking, additionalBalconies);
   const location = balconyOnly ? "Balcony" : checklist.location || "Other shower";
   const damagedTiles = [
@@ -169,6 +175,7 @@ export function describeJobChecklist(checklist: Checklist, leaking: string, addi
     service: `${balconyOnly ? "Balcony" : "Shower"} ${checklist.work}`,
     damagedTiles: damagedTiles.filter(Boolean).join(", "),
     leaking: balconyOnly ? checklist.balconyLeakage : leaking,
-    quoteChecklist: { ...checklist, location: balconyOnly ? "Balcony" : checklist.location },
+    quoteChecklist: { ...standardAnswers, location: balconyOnly ? "Balcony" : checklist.location, balconyArea: balconyAreaSquareMetres(checklist.balconyArea) ?? "" },
+    customAnswers,
   };
 }

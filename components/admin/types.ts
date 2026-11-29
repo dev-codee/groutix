@@ -191,6 +191,7 @@ export interface Lead {
   // Regrouting & resealing checklist lifecycle.
   checklist?: import("@/lib/checklist").ChecklistDoc;
   quoteChecklist?: Record<string, string | string[]>;
+  jobChecklistCustomAnswers?: import("@/lib/jobChecklistSettings").JobChecklistAnswer[];
   additionalBalconies?: import("@/lib/quoteBalconies").QuoteBalcony[];
   additionalShowers?: import("@/lib/quoteJobChecklist").AdditionalShower[];
   quoteRequestMode?: "quote" | "inspection";

@@ -1,6 +1,8 @@
 import { readQuotePhotos } from "@/lib/quotePhotoUpload";
-import { parseAdditionalBalconies, type QuoteBalcony } from "@/lib/quoteBalconies";
+import { balconyAreaSquareMetres, parseAdditionalBalconies, type QuoteBalcony } from "@/lib/quoteBalconies";
 import { additionalShowerErrors, hasSubmittedQuoteChecklist, jobChecklistText, parseAdditionalShowers, type AdditionalShower } from "@/lib/quoteJobChecklist";
+import { getChecklistForm } from "@/lib/checklistFormServer";
+import { parseJobChecklistAnswers, validateJobChecklistAnswers, type JobChecklistAnswer } from "@/lib/jobChecklistSettings";
 import { inspectionConfirmationHtml, inspectionConfirmationSms } from "@/lib/inspectionConfirmation";
 import { isCompletePropertyAddress, PROPERTY_ADDRESS_ERROR } from "@/lib/propertyAddress";
 import { NextRequest, NextResponse } from "next/server";
@@ -172,6 +174,9 @@ export async function POST(req: NextRequest) {
       }
     }
   } catch { /* Older forms do not send a checklist. */ }
+  if (typeof checklist?.balconyArea === "string") {
+    checklist.balconyArea = balconyAreaSquareMetres(checklist.balconyArea) ?? checklist.balconyArea;
+  }
   let additionalBalconies: QuoteBalcony[] = [];
   const balconiesRaw = get("additionalBalconies");
   if (balconiesRaw) {
@@ -182,15 +187,24 @@ export async function POST(req: NextRequest) {
     }
   }
   let additionalShowers: AdditionalShower[];
+  let customAnswers: JobChecklistAnswer[];
   try {
     additionalShowers = parseAdditionalShowers(get("additionalShowers"));
+    customAnswers = parseJobChecklistAnswers(get("checklistCustomAnswers"));
   } catch {
     return NextResponse.json({ error: "Check the additional area details and try again." }, { status: 400 });
   }
-  const showerErrors = additionalShowerErrors(additionalShowers);
-  if (Object.keys(showerErrors).length) {
-    return NextResponse.json({ error: "Complete the highlighted fields for the additional area.", errors: showerErrors }, { status: 400 });
+  const { job: settings } = await getChecklistForm();
+  const checklistSubmitted = hasSubmittedQuoteChecklist({ quoteChecklist: checklist, leaking, additionalBalconies, additionalShowers });
+  const custom = validateJobChecklistAnswers(customAnswers, settings);
+  const checklistErrors = {
+    ...additionalShowerErrors(additionalShowers, settings),
+    ...(checklistSubmitted ? custom.errors : {}),
+  };
+  if (Object.keys(checklistErrors).length) {
+    return NextResponse.json({ error: "Complete the highlighted checklist fields.", errors: checklistErrors, settings }, { status: 400 });
   }
+  for (const { checklist } of additionalShowers) checklist.customAnswers = validateJobChecklistAnswers(checklist.customAnswers, settings).answers;
   const areas = get("areas");
   const heard = get("heard");
   const sourcePage = get("sourcePage");
@@ -236,7 +250,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const uploaded = await readQuotePhotos(form);
+  const uploaded = await readQuotePhotos(form, { categories: settings.photoCategories });
   if (!uploaded) {
     return NextResponse.json({ error: "Total attachments exceed the maximum size limit. Please upload smaller images." }, { status: 400 });
   }
@@ -286,6 +300,7 @@ export async function POST(req: NextRequest) {
       ${checklist ? Object.entries(checklist).filter(([, value]) => Array.isArray(value) ? value.length : String(value || "").trim()).map(([key, value]) => row(key.replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase()), Array.isArray(value) ? value.join(", ") : String(value))).join("") : ""}
       ${additionalBalconies.map((balcony, index) => row(`Balcony ${index + 2}`, [`${balcony.area} m²`, `Leaking: ${balcony.leakage}`, balcony.tileSizes.length ? `Tile sizes: ${balcony.tileSizes.join(", ")}` : ""].filter(Boolean).join(" · "))).join("")}
       ${row("Additional areas", jobChecklistText(undefined, "", [], additionalShowers))}
+      ${custom.answers.map(answer => row(answer.label, Array.isArray(answer.value) ? answer.value.join(", ") : answer.value)).join("")}
       ${row("Message", message)}
       ${row("Heard about us", heard)}
       ${row("Photos attached", submissionPhotos.length ? `${submissionPhotos.length} attached${photoLinksHtml ? ` (${photoLinksHtml})` : ""}` : "")}
@@ -295,7 +310,6 @@ export async function POST(req: NextRequest) {
 
   // 1) Save to DB immediately so we never lose a lead.
   const nowIso = new Date().toISOString();
-  const checklistSubmitted = hasSubmittedQuoteChecklist({ quoteChecklist: checklist, leaking, additionalBalconies, additionalShowers });
   const submissionId = await recordSubmission({
     type: "quote",
     customerType,
@@ -313,6 +327,7 @@ export async function POST(req: NextRequest) {
     leaking,
     message,
     quoteChecklist: checklist,
+    jobChecklistCustomAnswers: custom.answers.length ? custom.answers : undefined,
     ...(checklistSubmitted ? { checklistFilledAt: nowIso, checklistSubmittedAt: nowIso } : {}),
     additionalBalconies: additionalBalconies.length ? additionalBalconies : undefined,
     additionalShowers: additionalShowers.length ? additionalShowers : undefined,

@@ -514,7 +514,7 @@ export default function CrmDashboardPage() {
     [activeQuoteLead, quoteMatchTemplates],
   );
   const writtenQuoteChecklist = activeQuoteLead && jobChecklistText(
-    activeQuoteLead.quoteChecklist, activeQuoteLead.leaking, activeQuoteLead.additionalBalconies, activeQuoteLead.additionalShowers,
+    activeQuoteLead.quoteChecklist, activeQuoteLead.leaking, activeQuoteLead.additionalBalconies, activeQuoteLead.additionalShowers, activeQuoteLead.jobChecklistCustomAnswers,
   );
   const detailedQuoteChecklist = activeQuoteLead?.checklist?.answers?.pages?.length
     ? checklistRequestText(activeQuoteLead.checklist.answers)

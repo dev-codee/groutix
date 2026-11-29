@@ -2,28 +2,10 @@
 
 import type { ReactNode } from "react";
 import { includesJobBalcony, type Checklist } from "@/lib/quoteJobChecklist";
+import { DEFAULT_JOB_CHECKLIST_SETTINGS, JOB_CHOICE_LABELS, type JobChecklistSettings } from "@/lib/jobChecklistSettings";
 import { QUOTE_TILE_SIZES, type QuoteBalcony } from "@/lib/quoteBalconies";
 
 const YES_NO = ["Yes", "No"];
-const optionLabels: Record<string, string> = {
-  "Ensuite shower": "En Suite",
-  "Main bathroom shower": "Main Bathroom",
-  "Inside shower": "Shower Area Inside",
-  "Outside shower": "Outside Shower",
-  Single: "(SS) Single",
-  Double: "(DS) Double Shower",
-  Extended: "Extended Shower",
-  "To screen (~2.1 m)": "(SH) Up to shower screen height (approx. 2.1 m)",
-  "To ceiling": "(TC) To ceiling",
-  "Above screen": "Above shower height but not to ceiling",
-  "Grout and silicone": "Both",
-  "Walls and floor": "Entire shower (WF) – walls and floor",
-  "Floor only": "(FO) Floor only",
-  "Walls only": "(WO) Walls only",
-  "Selected areas": "Selective Areas",
-  "Extra large": "Extra Large",
-  "Bathroom floor": "Bathroom floor outside shower",
-};
 const req = <span className="text-red-600" aria-hidden="true">*</span>;
 
 export { emptyChecklist, type Checklist } from "@/lib/quoteJobChecklist";
@@ -32,7 +14,7 @@ const checklistGrid = "grid grid-cols-1 gap-x-4 gap-y-2 @min-[440px]:grid-cols-2
 const checklistColumn = "flex min-w-0 flex-col gap-2 @min-[440px]:[&>section]:flex @min-[440px]:[&>section]:grow @min-[440px]:[&>section]:flex-col @min-[440px]:[&>section]:justify-center";
 const sectionStyle = "min-w-0 rounded-lg border border-[#DBE3F0] px-2.5 py-1.5";
 
-function ChecklistChoices({ id, title, options, selected, onToggle, multiple = false, required = false, error, readOnly, sectionNumber, children, hideTitle = false, compact = false }: {
+function ChecklistChoices({ id, title, options, selected, onToggle, multiple = false, required = false, error, readOnly, sectionNumber, children, hideTitle = false, compact = false, optionLabels = JOB_CHOICE_LABELS }: {
   id: string;
   title: string;
   options: readonly string[];
@@ -46,6 +28,7 @@ function ChecklistChoices({ id, title, options, selected, onToggle, multiple = f
   children?: ReactNode;
   hideTitle?: boolean;
   compact?: boolean;
+  optionLabels?: Record<string, string>;
 }) {
   const Title = sectionNumber ? "h3" : "span";
   const titleId = `${id}-title`;
@@ -88,7 +71,7 @@ function Section({ number, title, children, required = false }: { number: number
   );
 }
 
-function BalconyFields({ id, number, title, balcony, errors, onChange, onRemove }: {
+function BalconyFields({ id, number, title, balcony, errors, onChange, onRemove, settings }: {
   id: string;
   number?: number;
   title: string;
@@ -96,23 +79,24 @@ function BalconyFields({ id, number, title, balcony, errors, onChange, onRemove 
   errors?: { leakage?: string; area?: string };
   onChange?: (patch: Partial<QuoteBalcony>) => void;
   onRemove?: () => void;
+  settings: JobChecklistSettings;
 }) {
   const readOnly = !onChange;
   return (
-    <ChecklistChoices id={`${id}-leakage`} title={title} sectionNumber={number}
+    <ChecklistChoices optionLabels={settings.optionLabels} id={`${id}-leakage`} title={title} sectionNumber={number}
       options={readOnly && balcony.leakage === "Not sure" ? [...YES_NO, "Not sure"] : YES_NO}
       selected={[balcony.leakage]} readOnly={readOnly} error={errors?.leakage}
       onToggle={(option) => onChange?.({ leakage: balcony.leakage === option ? "" : option })}>
       <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
-        <span>Balcony Area (sq. m)</span>
-        <input id={`${id}-area`} type="number" min="0.1" step="any" aria-invalid={!!errors?.area} value={balcony.area}
+        <span>{settings.copy.balconyArea}</span>
+        <input id={`${id}-area`} type="text" aria-invalid={!!errors?.area} value={balcony.area}
           aria-describedby={errors?.area ? `${id}-area-error` : undefined}
-          placeholder={readOnly ? undefined : "e.g. 6.5"}
+          placeholder={readOnly ? undefined : settings.copy.balconyAreaPlaceholder}
           onChange={(event) => onChange?.({ area: event.target.value })} readOnly={readOnly}
           className="h-8 w-28 rounded-lg border border-[#DBE3F0] px-2 text-[13px] placeholder:text-neutral-500" />
       </label>
       {errors?.area && <p id={`${id}-area-error`} role="alert" className="text-xs text-red-700">{errors.area}</p>}
-      <ChecklistChoices id={`${id}-tile-sizes`} title="Balcony Tile Size"
+      <ChecklistChoices optionLabels={settings.optionLabels} id={`${id}-tile-sizes`} title={settings.copy.balconyTileSize}
         options={readOnly ? [...new Set([...QUOTE_TILE_SIZES, ...balcony.tileSizes])] : QUOTE_TILE_SIZES}
         selected={balcony.tileSizes} readOnly={readOnly} multiple
         onToggle={(option) => onChange?.({ tileSizes: toggleOption(balcony.tileSizes, option) })} />
@@ -146,7 +130,7 @@ function Count({ title, value, onChange, compact = false }: { title: string; val
   );
 }
 
-export default function QuoteChecklist({ id, checklist, leaking, errors = {}, onChange, onLeakChange, photos, additionalBalconies = [], onBalconiesChange, sectionsOnly = false }: {
+export default function QuoteChecklist({ id, checklist, leaking, errors = {}, onChange, onLeakChange, photos, additionalBalconies = [], onBalconiesChange, sectionsOnly = false, settings = DEFAULT_JOB_CHECKLIST_SETTINGS }: {
   id: string;
   checklist: Checklist;
   leaking: string;
@@ -157,6 +141,7 @@ export default function QuoteChecklist({ id, checklist, leaking, errors = {}, on
   additionalBalconies?: QuoteBalcony[];
   onBalconiesChange?: (balconies: QuoteBalcony[]) => void;
   sectionsOnly?: boolean;
+  settings?: JobChecklistSettings;
 }) {
   const readOnly = !onChange;
   const balconyOnly = checklist.location === "Balcony";
@@ -167,14 +152,14 @@ export default function QuoteChecklist({ id, checklist, leaking, errors = {}, on
   const bothHorizontal = joints.every((joint) => checklist.horizontalJoints.includes(joint));
 
   function single(key: { [K in keyof Checklist]: Checklist[K] extends string ? K : never }[keyof Checklist], title: string, options: string[], { required = false, sectionNumber, hideTitle }: { required?: boolean; sectionNumber?: number; hideTitle?: boolean } = {}) {
-    return <ChecklistChoices id={`${id}-${key}`} title={title} options={readOnly && checklist[key] ? [...new Set([...options, checklist[key]])] : options} selected={[checklist[key]]}
+    return <ChecklistChoices optionLabels={settings.optionLabels} id={`${id}-${key}`} title={title} options={readOnly && checklist[key] ? [...new Set([...options, checklist[key]])] : options} selected={[checklist[key]]}
       onToggle={(option) => onChange?.({ [key]: checklist[key] === option ? "" : option })}
       readOnly={readOnly} required={required} error={errors[key]} sectionNumber={sectionNumber} hideTitle={hideTitle} />;
   }
 
   function multiple(key: { [K in keyof Checklist]: Checklist[K] extends string[] ? K : never }[keyof Checklist], title: string, options: string[], { legacy = [], sectionNumber, hideTitle, compact }: { legacy?: string[]; sectionNumber?: number; hideTitle?: boolean; compact?: boolean } = {}) {
     const selected = checklist[key].length ? checklist[key] : legacy;
-    return <ChecklistChoices id={`${id}-${key}`} title={title} options={readOnly ? [...new Set([...options, ...selected])] : options} selected={selected}
+    return <ChecklistChoices optionLabels={settings.optionLabels} id={`${id}-${key}`} title={title} options={readOnly ? [...new Set([...options, ...selected])] : options} selected={selected}
       onToggle={(option) => onChange?.({ [key]: toggleOption(selected, option) })}
       readOnly={readOnly} multiple sectionNumber={sectionNumber} hideTitle={hideTitle} compact={compact} />;
   }
@@ -196,13 +181,14 @@ export default function QuoteChecklist({ id, checklist, leaking, errors = {}, on
       <div className={checklistGrid}>
         <div className={checklistColumn}>
           {showShower ? (
-            <ChecklistChoices id={`${id}-leaking`} title="Shower Leakage" sectionNumber={1}
+            <ChecklistChoices optionLabels={settings.optionLabels} id={`${id}-leaking`} title={settings.copy.showerLeakage} sectionNumber={1}
               options={readOnly && leaking === "Not sure" ? [...YES_NO, leaking] : YES_NO}
               selected={[leaking]} onToggle={(option) => onLeakChange?.(leaking === option ? "" : option)}
               readOnly={readOnly} error={errors.leaking}>
               <ChecklistChoices
+                optionLabels={settings.optionLabels}
                 id={`${id}-location`}
-                title="Area"
+                title={settings.copy.location}
                 options={["Ensuite shower", "Main bathroom shower", "Inside shower", "Outside shower", ...(readOnly && checklist.location === "Other shower" ? ["Other shower"] : [])]}
                 selected={[checklist.location, ...checklist.leakAreas]}
                 onToggle={(option) => {
@@ -216,43 +202,43 @@ export default function QuoteChecklist({ id, checklist, leaking, errors = {}, on
                 error={errors.location}
                 multiple
               />
-              {note("leakNotes", "Write Any Additional Information", "e.g. Water pools outside the shower after use")}
+              {note("leakNotes", settings.copy.leakNotes, settings.copy.leakNotesPlaceholder)}
             </ChecklistChoices>
-          ) : <Section number={1} title="Shower Leakage" />}
-          {showShower ? single("showerType", "Shower Type (Select Shower Type)", ["Single", "Double", "Extended"], { sectionNumber: 2 }) : (
-            <Section number={2} title="Shower Type (Select Shower Type)" />
-          )}
-          {showShower ? single("wallHeight", "Wall Height", ["To screen (~2.1 m)", "To ceiling", "Above screen"], { sectionNumber: 3 }) : (
-            <Section number={3} title="Wall Height" />
-          )}
-          <Section number={4} title="Work Required" required>
+          ) : <Section number={1} title={settings.copy.showerLeakage} />}
+          {!settings.hiddenSections.includes("showerType") && (showShower ? single("showerType", settings.copy.showerType, ["Single", "Double", "Extended"], { sectionNumber: 2 }) : (
+            <Section number={2} title={settings.copy.showerType} />
+          ))}
+          {!settings.hiddenSections.includes("wallHeight") && (showShower ? single("wallHeight", settings.copy.wallHeight, ["To screen (~2.1 m)", "To ceiling", "Above screen"], { sectionNumber: 3 }) : (
+            <Section number={3} title={settings.copy.wallHeight} />
+          ))}
+          <Section number={4} title={settings.copy.work} required>
             {single("work", "Work", ["Silicone only", "Grout only", "Grout and silicone"], { required: true, hideTitle: true })}
-            {showShower && single("showerScope", "Shower areas", ["Walls and floor", "Floor only", "Walls only"])}
-            {showShower && note("workDetails", "Additional work details", "e.g. Replace silicone along the shower base")}
+            {showShower && single("showerScope", settings.copy.showerScope, ["Walls and floor", "Floor only", "Walls only"])}
+            {showShower && note("workDetails", settings.copy.workDetails, settings.copy.workDetailsPlaceholder)}
           </Section>
-          <Section number={5} title="Number of Tiled Walls">
-            {showShower && <Count title="Tiled walls" value={checklist.wallCount} onChange={onChange && ((wallCount) => onChange({ wallCount }))} />}
-          </Section>
+          {!settings.hiddenSections.includes("wallCount") && <Section number={5} title={settings.copy.wallCount}>
+            {showShower && <Count title={settings.copy.wallCountInput} value={checklist.wallCount} onChange={onChange && ((wallCount) => onChange({ wallCount }))} />}
+          </Section>}
         </div>
         <div className={checklistColumn}>
-          {showShower ? multiple("tileSizes", "Select Tile Size", QUOTE_TILE_SIZES, { legacy: checklist.tileSize ? [checklist.tileSize] : [], sectionNumber: 6 }) : (
-            <Section number={6} title="Select Tile Size" />
-          )}
-          {showShower ? single("mosaic", "Mosaic Tiles", YES_NO, { sectionNumber: 7 }) : (
-            <Section number={7} title="Mosaic Tiles" />
-          )}
-          {showShower ? single("screen", "Shower Screen Type", ["Frameless", "Semi-frameless"], { sectionNumber: 8 }) : (
-            <Section number={8} title="Shower Screen Type" />
-          )}
-          <Section number={9} title="Silicone Joints (Frameless Shower Screen)">
+          {!settings.hiddenSections.includes("tileSize") && (showShower ? multiple("tileSizes", settings.copy.tileSize, QUOTE_TILE_SIZES, { legacy: checklist.tileSize ? [checklist.tileSize] : [], sectionNumber: 6 }) : (
+            <Section number={6} title={settings.copy.tileSize} />
+          ))}
+          {!settings.hiddenSections.includes("mosaic") && (showShower ? single("mosaic", settings.copy.mosaic, YES_NO, { sectionNumber: 7 }) : (
+            <Section number={7} title={settings.copy.mosaic} />
+          ))}
+          {!settings.hiddenSections.includes("screen") && (showShower ? single("screen", settings.copy.screen, ["Frameless", "Semi-frameless"], { sectionNumber: 8 }) : (
+            <Section number={8} title={settings.copy.screen} />
+          ))}
+          {!settings.hiddenSections.includes("siliconeJoints") && <Section number={9} title={settings.copy.siliconeJoints}>
             {showShower && <>
-              <ChecklistChoices id={`${id}-vertical-joints`} title="Vertical Joints" options={[...joints, "Both"]}
+              <ChecklistChoices optionLabels={settings.optionLabels} id={`${id}-vertical-joints`} title={settings.copy.verticalJoints} options={[...joints, "Both"]}
                 selected={bothVertical ? ["Both"] : checklist.verticalJoints}
                 onToggle={(option) => onChange?.({
                   verticalJoints: option === "Both" ? (bothVertical ? [] : joints) : (bothVertical ? [option] : toggleOption(checklist.verticalJoints, option)),
                 })}
                 readOnly={readOnly} />
-              <ChecklistChoices id={`${id}-horizontal-joints`} title="Horizontal Joints" options={[...joints, "Both"]}
+              <ChecklistChoices optionLabels={settings.optionLabels} id={`${id}-horizontal-joints`} title={settings.copy.horizontalJoints} options={[...joints, "Both"]}
                 selected={bothHorizontal ? ["Both"] : checklist.horizontalJoints}
                 onToggle={(option) => onChange?.({
                   horizontalJoints: option === "Both" ? (bothHorizontal ? [] : joints) : (bothHorizontal ? [option] : toggleOption(checklist.horizontalJoints, option)),
@@ -260,25 +246,25 @@ export default function QuoteChecklist({ id, checklist, leaking, errors = {}, on
                 readOnly={readOnly} />
             </>}
             {readOnly && checklist.siliconeJoints && <p className="text-xs">{checklist.siliconeJoints}</p>}
-          </Section>
-          <Section number={10} title="Number of Cracked / Loose / Drummy / Lifted Tiles">
+          </Section>}
+          {!settings.hiddenSections.includes("damagedTiles") && <Section number={10} title={settings.copy.damagedTiles}>
             <div className="flex flex-wrap items-center gap-x-1">
-              <Count title="Wall Tiles" value={checklist.wallTiles} onChange={onChange && ((wallTiles) => onChange({ wallTiles }))} compact />
+              <Count title={settings.copy.wallTiles} value={checklist.wallTiles} onChange={onChange && ((wallTiles) => onChange({ wallTiles }))} compact />
               {multiple("wallTileActions", "Wall tile work", ["Repair", "Replace"], { hideTitle: true, compact: true })}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-1">
-              <Count title="Floor Tiles" value={checklist.floorTiles} onChange={onChange && ((floorTiles) => onChange({ floorTiles }))} compact />
+              <Count title={settings.copy.floorTiles} value={checklist.floorTiles} onChange={onChange && ((floorTiles) => onChange({ floorTiles }))} compact />
               {multiple("floorTileActions", "Floor tile work", ["Repair", "Replace"], { hideTitle: true, compact: true })}
             </div>
             {readOnly && (checklist.tileActions.length > 0 || checklist.tileAction) && (
               <p className="text-xs">Tile work: {[...new Set([...checklist.tileActions, checklist.tileAction].filter(Boolean))].join(", ")}</p>
             )}
-          </Section>
-          <Section number={11} title="Additional Areas">
-            {multiple("additional", "Also quote", ["Kitchen", "Vanity", "Bathtub", "Niche", "Bathroom floor"])}
-            {note("notes", "Write Any Additional Information", "e.g. Reseal around the kitchen sink")}
-          </Section>
-          <Section number={12} title="Balcony">
+          </Section>}
+          {!settings.hiddenSections.includes("additional") && <Section number={11} title={settings.copy.additional}>
+            {multiple("additional", settings.copy.alsoQuote, [...new Set([...settings.additionalAreas, ...checklist.additional])])}
+            {note("notes", settings.copy.notes, settings.copy.notesPlaceholder)}
+          </Section>}
+          <Section number={12} title={settings.copy.balcony}>
             <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-neutral-700 has-[:enabled]:cursor-pointer">
               <input type="checkbox" checked={showBalcony} disabled={readOnly}
                 className="h-4 w-4 shrink-0 accent-[#001F97]"
@@ -294,10 +280,10 @@ export default function QuoteChecklist({ id, checklist, leaking, errors = {}, on
                   if (balconyOnly) onLeakChange?.("");
                   if (additionalBalconies.length) onBalconiesChange?.([]);
                 }} />
-              Include balcony
+              {settings.copy.includeBalcony}
             </label>
             {showBalcony && (
-              <BalconyFields id={`${id}-balcony`} title="Balcony Leakage"
+              <BalconyFields settings={settings} id={`${id}-balcony`} title={settings.copy.balconyLeakage}
                 balcony={{
                   leakage: checklist.balconyLeakage || (balconyOnly && readOnly ? leaking : ""),
                   area: checklist.balconyArea,
@@ -314,19 +300,52 @@ export default function QuoteChecklist({ id, checklist, leaking, errors = {}, on
           </Section>
         </div>
       </div>
+      {settings.questions.length > 0 && <div className="mt-2 grid gap-2">
+        {settings.questions.map(question => {
+          const field = `custom-${question.id}`;
+          const fieldId = `${id}-${field}`;
+          const answer = (checklist.customAnswers ?? []).find(item => item.id === question.id)?.value;
+          const update = (value: string | string[]) => onChange?.({
+            customAnswers: [...(checklist.customAnswers ?? []).filter(item => item.id !== question.id), { id: question.id, label: question.label, value }],
+          });
+          const attributes = {
+            id: fieldId, value: typeof answer === "string" ? answer : "", readOnly,
+            "aria-required": question.required, "aria-invalid": Boolean(errors[field]),
+            "aria-describedby": errors[field] ? `${fieldId}-error` : undefined,
+            className: "w-full rounded-lg border border-[#DBE3F0] bg-white px-2 py-1.5 text-[13px]",
+          };
+          if (question.type === "single" || question.type === "multiple") {
+            const selected = Array.isArray(answer) ? answer : answer ? [answer] : [];
+            return <div key={question.id} className={sectionStyle}>
+              <ChecklistChoices id={fieldId} title={question.label} options={question.options} optionLabels={{}}
+                selected={selected} readOnly={readOnly} required={question.required} error={errors[field]}
+                multiple={question.type === "multiple"} onToggle={option =>
+                  update(question.type === "multiple" ? toggleOption(selected, option) : selected.includes(option) ? "" : option)
+                } />
+            </div>;
+          }
+          return <div key={question.id} className={sectionStyle}>
+            <label htmlFor={fieldId} className="mb-1 block text-xs font-semibold">{question.label} {question.required && req}</label>
+            {question.type === "textarea"
+              ? <textarea {...attributes} rows={2} maxLength={1000} onChange={event => update(event.target.value)} />
+              : <input {...attributes} type={question.type} step={question.type === "number" ? "any" : undefined} onChange={event => update(event.target.value)} />}
+            {errors[field] && <p id={`${fieldId}-error`} role="alert" className="text-xs text-red-700">{errors[field]}</p>}
+          </div>;
+        })}
+      </div>}
       {!sectionsOnly && <div className="mt-2 space-y-2">
-        <Section number={13} title="Select Photo Category">
+        {!settings.hiddenSections.includes("photos") && settings.photoCategories.length > 0 && <Section number={13} title={settings.copy.photos}>
           {photos}
-        </Section>
+        </Section>}
         {additionalBalconies.map((balcony, index) => (
-          <BalconyFields key={index} id={`${id}-balcony-${index + 2}`} number={index + 14} title={`Balcony ${index + 2} Leakage`}
+          <BalconyFields settings={settings} key={index} id={`${id}-balcony-${index + 2}`} number={index + 14} title={`${settings.copy.balconyLeakage} ${index + 2}`}
             balcony={balcony} errors={{ leakage: errors[`balcony-${index}-leakage`], area: errors[`balcony-${index}-area`] }}
             onChange={onBalconiesChange && ((patch) => onBalconiesChange(additionalBalconies.map((item, i) => i === index ? { ...item, ...patch } : item)))}
             onRemove={onBalconiesChange && (() => onBalconiesChange(additionalBalconies.filter((_, i) => i !== index)))} />
         ))}
-        <div className={sectionStyle}>
-          {note("summaryNotes", "Any Additional Notes", "e.g. Access instructions or preferred timing")}
-        </div>
+        {!settings.hiddenSections.includes("summaryNotes") && <div className={sectionStyle}>
+          {note("summaryNotes", settings.copy.summaryNotes, settings.copy.summaryNotesPlaceholder)}
+        </div>}
       </div>}
     </div>
   );

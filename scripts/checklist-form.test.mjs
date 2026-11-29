@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { loadTs } from "./test-ts-loader.mjs";
 
 const { DEFAULT_CHECKLIST_FORM, checklistOptions, sanitizeChecklistForm } = loadTs("lib/checklistForm.ts");
@@ -14,4 +16,108 @@ test("global checklist wording changes without changing quote answer codes", () 
   assert.equal(form.fields.showerType, "What size is your shower?");
   assert.deepEqual(Array.from(checklistOptions(form, "showerType"), option => Array.from(option)), [["SS", "One person"], ["DS", "Two people"]]);
   assert.deepEqual(Array.from(form.additionalAreas), ["Kitchen", "Laundry"]);
+});
+
+test("a manager can publish the same checklist settings used on the website and emailed Step 2", async () => {
+  let saved = { form: {} };
+  const { getChecklistForm, saveChecklistForm } = loadTs("lib/checklistFormServer.ts", {
+    "./mongodb": {
+      isMongoConfigured: () => true,
+      getDb: async () => ({ collection: () => ({
+        findOne: async () => saved,
+        updateOne: async (_where, update) => {
+          for (const [field, value] of Object.entries(update.$set)) {
+            if (field.startsWith("form.")) saved.form[field.slice(5)] = value;
+            else saved[field] = value;
+          }
+        },
+      }) }),
+    },
+  });
+  const response = { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } };
+  const settingsProvider = { getChecklistForm, saveChecklistForm };
+  const { PUT } = loadTs("app/api/admin/settings/checklist-form/route.ts", {
+    "next/server": response,
+    "@/lib/adminAuth": { verifyRequestSession: async () => ({ role: "manager", username: "manager" }) },
+    "@/lib/mongodb": { isMongoConfigured: () => true },
+    "@/lib/checklistFormServer": settingsProvider,
+  });
+  const publish = await PUT({ json: async () => ({ form: {
+    ...DEFAULT_CHECKLIST_FORM,
+    job: {
+      copy: { banner: "Tell us about your job", emailedTitle: "Your checklist", showerType: "Shower size" },
+      optionLabels: { Single: "Small shower" },
+      hiddenSections: ["mosaic", "work"],
+      additionalAreas: ["Laundry"],
+      photoCategories: ["Drain close-up"],
+      questions: [{ id: "access", label: "How do we access the property?", type: "text", required: true }],
+    },
+  } }) });
+  assert.equal(publish.status, 200);
+  assert.equal(saved.updatedBy, "manager");
+  const { job: _job, ...legacy } = DEFAULT_CHECKLIST_FORM;
+  const legacyUpdate = await PUT({ json: async () => ({ form: { ...legacy, title: "Legacy form title" } }) });
+  assert.equal(legacyUpdate.status, 200);
+  assert.equal(legacyUpdate.body.form.job.copy.banner, "Tell us about your job");
+
+  const { GET } = loadTs("app/api/checklist-settings/route.ts", {
+    "next/server": response, "@/lib/checklistFormServer": settingsProvider,
+  });
+  const { settings } = (await GET()).body;
+  assert.equal(settings.copy.banner, "Tell us about your job");
+  assert.equal(settings.optionLabels.Single, "Small shower");
+  assert.deepEqual(Array.from(settings.hiddenSections), ["mosaic"]);
+  assert.deepEqual(Array.from(settings.photoCategories), ["Drain close-up"]);
+
+  const { default: EmailedChecklist } = loadTs("app/checklist/[id]/job/page.tsx", {
+    "@/lib/checklistFormServer": settingsProvider,
+    "@/lib/quoteChecklistLink": { initialChecklistRevision: "initial", verifyJobChecklistLink: () => true },
+    "@/lib/submissions": { getSubmission: async () => ({
+      quoteChecklist: { location: "Main bathroom shower" },
+      jobChecklistCustomAnswers: [{ id: "access", label: "Old label", value: "Use the side gate" }],
+    }) },
+    "@/components/home/QuoteFormV2": { __esModule: true, default: function QuoteFormV2() {} },
+  });
+  const element = await EmailedChecklist({ params: Promise.resolve({ id: "lead-1" }), searchParams: Promise.resolve({ token: "valid", revision: "initial" }) });
+  const emailed = element.props.children.props.children.props.checklistRequest;
+  assert.equal(JSON.stringify(emailed.settings), JSON.stringify(settings));
+  assert.equal(emailed.checklist.customAnswers[0].value, "Use the side gate");
+});
+
+test("custom answers use published labels, enforce required choices and appear in the quote request", () => {
+  const { sanitizeJobChecklistSettings, validateJobChecklistAnswers } = loadTs("lib/jobChecklistSettings.ts");
+  const { normalizeJobChecklist, jobChecklistErrors, jobChecklistText } = loadTs("lib/quoteJobChecklist.ts");
+  const settings = sanitizeJobChecklistSettings({
+    questions: [{ id: "access", label: "Access method", type: "single", options: ["Side gate"], required: true }],
+  });
+  const checklist = normalizeJobChecklist({ work: "Grout only", location: "Main bathroom shower", showerScope: "Floor only" });
+  assert.ok(jobChecklistErrors(checklist, "No", [], [], settings)["custom-access"]);
+  const posted = [{ id: "access", label: "Untrusted label", value: "Side gate" }];
+  const valid = validateJobChecklistAnswers(posted, settings);
+  assert.equal(valid.answers[0].label, "Access method");
+  assert.equal(Object.keys(valid.errors).length, 0);
+  assert.match(jobChecklistText({ work: "Grout only" }, "No", [], [], valid.answers), /Access method: Side gate/);
+  assert.ok(validateJobChecklistAnswers([{ ...posted[0], value: "Unknown choice" }], settings).errors["custom-access"]);
+});
+
+test("the shared form renders published labels and accepts balcony dimensions", () => {
+  const { default: QuoteChecklist, emptyChecklist } = loadTs("components/QuoteChecklist.tsx");
+  const { sanitizeJobChecklistSettings } = loadTs("lib/jobChecklistSettings.ts");
+  const { balconyAreaSquareMetres, parseAdditionalBalconies } = loadTs("lib/quoteBalconies.ts");
+  const { describeJobChecklist, jobChecklistErrors } = loadTs("lib/quoteJobChecklist.ts");
+  const settings = sanitizeJobChecklistSettings({
+    copy: { showerType: "Size of the shower" }, optionLabels: { Single: "Single stall" }, hiddenSections: ["mosaic"],
+  });
+  const checklist = { ...emptyChecklist, work: "Grout and silicone", includeBalcony: "Yes", balconyLeakage: "No", balconyArea: "3 x 5" };
+  const html = renderToStaticMarkup(React.createElement(QuoteChecklist, { id: "test", checklist, leaking: "", settings, onChange() {} }));
+  assert.match(html, /Size of the shower/);
+  assert.match(html, /Single stall/);
+  assert.match(html, /placeholder="3 x 5"/);
+  assert.doesNotMatch(html, /7\. Mosaic Tiles/);
+  assert.equal(Object.keys(jobChecklistErrors(checklist, "", [])).length, 0);
+  assert.equal(describeJobChecklist(checklist, "", []).quoteChecklist.balconyArea, "15");
+  assert.equal(balconyAreaSquareMetres("2.5 × 3.2"), "8");
+  assert.equal(balconyAreaSquareMetres("6.5"), "6.5");
+  assert.equal(balconyAreaSquareMetres("3 x 0"), undefined);
+  assert.equal(parseAdditionalBalconies(JSON.stringify([{ leakage: "No", area: "3 X 5", tileSizes: [] }]))[0].area, "15");
 });

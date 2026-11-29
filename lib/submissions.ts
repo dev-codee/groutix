@@ -156,6 +156,7 @@ export interface SubmissionDoc {
   leaking?: string;
   message?: string;
   quoteChecklist?: Record<string, string | string[]>;
+  jobChecklistCustomAnswers?: import("./jobChecklistSettings").JobChecklistAnswer[];
   quoteChecklistRevision?: string;
   additionalBalconies?: import("@/lib/quoteBalconies").QuoteBalcony[];
   additionalShowers?: AdditionalShower[];
@@ -972,6 +973,7 @@ export async function saveResentJobChecklist(
       activity: { $concatArrays: [{ $ifNull: ["$activity", []] }, { $literal: [activity] }] },
       additionalBalconies: { $literal: additionalBalconies },
       additionalShowers: { $literal: additionalShowers },
+      jobChecklistCustomAnswers: { $literal: job.customAnswers },
       areas: { $literal: job.areas },
       service: { $literal: job.service },
       leaking: { $literal: job.leaking },

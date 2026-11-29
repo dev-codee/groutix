@@ -14,7 +14,8 @@ function isCloudinaryPhoto(url: string): boolean {
   }
 }
 
-export async function readQuotePhotos(form: FormData, { cloudinaryOnly = false }: { cloudinaryOnly?: boolean } = {}) {
+export async function readQuotePhotos(form: FormData, { cloudinaryOnly = false, categories = [] }: { cloudinaryOnly?: boolean; categories?: string[] } = {}) {
+  const categoryFor = (value: unknown) => typeof value === "string" && categories.includes(value) ? value : quotePhotoCategory(value);
   // Collect optional photo attachments (Brevo wants base64-encoded content).
   const photos = form.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
 
@@ -40,7 +41,7 @@ export async function readQuotePhotos(form: FormData, { cloudinaryOnly = false }
           if (typeof url === "string" && url && (!cloudinaryOnly || isCloudinaryPhoto(url))) {
             submissionPhotos.push({
               name: typeof p.name === "string" && p.name ? p.name : "photo",
-              category: quotePhotoCategory(p.category),
+              category: categoryFor(p.category),
               contentType: p.contentType,
               url,
               secureUrl: url,
@@ -61,7 +62,7 @@ export async function readQuotePhotos(form: FormData, { cloudinaryOnly = false }
   // 2) Fallback: Process direct multipart file uploads (if direct upload was bypassed)
   const photoCategories = form.getAll("photoCategory");
   for (const [index, file] of photos.entries()) {
-    const category = quotePhotoCategory(photoCategories[index]);
+    const category = categoryFor(photoCategories[index]);
     const buffer = Buffer.from(await file.arrayBuffer());
     const ext = (file.name.split(".").pop() || "").toLowerCase();
     let mime = file.type;

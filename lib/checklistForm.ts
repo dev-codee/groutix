@@ -1,4 +1,5 @@
 import { CHECKLIST_OPTIONS } from "./checklistOptions";
+import { DEFAULT_JOB_CHECKLIST_SETTINGS, sanitizeJobChecklistSettings, type JobChecklistSettings } from "./jobChecklistSettings";
 
 export const SMART_QUESTION_LABELS = [
   "What area requires attention?", "Select Photo Category", "Which shower requires attention?",
@@ -77,6 +78,7 @@ export type ChecklistForm = {
   hiddenQuestions: string[];
   questionLabels: Record<string, string>;
   customQuestions: SmartQuestion[];
+  job: JobChecklistSettings;
 };
 
 export const DEFAULT_CHECKLIST_FORM: ChecklistForm = {
@@ -93,6 +95,7 @@ export const DEFAULT_CHECKLIST_FORM: ChecklistForm = {
   hiddenQuestions: [],
   questionLabels: {},
   customQuestions: [],
+  job: DEFAULT_JOB_CHECKLIST_SETTINGS,
 };
 
 /** Preserve answer codes used by quote matching while allowing display copy to change. */
@@ -110,6 +113,7 @@ export function sanitizeChecklistForm(raw: unknown): ChecklistForm {
   const placeholders = source.placeholders && typeof source.placeholders === "object" ? source.placeholders as Record<string, unknown> : {};
   const optionLabels = source.optionLabels && typeof source.optionLabels === "object" ? source.optionLabels as Record<string, unknown> : {};
   return {
+    job: sanitizeJobChecklistSettings(source.job),
     title: /Shower \/ Balcony Grouting.*Checklist/i.test(String(source.title || "")) ? DEFAULT_CHECKLIST_FORM.title : requiredText(source.title, DEFAULT_CHECKLIST_FORM.title),
     intro: /prepare your accurate quote.*page per shower/i.test(String(source.intro || "")) ? DEFAULT_CHECKLIST_FORM.intro : requiredText(source.intro, DEFAULT_CHECKLIST_FORM.intro, 1000),
     pageTitle: String(source.pageTitle || "") === "Shower / Balcony" ? DEFAULT_CHECKLIST_FORM.pageTitle : requiredText(source.pageTitle, DEFAULT_CHECKLIST_FORM.pageTitle),

@@ -3,6 +3,7 @@ import QuoteFormV2 from "@/components/home/QuoteFormV2";
 import { initialChecklistRevision, verifyJobChecklistLink } from "@/lib/quoteChecklistLink";
 import { normalizeJobChecklist } from "@/lib/quoteJobChecklist";
 import { getSubmission } from "@/lib/submissions";
+import { getChecklistForm } from "@/lib/checklistFormServer";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Job Checklist", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -16,6 +17,7 @@ export default async function JobChecklistPage({ params, searchParams }: {
   const lead = typeof token === "string" && typeof revision === "string" && verifyJobChecklistLink(id, revision, token)
     ? await getSubmission(id)
     : null;
+  const settings = lead && (lead.quoteChecklistRevision ?? initialChecklistRevision) === revision ? (await getChecklistForm()).job : undefined;
 
   return (
     <main className="public-page min-h-screen bg-slate-100 px-3 py-6 sm:px-6 sm:py-10">
@@ -32,11 +34,12 @@ export default async function JobChecklistPage({ params, searchParams }: {
             leadId: id,
             token,
             revision,
-            checklist: initialAnswers(lead.quoteChecklist, lead.leaking),
+            checklist: { ...initialAnswers(lead.quoteChecklist, lead.leaking), customAnswers: lead.jobChecklistCustomAnswers ?? [] },
             leaking: lead.quoteChecklist && lead.quoteChecklist.location !== "Balcony" && (lead.leaking === "Yes" || lead.leaking === "No") ? lead.leaking : "",
             additionalBalconies: lead.additionalBalconies ?? [],
             additionalShowers: lead.additionalShowers,
             photoCount: lead.photos?.length ?? lead.photosCount ?? 0,
+            settings,
           }} />
         )}
       </div>
