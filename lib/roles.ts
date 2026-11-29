@@ -33,7 +33,7 @@ export const ROLE_VIEWS: Record<Role, string[]> = {
   inspection: ["jobs", "completed", "zones"],
   field: ["jobs", "completed"],
   technician: ["jobs", "completed"],
-  finance: ["jobs", "customers", "completed"],
+  finance: ["jobs", "customers", "completed", "earnings"],
   manager: [
     "dashboard",
     "analytics",
@@ -111,7 +111,6 @@ export function canOpenPage(role: Role, page: string): boolean {
 const MANAGER_ONLY_API = [
   "/api/admin/manager-notes",
   "/api/admin/materials",
-  "/api/admin/team-earnings",
   "/api/admin/users",
   "/api/admin/applications",
   "/api/admin/content",
@@ -120,6 +119,7 @@ const MANAGER_ONLY_API = [
 ];
 
 export function canAccessApi(role: Role, pathname: string): boolean {
+  if (pathname === "/api/admin/team-earnings" || pathname.startsWith("/api/admin/team-earnings/")) return canView(role, "earnings");
   if (role === "super_admin" || role === "manager") return true;
   if (role === "intake" && pathname === "/api/admin/manager-notes") return true;
   return !MANAGER_ONLY_API.some(

@@ -5003,7 +5003,7 @@ export default function CrmDashboardPage() {
               />
             )}
 
-            {currentView === "earnings" && canSee("earnings") && <TeamEarningsView query={globalSearch} onQueryChange={setGlobalSearch} refreshKey={leadModalOpen || invoiceModalOpen} onAddJob={startNewLead} onManageTeam={() => navigateTo("team")} onManageInvoices={async (id: string) => {
+            {currentView === "earnings" && canSee("earnings") && <TeamEarningsView query={globalSearch} onQueryChange={setGlobalSearch} refreshKey={leadModalOpen || invoiceModalOpen} onAddJob={startNewLead} onManageTeam={canSee("team") ? () => navigateTo("team") : undefined} onManageInvoices={async (id: string) => {
               try {
                 const response = await fetch(`/api/admin/submissions/${id}`, { cache: "no-store" });
                 const result = await response.json();

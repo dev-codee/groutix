@@ -23,6 +23,16 @@ test('monthly register renders receipts, employee balances and manager reserve f
   for (const text of ['Job &amp; Team Payment Management', 'Received', 'Test Worker', 'Employee Summary', 'Manager Summary', '$500', '$250', '$150', 'Edit Job', 'Add Job', 'Settings']) assert.ok(html.includes(text), text);
   assert.ok(html.includes('aria-expanded="false"'));
 });
+test('earnings dropdown groups draft, approved and changed shares under the requested labels', () => {
+  const html = render();
+  for (const option of ['Share Distributed', 'Share Not Distributed', 'Needs Review']) assert.ok(html.includes(`>${option}</option>`));
+  for (const option of ['Not configured', 'Draft', 'Approved', 'Settled', 'Cancelled']) assert.ok(!html.includes(`>${option}</option>`));
+  const { earningsShareStatus } = loadTs('lib/teamEarningsRegister.ts');
+  assert.equal(earningsShareStatus(job), 'Share Distributed');
+  assert.equal(earningsShareStatus({ ...job, ledger: { ...job.ledger, status: 'draft' } }), 'Share Not Distributed');
+  assert.equal(earningsShareStatus({ ...job, ledger: null }), 'Share Not Distributed');
+  assert.equal(earningsShareStatus({ ...job, changed: true }), 'Needs Review');
+});
 test('selected job exposes team shares and direct worker payment form inline', () => {
   const html = render({ open: true, pay: true });
   for (const text of ['INV-TEST', 'Remaining', '$600', 'Invoices', 'Team Shares', 'Record Payment', 'Payments &amp; audit log']) assert.ok(html.includes(text), text);

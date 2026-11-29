@@ -5,8 +5,10 @@ import { BriefcaseBusiness, CheckCircle2, CircleDollarSign, Clock3, Download, Hi
 import { applyDailyEarningsCaps, calculateEarnings, distributeTeamPool, formatEarningsMoney as money, type EarningsShare, type EarningsBasis, type EarningsData, type EarningsEvent, type EarningsJob, type EarningsLedger, type EarningsMember, type EarningsPayment } from "@/lib/teamEarnings";
 import { defaultTeamEarningsSettings, type TeamEarningsSettings } from "@/lib/teamEarningsSettings";
 
-import { compareRegisterJobs, matchesRegisterFilter, memberPaymentEntries, registerFilters, registerTotals, type RegisterFilter } from "@/lib/teamEarningsRegister";
-import { earningsJobsCsv, earningsMembersCsv, earningsStatus as label, estimatedEarningsShares as estimatedShares } from "@/lib/teamEarningsCsv";
+import { compareRegisterJobs, earningsShareStatus, earningsShareStatuses, matchesRegisterFilter, memberPaymentEntries, registerFilters, registerTotals, type RegisterFilter } from "@/lib/teamEarningsRegister";
+import { earningsMembersCsv, estimatedEarningsShares as estimatedShares } from "@/lib/teamEarningsCsv";
+import { teamEarningsReport } from "@/lib/teamEarningsReport";
+import type { EarningsExportFormat } from "@/lib/teamEarningsExport";
 import { Settings, Trash2 } from "lucide-react";
 
 const input = "w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none disabled:opacity-60";
@@ -331,7 +333,7 @@ function Badge({ children, warning = false }: { children: ReactNode; warning?: b
 
 type EmployeeSettingForm = { memberId: string; mode: "percent" | "amount"; value: string; dailyMaximum: string };
 function EarningsSettingsDialog({ members, current, onClose, onSaved, onManageTeam }: {
-  members: EarningsMember[]; current?: TeamEarningsSettings; onClose: () => void; onSaved: (settings: TeamEarningsSettings) => void; onManageTeam: () => void;
+  members: EarningsMember[]; current?: TeamEarningsSettings; onClose: () => void; onSaved: (settings: TeamEarningsSettings) => void; onManageTeam?: () => void;
 }) {
   const savedSettings = current || defaultTeamEarningsSettings;
   const [basis, setBasis] = useState<EarningsBasis>(savedSettings.basis);
@@ -390,8 +392,8 @@ function EarningsSettingsDialog({ members, current, onClose, onSaved, onManageTe
               <td className="min-w-36 p-1.5"><input className={input} type="number" min="0.01" step="0.01" aria-label={`${member?.name || "Employee"} daily maximum`} placeholder="No maximum" value={row.dailyMaximum} onChange={e => setEmployeeRows(old => old.map((item, i) => i === index ? { ...item, dailyMaximum: e.target.value } : item))} /></td>
               <td className="p-1.5 text-xs capitalize">{member?.role || "former member"}</td>
             </tr>;
-          })}{!employeeRows.length && <tr><td colSpan={5} className="p-3 text-center text-sm text-slate-500">No CRM team members found. Add employees in the CRM team page first.</td></tr>}</tbody></table></div>
-          <button type="button" className={button} onClick={onManageTeam}><Plus className="h-4 w-4" />Manage CRM employees</button>
+          })}{!employeeRows.length && <tr><td colSpan={5} className="p-3 text-center text-sm text-slate-500">No CRM team members found.{onManageTeam && " Add employees in the CRM team page first."}</td></tr>}</tbody></table></div>
+          {onManageTeam && <button type="button" className={button} onClick={onManageTeam}><Plus className="h-4 w-4" />Manage CRM employees</button>}
         </section>
         <section className="space-y-2 rounded-xl border border-slate-200 p-2.5">
           <div><h3 className="font-bold">Automatic Job Expenses</h3><p className="mt-1 text-xs text-slate-500">Active fixed expenses are added once to each eligible job from the rule&apos;s start date. Changing a rule will not rewrite expenses already recorded.</p></div>
@@ -443,7 +445,7 @@ function JobExpensesInline({ job, onChanged }: { job: EarningsJob; onChanged: ()
 export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvoices, onAddJob, onManageTeam, refreshKey }: {
   query: string; onQueryChange: (value: string) => void; onOpenJob: (id: string) => void;
   onManageInvoices: (id: string) => void;
-  onAddJob: () => void; onManageTeam: () => void; refreshKey?: boolean;
+  onAddJob: () => void; onManageTeam?: () => void; refreshKey?: boolean;
 }) {
   const [data, setData] = useState<EarningsData>({ members: [], jobs: [], settings: defaultTeamEarningsSettings, payments: [] });
   const [loading, setLoading] = useState(true);
@@ -465,6 +467,9 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
   const [activeInvoiceKey, setActiveInvoiceKey] = useState("");
   const [editorOpen, setEditorOpen] = useState(true);
   const [payMemberId, setPayMemberId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const exportMenu = useRef<HTMLDetailsElement>(null);
   const sequence = useRef(0);
   const load = useCallback(async () => {
     const current = ++sequence.current; setLoading(true); setError("");
@@ -487,7 +492,7 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
     return !!date && date >= start && date <= end;
   };
   const relevant = data.jobs.filter(job => inPeriod(job) && (!memberId || related(job, memberId)));
-  const searched = relevant.filter(job => (!status || label(job) === status) && [job.jobLabel, job.customer, job.service, job.invoice?.number || "", ...job.assignedNames, ...(job.ledger?.shares.map(s => s.name) || [])].some(value => value.toLowerCase().includes(query.trim().toLowerCase())));
+  const searched = relevant.filter(job => (!status || earningsShareStatus(job) === status) && [job.jobLabel, job.customer, job.service, job.invoice?.number || "", ...job.assignedNames, ...(job.ledger?.shares.map(s => s.name) || [])].some(value => value.toLowerCase().includes(query.trim().toLowerCase())));
   const filtered = searched.filter(job => matchesRegisterFilter(job, filter)).sort(compareRegisterJobs);
   const totals = registerTotals(filtered);
   const activeJob = filtered.find(job => job.id === activeJobId) || filtered[0];
@@ -510,11 +515,30 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
   const payingMember = data.members.find(member => member.id === payMemberId);
   const payingEntries = payMemberId ? memberPaymentEntries(filtered, payMemberId) : [];
   const payingRow = memberRows.find(row => row.id === payMemberId);
-  function exportCsv(members = false) {
-    const contents = members ? earningsMembersCsv(memberRows) : earningsJobsCsv(filtered);
-    const url = URL.createObjectURL(new Blob(["\uFEFF", contents], { type: "text/csv;charset=utf-8;" }));
-    const link = document.createElement("a"); link.href = url; link.download = `groutix-team-earnings-${members ? "members" : "jobs"}-${today()}.csv`;
+  function download(file: Blob, name: string) {
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a"); link.href = url; link.download = name;
     document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function exportCsv() {
+    download(new Blob(["\uFEFF", earningsMembersCsv(memberRows)], { type: "text/csv;charset=utf-8;" }), `groutix-team-earnings-members-${today()}.csv`);
+  }
+  async function exportReport(format: EarningsExportFormat) {
+    if (!filtered.length || exporting || loading || error) return;
+    const report = teamEarningsReport(filtered);
+    setExporting(true);
+    setExportError("");
+    try {
+      const { EARNINGS_EXPORT_TYPES, exportTeamEarningsReport } = await import("@/lib/teamEarningsExport");
+      const bytes = await exportTeamEarningsReport(report, format);
+      const data = new Uint8Array(bytes);
+      download(new Blob([data], { type: EARNINGS_EXPORT_TYPES[format].mime }), `groutix-team-earnings-${today()}.${format}`);
+      if (exportMenu.current) exportMenu.current.open = false;
+    } catch {
+      setExportError("Could not create the export. Please try again.");
+    } finally {
+      setExporting(false);
+    }
   }
   function toggleJob(id: string) {
     setExpanded(old => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -541,26 +565,36 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
     <div className="flex flex-wrap items-center justify-between gap-1.5"><h2 className="flex items-center gap-1.5 text-base font-bold text-slate-900"><Users className="h-4 w-4 text-blue-600" />Job & Team Payment Management</h2><div className="flex flex-wrap items-center gap-1.5">
       <select className={`${input} w-auto`} aria-label="Earnings date preset" value={period} onChange={e => setPeriod(e.target.value as typeof period)}><option value="month">This Month</option><option value="last">Last Month</option><option value="custom">Custom range</option><option value="all">All Time</option></select>
       {period === "custom" && <><input className={`${input} w-auto`} aria-label="Earnings start date" type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} /><input className={`${input} w-auto`} aria-label="Earnings end date" type="date" value={toDate} onChange={e => setToDate(e.target.value)} /></>}
-      <button className={button} onClick={() => setSettingsOpen(true)}><Settings className="h-4 w-4" />Settings</button><button className={button} disabled={loading || !!error || !filtered.length} onClick={() => exportCsv()}><Download className="h-4 w-4" />Export</button><button className={primary} onClick={onAddJob}><Plus className="h-4 w-4" />Add Job</button>
+      <button className={button} onClick={() => setSettingsOpen(true)}><Settings className="h-4 w-4" />Settings</button>
+      <details ref={exportMenu} className="relative">
+        <summary className={`${button} cursor-pointer list-none`}><Download className="h-4 w-4" />{exporting ? "Exporting…" : "Export"}</summary>
+        <div className="absolute right-0 z-20 mt-1 grid min-w-28 gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-md">
+          {([["docx", "Word"], ["pdf", "PDF"], ["xlsx", "Excel"]] as const).map(([format, label]) =>
+            <button key={format} type="button" className={button} disabled={exporting || loading || !!error || !filtered.length}
+              onClick={() => void exportReport(format)}>{label}</button>
+          )}
+        </div>
+      </details>
+      <button className={primary} onClick={onAddJob}><Plus className="h-4 w-4" />Add Job</button>
     </div></div>
-    <ErrorBox error={error} />{notice && <p role="status" className="rounded-xl bg-emerald-50 p-2 text-sm text-emerald-800">{notice}</p>}
+    <ErrorBox error={error || exportError} />{notice && <p role="status" className="rounded-xl bg-emerald-50 p-2 text-sm text-emerald-800">{notice}</p>}
     <div className="grid grid-cols-2 gap-1 sm:grid-cols-4 xl:grid-cols-7">{cards.map(([title, value]) => <div key={title} className={`${panel} flex min-w-0 items-center gap-1 px-2 py-1`}><span className="rounded bg-slate-50 p-1">{cardIcons[title]}</span><div className="min-w-0"><p className="text-[10px] font-semibold leading-tight text-slate-500">{title}</p><p className="break-words text-sm font-bold leading-tight text-slate-900">{loading || error ? "—" : value}</p></div></div>)}</div>
     <div className="flex gap-1 overflow-x-auto whitespace-nowrap pb-0.5" aria-label="Job status filters">{registerFilters.map(value => <button key={value} aria-pressed={filter === value} className={`${filter === value ? primary : button} shrink-0`} onClick={() => { setFilter(value); setPage(1); }}>{value} ({loading || error ? "—" : searched.filter(job => matchesRegisterFilter(job, value)).length})</button>)}</div>
-    <div className="flex flex-wrap items-center gap-1.5"><div className="relative min-w-48 flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input className={`${input} pl-9`} aria-label="Search team earnings" placeholder="Search job, customer or employee..." value={query} onChange={e => { onQueryChange(e.target.value); setPage(1); }} /></div><select className={`${input} sm:w-auto`} aria-label="Filter team member" value={memberId} onChange={e => { setMemberId(e.target.value); setPage(1); }}><option value="">All team members</option>{data.members.map(member => <option key={member.id} value={member.id}>{member.name}{member.active ? "" : " (inactive)"}</option>)}</select><select className={`${input} sm:w-auto`} aria-label="Filter earnings status" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">All earnings statuses</option>{["Not configured", "Draft", "Approved", "Settled", "Needs review"].map(value => <option key={value}>{value}</option>)}</select></div>
+    <div className="flex flex-wrap items-center gap-1.5"><div className="relative min-w-48 flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input className={`${input} pl-9`} aria-label="Search team earnings" placeholder="Search job, customer or employee..." value={query} onChange={e => { onQueryChange(e.target.value); setPage(1); }} /></div><select className={`${input} sm:w-auto`} aria-label="Filter team member" value={memberId} onChange={e => { setMemberId(e.target.value); setPage(1); }}><option value="">All team members</option>{data.members.map(member => <option key={member.id} value={member.id}>{member.name}{member.active ? "" : " (inactive)"}</option>)}</select><select className={`${input} sm:w-auto`} aria-label="Filter earnings status" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">All earnings statuses</option>{earningsShareStatuses.map(value => <option key={value}>{value}</option>)}</select></div>
     <div role="tablist" aria-label="Team earnings sections" className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">{([["jobs", "Jobs Register"], ["employees", "Employee Summary"], ["payments", "Payments History"]] as const).map(([id, title]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={tab === id ? primary : button}>{title}</button>)}</div>
     {loading ? <div role="status" className={`${panel} flex items-center justify-center gap-1.5 p-6 text-sm text-slate-500`}><Loader2 className="h-5 w-5 animate-spin" />Loading team earnings...</div> : error ? <div className={`${panel} p-4 text-center`}><button className={button} onClick={() => void load()}>Retry</button></div> : <div className="grid items-start gap-1.5 lg:grid-cols-[minmax(145px,0.8fr)_minmax(340px,2fr)_minmax(190px,1fr)]">
       <section className={`${panel} ${tab !== "jobs" ? "lg:col-span-2" : ""}`}>
         {tab === "jobs" && <><div className="flex items-center justify-between border-b border-slate-200 px-2 py-1.5"><h3 className="text-sm font-bold">Jobs ({filtered.length})</h3><span className="text-xs text-slate-500">This period</span></div><div className="max-h-[calc(100vh-230px)] min-h-48 divide-y divide-slate-100 overflow-y-auto">{filtered.map(job => {
           const jobTotal = registerTotals([job]); const active = (activeJob?.id || "") === job.id; const earnings = job.ledger?.status === "approved" ? jobTotal.earned : jobTotal.estimated;
           return <button type="button" key={job.id} aria-expanded={activeJobId === job.id} className={`flex w-full items-start justify-between gap-1.5 px-2 py-1.5 text-left text-xs ${active ? "bg-blue-50" : "hover:bg-slate-50"}`} onClick={() => toggleJob(job.id)}>
-            <span className="min-w-0"><span className="block truncate font-bold text-slate-800">{job.jobLabel}</span><span className="block truncate text-xs text-slate-500">{job.customer}</span><span className="mt-1 inline-block"><Badge warning={["Pending", "Needs review"].includes(label(job))}>{job.status}</Badge></span></span><span className="shrink-0 text-right"><span className="block font-semibold">{money(earnings || job.invoice?.totalCents || 0)}</span><span className="text-[11px] text-slate-500">{job.completionDate || job.scheduledAt?.slice(0, 10) || "No date"}</span></span>
+            <span className="min-w-0"><span className="block truncate font-bold text-slate-800">{job.jobLabel}</span><span className="block truncate text-xs text-slate-500">{job.customer}</span><span className="mt-1 inline-block"><Badge warning={job.changed}>{job.status}</Badge></span></span><span className="shrink-0 text-right"><span className="block font-semibold">{money(earnings || job.invoice?.totalCents || 0)}</span><span className="text-[11px] text-slate-500">{job.completionDate || job.scheduledAt?.slice(0, 10) || "No date"}</span></span>
           </button>;
         })}{!filtered.length && <p className="p-3 text-center text-sm text-slate-500">No jobs match this period and filter.</p>}</div></>}
-        {tab === "employees" && <><div className="flex items-center justify-between border-b border-slate-200 p-2.5"><h3 className="font-bold">Employee Summary</h3><button className={button} onClick={() => exportCsv(true)}>Export CSV</button></div><div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["Employee", "Role", "Draft", "Earned", "Paid", "Remaining", "Action"].map(title => <th key={title} className="p-2">{title}</th>)}</tr></thead><tbody>{memberRows.map(member => <tr key={member.id} className="border-t border-slate-100"><td className="p-2 font-semibold">{member.name}</td><td className="p-2 capitalize">{member.role}</td><td className="p-2">{money(member.estimated)}</td><td className="p-2">{money(member.earned)}</td><td className="p-2 text-emerald-700">{money(member.paid)}</td><td className="p-2 font-semibold text-rose-700">{money(member.earned - member.paid)}</td><td className="p-2"><button className={button} onClick={() => { setMemberId(member.id); setTab("jobs"); const first = filtered.find(job => related(job, member.id)); if (first) edit(first, member.id); }}>View jobs</button></td></tr>)}</tbody><tfoot className="border-t bg-blue-50 font-bold"><tr><td colSpan={2} className="p-2">Total</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.estimated, 0))}</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.earned, 0))}</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.paid, 0))}</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.earned - row.paid, 0))}</td><td /></tr></tfoot></table></div></>}
+        {tab === "employees" && <><div className="flex items-center justify-between border-b border-slate-200 p-2.5"><h3 className="font-bold">Employee Summary</h3><button className={button} onClick={exportCsv}>Export CSV</button></div><div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["Employee", "Role", "Draft", "Earned", "Paid", "Remaining", "Action"].map(title => <th key={title} className="p-2">{title}</th>)}</tr></thead><tbody>{memberRows.map(member => <tr key={member.id} className="border-t border-slate-100"><td className="p-2 font-semibold">{member.name}</td><td className="p-2 capitalize">{member.role}</td><td className="p-2">{money(member.estimated)}</td><td className="p-2">{money(member.earned)}</td><td className="p-2 text-emerald-700">{money(member.paid)}</td><td className="p-2 font-semibold text-rose-700">{money(member.earned - member.paid)}</td><td className="p-2"><button className={button} onClick={() => { setMemberId(member.id); setTab("jobs"); const first = filtered.find(job => related(job, member.id)); if (first) edit(first, member.id); }}>View jobs</button></td></tr>)}</tbody><tfoot className="border-t bg-blue-50 font-bold"><tr><td colSpan={2} className="p-2">Total</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.estimated, 0))}</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.earned, 0))}</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.paid, 0))}</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.earned - row.paid, 0))}</td><td /></tr></tfoot></table></div></>}
         {tab === "payments" && <><div className="border-b border-slate-200 p-2.5"><h3 className="font-bold">Payments History</h3></div><div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["Date", "Employee", "Job / invoice", "Amount", "Method", "Reference", "Status"].map(title => <th key={title} className="p-2">{title}</th>)}</tr></thead><tbody>{dateFilteredPayments.map(payment => <tr key={payment.id} className="border-t border-slate-100"><td className="p-2">{payment.date}</td><td className="p-2 font-semibold">{payment.memberName}</td><td className="p-2">{payment.jobLabel}{payment.invoiceNumber && ` · ${payment.invoiceNumber}`}</td><td className="p-2">{money(payment.amountCents)}</td><td className="p-2">{payment.method}</td><td className="p-2">{payment.reference}</td><td className="p-2">{payment.voidedAt ? "Reversed" : "Recorded"}</td></tr>)}</tbody></table>{!dateFilteredPayments.length && <p className="p-4 text-center text-sm text-slate-500">No team payments in this period.</p>}</div></>}
       </section>
       {tab === "jobs" && activeJob ? <section className={`${panel} space-y-1.5 p-2`}>
-        <div className="flex flex-wrap items-center justify-between gap-1.5"><div><h3 className="text-base font-bold">Job # {activeJob.jobLabel}</h3><p className="text-xs text-slate-500">{activeJob.customer} · {activeJob.completionDate || activeJob.scheduledAt?.slice(0, 10) || "No date"} · {activeJob.service}</p></div><div className="flex gap-1.5"><Badge warning={activeJob.changed}>{label(activeJob)}</Badge>{activeJob.status !== "Source unavailable" && <button className={button} onClick={() => onOpenJob(activeJob.id)}>Edit Job</button>}</div></div>
+        <div className="flex flex-wrap items-center justify-between gap-1.5"><div><h3 className="text-base font-bold">Job # {activeJob.jobLabel}</h3><p className="text-xs text-slate-500">{activeJob.customer} · {activeJob.completionDate || activeJob.scheduledAt?.slice(0, 10) || "No date"} · {activeJob.service}</p></div><div className="flex gap-1.5"><Badge warning={activeJob.changed}>{earningsShareStatus(activeJob)}</Badge>{activeJob.status !== "Source unavailable" && <button className={button} onClick={() => onOpenJob(activeJob.id)}>Edit Job</button>}</div></div>
         <div className="grid gap-2 md:grid-cols-2"><section className="rounded-xl border border-slate-200 p-2 text-sm"><h4 className="mb-1 font-bold">Job Details</h4><p className="flex justify-between gap-1.5"><span className="text-slate-500">Customer</span><b>{activeJob.customer}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Job date</span><b>{activeJob.completionDate || activeJob.scheduledAt?.slice(0, 10) || "—"}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Job value</span><b>{money(activeJob.invoice?.totalCents || 0)}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Invoices</span><b>{activeJob.invoice?.items?.length || (activeJob.invoice ? 1 : 0)}</b></p></section><section className="rounded-xl border border-slate-200 p-2 text-sm"><h4 className="mb-1 font-bold">Customer Payment</h4><p className="flex justify-between gap-1.5"><span className="text-slate-500">Received</span><b className="text-emerald-700">{money(registerTotals([activeJob]).received)}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Overall status</span><Badge warning={["partial", "pending"].includes(activeJob.paymentStatus)}>{paymentStatusLabel(activeJob.paymentStatus)}</Badge></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Customer outstanding</span><b>{money((activeJob.invoice?.totalCents || 0) - registerTotals([activeJob]).received)}</b></p><button className={`${button} mt-1.5`} onClick={() => onManageInvoices(activeJob.id)}>Manage customer invoices</button></section></div>
         {!!activeItems.length && <section aria-label="Select invoice team shares" className="space-y-1.5"><h4 className="text-sm font-bold">Invoices · select one to set team shares</h4><div className="grid gap-1.5 sm:grid-cols-2">{activeItems.map((item, index) => {
           const receipt = activeJob.receipts?.[index];

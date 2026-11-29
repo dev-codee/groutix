@@ -163,6 +163,11 @@ export function earningsCompletionDate(lead: EarningsSourceLead): string {
   const active = leadBookings(lead).filter(booking => booking.type === "job" && booking.status !== "Cancelled");
   return active.map(booking => booking.date).sort().at(-1) || lead.jobAt?.slice(0, 10) || lead.createdAt?.slice(0, 10) || "";
 }
+
+export function isCancelledEarningsJob(status: string | undefined) {
+  return /^cancell?ed$/i.test(status?.trim() ?? "");
+}
+
 export function earningsJob(lead: EarningsSourceLead, members: EarningsMember[], ledger: EarningsLedger | null, settings: TeamEarningsSettings = { basis: "ex_gst", gstRateBps: 1000, maxTeamShareBps: DEFAULT_TEAM_SHARE_BPS, employeeSettings: [], automaticExpenses: [] }): EarningsJob {
   const visits = leadBookings(lead).filter(b => b.type === "job" && b.status !== "Cancelled");
   const assignments = [resolveMember(members, [lead.technicianId], [lead.technicianUsername, lead.technician]), resolveMember(members, [lead.inspectorId], [lead.inspectorUsername, lead.assigned]),
@@ -172,7 +177,7 @@ export function earningsJob(lead: EarningsSourceLead, members: EarningsMember[],
   const hasJobVisits = leadBookings(lead).some(b => b.type === "job");
   const incompleteSavedVisit = lead.bookings?.some(b => b.type === "job" && b.status && !["Job Done", "Cancelled"].includes(b.status) && !(lead.status === "Completed" && isPrimaryBooking(lead, b)));
   const completed = incompleteSavedVisit ? false : visits.length ? visits.every(b => b.status === "Job Done") : !hasJobVisits && ["Job Done", "Invoice Sent", "Payment Pending", "Payment Received", "Warranty Sent", "Completed"].includes(lead.status);
-  const unavailableReason = ["Cancelled", "Lost"].includes(lead.status) ? "Job is cancelled or lost." : !invoice ? "Save a valid invoice first." : !completed ? "Complete all active job visits first." : "";
+  const unavailableReason = isCancelledEarningsJob(lead.status) || lead.status === "Lost" ? "Job is cancelled or lost." : !invoice ? "Save a valid invoice first." : !completed ? "Complete all active job visits first." : "";
   const safeDays = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
   const workVisits: EarningsJob["workVisits"] = leadBookings(lead).filter(b => b.status !== "Cancelled").map(visit => {
     const worker = visit.type === "job" ? resolveMember(members, [visit.technicianId], [visit.technicianUsername, visit.technician]) : resolveMember(members, [visit.inspectorId], [visit.inspectorUsername, visit.assigned]);

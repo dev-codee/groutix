@@ -1,25 +1,33 @@
-import type { EarningsJob } from "./teamEarnings";
+import { isCancelledEarningsJob, type EarningsJob } from "./teamEarnings";
 import { estimatedEarningsShares } from "./teamEarningsCsv";
 
-export const registerFilters = ["All Jobs", "Booked", "Scheduled", "In Progress", "Completed", "Invoiced", "Paid", "Pending", "Cancelled"] as const;
+export const registerFilters = ["All Jobs", "Booked", "Scheduled", "In Progress", "Completed", "Invoiced", "Paid", "Pending"] as const;
 export type RegisterFilter = typeof registerFilters[number];
+export const earningsShareStatuses = ["Share Distributed", "Share Not Distributed", "Needs Review"] as const;
+
+export function earningsShareStatus(job: EarningsJob): typeof earningsShareStatuses[number] {
+  if (job.changed) return "Needs Review";
+  return job.ledger?.status === "approved" ? "Share Distributed" : "Share Not Distributed";
+}
+
 export function matchesRegisterFilter(job: EarningsJob, filter: RegisterFilter): boolean {
+  if (isCancelledEarningsJob(job.status)) return false;
   const visits = job.workVisits.filter(visit => visit.type === "job");
-  const cancelled = ["Cancelled", "Lost"].includes(job.status);
+  const active = job.status !== "Lost";
   switch (filter) {
     case "All Jobs": return true;
-    case "Cancelled": return cancelled;
-    case "Booked": return !cancelled && (job.status === "Job Booked" || visits.some(v => v.status === "Job Booked"));
-    case "Scheduled": return !cancelled && !!job.scheduledAt && (!visits.length || visits.some(v => v.status !== "Job Done"));
-    case "In Progress": return !cancelled && (["Job Started", "In Progress", "Job In Progress", "Job En Route", "Job Arrived"].includes(job.status) || visits.some(v => ["Job In Progress", "Job En Route", "Job Arrived"].includes(v.status)) || visits.some(v => v.status === "Job Done") && visits.some(v => v.status !== "Job Done"));
-    case "Completed": return !cancelled && (visits.length ? visits.every(v => v.status === "Job Done") : ["Job Done", "Invoice Sent", "Payment Pending", "Payment Received", "Warranty Sent", "Completed"].includes(job.status));
-    case "Invoiced": return !cancelled && !!job.invoice;
-    case "Paid": return !cancelled && !!job.invoice && job.invoicePaid;
-    case "Pending": return !cancelled && !!job.invoice && !job.invoicePaid;
+    case "Booked": return active && (job.status === "Job Booked" || visits.some(v => v.status === "Job Booked"));
+    case "Scheduled": return active && !!job.scheduledAt && (!visits.length || visits.some(v => v.status !== "Job Done"));
+    case "In Progress": return active && (["Job Started", "In Progress", "Job In Progress", "Job En Route", "Job Arrived"].includes(job.status) || visits.some(v => ["Job In Progress", "Job En Route", "Job Arrived"].includes(v.status)) || visits.some(v => v.status === "Job Done") && visits.some(v => v.status !== "Job Done"));
+    case "Completed": return active && (visits.length ? visits.every(v => v.status === "Job Done") : ["Job Done", "Invoice Sent", "Payment Pending", "Payment Received", "Warranty Sent", "Completed"].includes(job.status));
+    case "Invoiced": return active && !!job.invoice;
+    case "Paid": return active && !!job.invoice && job.invoicePaid;
+    case "Pending": return active && !!job.invoice && !job.invoicePaid;
   }
 }
 export function registerTotals(jobs: EarningsJob[]) {
   return jobs.reduce((sum, job) => {
+    if (isCancelledEarningsJob(job.status)) return sum;
     sum.invoices += job.receipts?.length || job.invoice?.items?.length || (job.invoice ? 1 : 0);
     sum.value += job.invoice?.totalCents || 0;
     sum.received += (job.receipts || []).reduce((total, invoice) => total + invoice.paidCents, 0);

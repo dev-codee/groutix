@@ -3,7 +3,7 @@ import { ObjectId, type ClientSession } from "mongodb";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 import { listTechnicians } from "@/lib/technicians";
 import type { Lead } from "@/components/admin/types";
-import { EarningsError, validateEarningsTotal, calculateEarnings, applyDailyEarningsCaps, earningsBody, earningsCompletionDate, earningsId, earningsInteger, earningsJob, earningsText, invoiceForEarnings, parseEarningsShares, sameEarningsInvoice, sumInvoiceShares, type EarningsData, type EarningsExpense, type EarningsLedger, type EarningsMember, type EarningsPayment, type EarningsEvent, type EarningsSourceLead } from "./teamEarnings";
+import { EarningsError, validateEarningsTotal, calculateEarnings, applyDailyEarningsCaps, earningsBody, earningsCompletionDate, earningsId, earningsInteger, earningsJob, earningsText, invoiceForEarnings, isCancelledEarningsJob, parseEarningsShares, sameEarningsInvoice, sumInvoiceShares, type EarningsData, type EarningsExpense, type EarningsLedger, type EarningsMember, type EarningsPayment, type EarningsEvent, type EarningsSourceLead } from "./teamEarnings";
 import { defaultTeamEarningsSettings, validateTeamEarningsSettings, type TeamEarningsSettings } from "./teamEarningsSettings";
 
 type LedgerDoc = Omit<EarningsLedger, "id"> & { _id: string };
@@ -118,7 +118,7 @@ export async function listTeamEarnings(): Promise<EarningsData> {
     });
   }
   for (const job of jobs) {
-    if (["Cancelled", "Lost", "Source unavailable"].includes(job.status)) continue;
+    if (isCancelledEarningsJob(job.status) || ["Lost", "Source unavailable"].includes(job.status)) continue;
     const rules = settings.automaticExpenses.filter(rule => rule.active && job.completionDate >= rule.activeFrom);
     const current = expensesByLead.get(job.id) || [];
     let expenseVersion = expenseDocs.find(expense => expense._id === job.id)?.version || 0;
@@ -137,7 +137,7 @@ export async function listTeamEarnings(): Promise<EarningsData> {
     job.expenseVersion = expenseVersion;
   }
   return {
-    members: roster, jobs, settings,
+    members: roster, jobs: jobs.filter(job => !isCancelledEarningsJob(job.status)), settings,
     payments: paymentDocs.map(({ _id, leadId, ...payment }) => ({
       ...payment, id: _id, jobId: leadId, jobLabel: jobs.find(job => job.id === leadId)?.jobLabel || `Lead-${leadId.slice(-6)}`,
     })),

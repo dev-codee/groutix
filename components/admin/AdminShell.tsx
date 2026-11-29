@@ -21,7 +21,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const nav = [
     { href: basePath, label: "CRM Dashboard", icon: LayoutDashboard, roles: null },
     { href: `${basePath}?view=applications`, label: "Career Applications", icon: UserCheck, roles: ["manager", "super_admin"] },
-    { href: `${basePath}?view=earnings`, label: "Team Earnings", icon: Wallet, roles: ["manager", "super_admin"] },
+    { href: `${basePath}?view=earnings`, label: "Team Earnings", icon: Wallet, roles: ["finance", "manager", "super_admin"] },
     { href: `${basePath}?view=materials`, label: "Materials", icon: Boxes, roles: ["manager", "super_admin"] },
     { href: `${basePath}?view=team`, label: "Team", icon: UserCheck, roles: ["manager", "super_admin"] },
     { href: `${basePath}?view=settings`, label: "Settings", icon: Settings, roles: ["manager", "super_admin"] },

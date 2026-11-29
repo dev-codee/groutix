@@ -249,7 +249,7 @@ test("removed source leads retain approved balances and payment reversal access"
   const result = await f.mutate("void_payment", a.version, { paymentId: f.state.team_earnings_payments[0]._id, reason: "Payment was not made" });
   assert.equal(result.shares[0].paidCents, 0);
 });
-test("earnings are manager-only in middleware permissions and API handlers", async () => {
+test("Finance and Business Managers can access Team Earnings in the dashboard and API", async () => {
   const roles = loadTs("lib/roles.ts");
   for (const role of [null, "manager", "super_admin", "intake", "finance", "technician", "inspection", "field"]) {
     let called = false;
@@ -258,11 +258,13 @@ test("earnings are manager-only in middleware permissions and API handlers", asy
       "@/lib/mongodb": { isMongoConfigured: () => true },
       "next/server": { NextResponse: { json: (body, options = {}) => ({ body, status: options.status || 200 }) } },
     });
-    const allowed = role === "manager" || role === "super_admin";
+    const allowed = role === "manager" || role === "super_admin" || role === "finance";
     const response = await teamEarningsApi({}, async () => { called = true; return {}; });
     assert.equal(response.status, allowed ? 200 : role ? 403 : 401); assert.equal(called, allowed);
     if (role) { assert.equal(roles.canView(role, "earnings"), allowed); assert.equal(roles.canAccessApi(role, "/api/admin/team-earnings/test"), allowed); }
   }
+  assert.equal(roles.canView("finance", "team"), false);
+  assert.equal(roles.canAccessApi("finance", "/api/admin/users"), false);
 });
 
 test("member work totals follow each visit's worker rather than the lead owner", () => {
@@ -429,8 +431,8 @@ test("register receipts reconcile legacy, partial and multiple invoice payments 
   assert.equal(legacy.invoicePaid, true);
 });
 
-test("register filters reflect visit progress and receipts while totals exclude draft estimates from payable earnings", () => {
-  const { matchesRegisterFilter: matches, registerTotals } = loadTs("lib/teamEarningsRegister.ts");
+test("register filters reflect visit progress and receipts while totals exclude cancelled jobs and draft estimates", () => {
+  const { matchesRegisterFilter: matches, registerFilters, registerTotals } = loadTs("lib/teamEarningsRegister.ts");
   const done = rules.earningsJob({ ...baseLead, amountPaid: 200 }, [member], null);
   const booked = rules.earningsJob({ ...baseLead, status: "Job Booked", invoiceNumber: undefined }, [member], null);
   const cancelled = rules.earningsJob({ ...baseLead, status: "Cancelled" }, [member], null);
@@ -441,7 +443,10 @@ test("register filters reflect visit progress and receipts while totals exclude 
   assert.equal(matches(booked, "Scheduled"), true);
   assert.equal(matches(booked, "Invoiced"), false);
   assert.equal(matches(cancelled, "Completed"), false);
-  assert.equal(matches(cancelled, "Cancelled"), true);
+  assert.equal(matches(cancelled, "All Jobs"), false);
+  assert.equal(matches({ ...cancelled, status: "Canceled" }, "All Jobs"), false);
+  assert.ok(!registerFilters.includes("Cancelled"));
+  assert.equal(registerTotals([cancelled]).value, 0);
   done.ledger = { status: "draft", shares: [{ memberId, name: "Alex", rateBps: 3000, earnedCents: 0, paidCents: 0 }] };
   const totals = registerTotals([done]);
   assert.equal(totals.received, 20000);
@@ -457,4 +462,14 @@ test("register filters reflect visit progress and receipts while totals exclude 
   assert.equal(matches(paymentPending, "Pending"), true);
   assert.equal(registerTotals([done, paymentPending]).earned, 36000);
   assert.equal(registerTotals([done, paymentPending]).value, 132000);
+});
+
+test("cancelled jobs are excluded from the register API while recorded payments stay in history", async () => {
+  const f = fixture();
+  f.state.submissions[0].status = "Cancelled";
+  f.state.team_earnings_payments.push({ _id: "cancelled-payment", leadId, amountCents: 12000 });
+  const { jobs, payments } = await f.api.listTeamEarnings();
+  assert.equal(jobs.length, 0);
+  assert.equal(payments[0].jobId, leadId);
+  assert.equal(payments[0].amountCents, 12000);
 });
