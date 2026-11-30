@@ -9,12 +9,12 @@ import Footer from "@/components/Footer";
 export const metadata: Metadata = {
   title: "Leak and Regrouting Guides",
   description:
-    "Plain language guides from the Groutix team on leaking showers, failed grout and waterproofing, what causes them, and who is responsible for the repair.",
+    "Plain language guides from the Groutix team on leaking showers, failed grout and waterproofing, what causes them, and what actually fixes them.",
   alternates: { canonical: "/guides" },
   openGraph: {
     title: "Leak and Regrouting Guides | Groutix",
     description:
-      "Plain language guides on leaking showers, failed grout and waterproofing, what causes them, and who is responsible for the repair.",
+      "Plain language guides on leaking showers, failed grout and waterproofing, what causes them, and what actually fixes them.",
     url: "/guides",
     type: "website",
   },
@@ -32,7 +32,7 @@ export default function GuidesIndexPage() {
             Leaking Shower and Regrouting Guides
           </h1>
           <p className="mt-5 max-w-3xl text-[17px] leading-relaxed text-white/85">
-            Straight answers from the team that repairs these problems every week. What causes leaks, what actually fixes them, and who is responsible when water ends up somewhere it should not be.
+            Straight answers from the team that repairs these problems every week. What causes leaks, and what actually fixes them when water ends up somewhere it should not be.
           </p>
         </div>
       </section>
