@@ -11,6 +11,7 @@ import AnakiePage from "@/components/AnakiePage";
 import LornePage from "@/components/LornePage";
 import BreakwaterPage from "@/components/BreakwaterPage";
 import NewtownPage from "@/components/NewtownPage";
+import ThomsonPage from "@/components/ThomsonPage";
 import { getReviews, getBusinessRating } from "@/lib/reviews";
 
 // Helper to format suburb slug to readable name
@@ -71,6 +72,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title: "Regrouting in Newtown | Groutix",
         description: `Shower, bathroom and balcony regrouting in Newtown, Chilwell and Geelong West. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
         url: "/locations/geelong/newtown",
+        type: "website",
+      },
+      robots: "index, follow",
+    };
+  }
+  if (suburb === "thomson") {
+    const rating = await getBusinessRating();
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    return {
+      title: "Shower & Balcony Regrouting Thomson | Free Quote",
+      description: `Shower, bathroom and balcony regrouting in Thomson, East Geelong and Breakwater. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+      alternates: { canonical: "/locations/geelong/thomson" },
+      openGraph: {
+        title: "Regrouting in Thomson | Groutix",
+        description: `Shower, bathroom and balcony regrouting in Thomson, East Geelong and Breakwater. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+        url: "/locations/geelong/thomson",
         type: "website",
       },
       robots: "index, follow",
@@ -225,6 +242,10 @@ export default async function GeelongSuburbPage({ params }: Props) {
   if (suburb === "newtown") {
     const [nReviews, nRating] = await Promise.all([getReviews(4), getBusinessRating()]);
     return <NewtownPage reviews={nReviews} rating={nRating} />;
+  }
+  if (suburb === "thomson") {
+    const [tReviews, tRating] = await Promise.all([getReviews(4), getBusinessRating()]);
+    return <ThomsonPage reviews={tReviews} rating={tRating} />;
   }
   const [reviews, rating] = await Promise.all([getReviews(4), getBusinessRating()]);
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || "";
