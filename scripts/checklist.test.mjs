@@ -73,6 +73,23 @@ test("balcony details map to the balcony item and keep the scope note", () => {
   assert.match(items[0].scope, /8 sq m/);
 });
 
+test("an acrylic base rules out catalog items that regrout the shower floor", () => {
+  const shower = page({ service: "Shower", areaName: "Main bathroom", showerType: "SS", wallHeight: "SH", groutPreference: "EG", floorTileSize: "Acrylic" });
+  for (const workRequired of ["FO", "WF"]) {
+    const items = checklistToQuoteItems({ pages: [{ ...shower, workRequired }] });
+    assert.deepEqual(Array.from(items, item => item.code), [""]);
+  }
+  const [walls] = checklistToQuoteItems({ pages: [{ ...shower, workRequired: "WO" }] });
+  assert.equal(walls.code, "MB-SS-WO-SH-EG");
+});
+
+test("a smart checklist counts damaged tiles only when damage is confirmed", () => {
+  const shower = page({ service: "Shower", crackedWallTiles: "4", tileAction: "Repair" });
+  const codes = damagedTiles => Array.from(checklistToQuoteItems({ pages: [{ ...shower, damagedTiles }] }), item => item.code);
+  assert.deepEqual(codes("No"), [""]);
+  assert.deepEqual(codes("Yes"), ["", "TILE REPAIR"]);
+});
+
 test("unmatched additional areas become a zero-dollar custom line", () => {
   const items = checklistToQuoteItems({
     pages: [page({ additionalAreas: ["Kitchen"], additionalNotes: "Splashback too" })],

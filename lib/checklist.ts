@@ -180,6 +180,7 @@ export function checklistToQuoteItems(
       const needsReview = page.preferInspection || (Boolean(page.service) && !["EG", "PG"].includes(page.groutPreference || "")) || page.tileSize === "Mosaic" || page.floorTileSize === "Mosaic" || page.damagedTiles === "Yes" || page.issues?.some(issue => /leak|water stains|loose/i.test(issue));
       const template = ["SS", "DS"].includes(page.showerType || "") && ["WF", "FO", "WO"].includes(page.workRequired || "")
         && (surface === "FO" || ["SH", "TC"].includes(page.wallHeight || "")) && !needsReview
+        && (surface === "WO" || page.floorTileSize !== "Acrylic")
         && !/guest|other/i.test(page.areaName || "") ? uniqueTemplateForCode(code) : null;
       if (template) {
         add(template, `Smart quote request: ${page.areaName || "shower"}`, pageDetailNote(page) || undefined);
@@ -192,7 +193,9 @@ export function checklistToQuoteItems(
       if (/^C-[VH]-[IO]$/.test(joint)) add(uniqueTemplateForCode(joint), "Checklist: shower screen silicone joints");
     }
 
-    const cracked = Number(page.crackedWallTiles || 0) + Number(page.crackedFloorTiles || 0);
+    const cracked = (!page.service || page.damagedTiles === "Yes")
+      ? Number(page.crackedWallTiles || 0) + Number(page.crackedFloorTiles || 0)
+      : 0;
     if (cracked > 0) {
       const tileTemplate = page.tileAction === "Replace"
         ? uniqueTemplateForCode("CT - GROUTIX TO SUPPLY & INSTALL")
