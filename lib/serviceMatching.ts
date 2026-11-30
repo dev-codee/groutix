@@ -1,6 +1,6 @@
 import { SERVICE_TEMPLATES, uniqueTemplateForCode, type ServiceTemplate } from "@/lib/serviceTemplates";
 import type { QuoteBalcony } from "@/lib/quoteBalconies";
-import { checklistToQuoteItems, type ChecklistDoc } from "@/lib/checklist";
+import { checklistToQuoteItems, isChecklistAreaItem, type ChecklistDoc } from "@/lib/checklist";
 import { additionalAreaLabel, describeJobChecklist, showerJointSides, type AdditionalShower } from "@/lib/quoteJobChecklist";
 
 export interface MatchedQuoteItem {
@@ -355,7 +355,7 @@ export function getQuoteMatchesForLead(lead: QuoteMatchingInput, templates: Serv
     && lead.checklistSubmittedAt > detailed.submittedAt;
   const detailedItems = detailed?.answers && !newerJobChecklist ? checklistToQuoteItems(detailed.answers, lead) : [];
   const primaryItems = detailedItems.length ? detailedItems.map(item => {
-    if (!item.code && item.matchedFrom === "Checklist: additional area") {
+    if (!item.code && isChecklistAreaItem(item)) {
       const template = findAreaTemplate(item.service, templates);
       if (template) return {
         ...item, templateNo: template.no, code: template.code, service: template.service,
@@ -389,6 +389,7 @@ export function getQuoteMatchesForLead(lead: QuoteMatchingInput, templates: Serv
   const unmatched: string[] = [];
   for (const item of [...primaryItems, ...additionalItems]) {
     if (availableCodes.has(item.code.trim().toUpperCase())) items.push(item);
+    else if (!item.code && isChecklistAreaItem(item)) items.push({ ...item, scope: "" });
     else unmatched.push(item.service);
   }
   return { items, unmatched: [...new Set(unmatched)] };
@@ -499,12 +500,12 @@ function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): Ma
   });
 
   const additionalAreas = Array.isArray(checklist?.additional) ? checklist.additional : savedAreas.slice(1);
-  for (const area of additionalAreas) {
+  for (const area of additionalAreas.map(value => value.trim()).filter(Boolean)) {
     const matched = findAreaTemplate(area, templates);
     items.push({
-      templateNo: matched?.no ?? "", code: matched?.code ?? "", service: matched?.service ?? `${area} — additional work`,
-      scope: matched?.scope ?? "Confirm work and price from customer photos or inspection.",
-      price: matched?.price ?? 0, qty: 1, matchedFrom: "Customer checklist",
+      templateNo: matched?.no ?? "", code: matched?.code ?? "", service: matched?.service ?? area,
+      scope: matched?.scope ?? "",
+      price: matched?.price ?? 0, qty: 1, matchedFrom: "Checklist: additional area",
     });
   }
 

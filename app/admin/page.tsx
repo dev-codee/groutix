@@ -5194,7 +5194,7 @@ export default function CrmDashboardPage() {
                           onClick={() => setQuoteItems(quoteMatches.items)}
                           disabled={quoteMatches.items.length === 0}
                           className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-[11px] hover:bg-blue-700 transition-colors shadow-2xs cursor-pointer"
-                          title="Replace the current quote items with the matching item codes"
+                          title="Replace the current quote items with suggestions from the checklist"
                         >
                           Auto-Match All Items
                         </button>

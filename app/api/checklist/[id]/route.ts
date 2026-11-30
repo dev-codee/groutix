@@ -10,6 +10,7 @@ import {
 import {
   checklistServiceNames,
   checklistToQuoteItems,
+  isChecklistAreaItem,
   checklistRequestText,
   mergeQuoteItems,
   type ChecklistAnswers,
@@ -218,7 +219,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (photos.length) await appendSubmissionPhotos(id, photos);
 
   const additions = checklistToQuoteItems(answers, lead);
-  const matchedItems = additions.filter(item => item.code);
+  const matchedItems = additions.flatMap(item => item.code ? [item] : isChecklistAreaItem(item) ? [{ ...item, scope: "" }] : []);
   const services = checklistServiceNames(additions);
   const requestText = checklistRequestText(answers);
 

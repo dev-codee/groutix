@@ -71,13 +71,24 @@ test("auto-match flags a partial balcony scope for review without creating a lin
   assert.deepEqual(Array.from(unmatched), ["Rear balcony — review"]);
 });
 
-test("website checklist matches specific codes and flags areas without an applicable code", () => {
+test("website checklist matches specific codes and adds named lines for uncoded areas", () => {
   const { items, unmatched } = getQuoteMatchesForLead({ quoteChecklist: {
     location: "Ensuite shower", work: "Grout and silicone", showerType: "Double", showerScope: "Walls and floor", wallHeight: "To ceiling",
     verticalJoints: ["Outside"], wallTiles: "2", wallTileActions: ["Repair"], floorTiles: "1", additional: ["Kitchen", "Bathtub"],
   } });
-  assert.deepEqual(Array.from(items, item => [item.code, item.qty]), [["EN-DS-WF-TC-EG", 1], ["C-V-O", 1], ["TILE REPAIR", 2]]);
-  assert.deepEqual(Array.from(unmatched), ["Kitchen — additional work", "Bathtub — additional work", "Tile work — confirm scope and quantity"]);
+  assert.deepEqual(Array.from(items.filter(item => item.code), item => [item.code, item.qty]), [["EN-DS-WF-TC-EG", 1], ["C-V-O", 1], ["TILE REPAIR", 2]]);
+  assert.deepEqual(Array.from(items.filter(item => !item.code), item => [item.service, item.scope, item.price]), [["Kitchen", "", 0], ["Bathtub", "", 0]]);
+  assert.deepEqual(Array.from(unmatched), ["Tile work — confirm scope and quantity"]);
+});
+
+test("detailed checklist areas without codes become blank-description quote lines", () => {
+  const { items, unmatched } = getQuoteMatchesForLead({ checklist: { answers: { pages: [
+    { id: "kitchen", service: "Kitchen", areaWork: ["Resealing"] },
+    { id: "bathroom", service: "Bathroom", areaWork: ["Regrouting"] },
+    { id: "other", service: "Other tiled area", areaName: "Other", areaDescription: "Entryway" },
+  ] } } });
+  assert.deepEqual(Array.from(items, item => [item.service, item.code, item.scope, item.price]), [["Kitchen", "", "", 0], ["Bathroom", "", "", 0], ["Entryway", "", "", 0]]);
+  assert.equal(unmatched.length, 0);
 });
 
 test("silicone-only checklist does not suggest a regrouting template", () => {
@@ -107,13 +118,14 @@ test("additional areas recognize dedicated saved codes and descriptions with no 
   ];
   const { items, unmatched } = getQuoteMatchesForLead({ quoteChecklist: { additional: ["Kitchen", "Bathtub", "Bathroom floor outside shower", "Niche"] } },
     [...SERVICE_TEMPLATES, ...areaTemplates]);
-  assert.deepEqual(Array.from(items, item => [item.code, item.price]), [["KITCHEN", 420], ["BATH-01", 250], ["BATHROOM-FLOOR", 350]]);
-  assert.ok(unmatched.includes("Niche — additional work"));
+  assert.deepEqual(Array.from(items, item => [item.code, item.price]), [["KITCHEN", 420], ["BATH-01", 250], ["BATHROOM-FLOOR", 350], ["", 0]]);
+  assert.equal(items[3].service, "Niche");
+  assert.ok(unmatched.every(name => !name.includes("Niche")));
 
   const ambiguous = getMatchedQuoteItemsForLead({ quoteChecklist: { additional: ["Kitchen"] } }, [
     ...SERVICE_TEMPLATES, ...areaTemplates, { ...areaTemplates[0], no: "another-kitchen", code: "KITCHEN-2", service: "Kitchen" },
   ]);
-  assert.equal(ambiguous.length, 0);
+  assert.deepEqual(Array.from(ambiguous, item => [item.service, item.code]), [["Kitchen", ""]]);
 });
 
 test("a grout-only checklist without a shower size stays manual when the catalog scopes differ", () => {
@@ -131,7 +143,8 @@ test("main bathroom floor-only grout matches the catalog floor scope and keeps t
   assert.match(items[0].scope, /Removal of existing grout from the floor tiles/);
   assert.doesNotMatch(items[0].scope, /SILICONE WORK|Installation of premium sanitary/);
   assert.equal(items[0].price, 0);
-  assert.equal(items.length, 1);
+  assert.equal(items.length, 2);
+  assert.equal(items[1].service, "Kitchen");
 
   const savedGrout = { ...floor, no: "custom-grout", service: "Main bathroom floor grout only", scope: "Remove and replace grout on the shower floor.", price: 580 };
   const savedKitchen = { no: "custom-kitchen", code: "KITCHEN", service: "Kitchen", scope: "Regrout the tiled kitchen floor.", price: 420 };
@@ -158,8 +171,9 @@ test("older grout-only leads match explicit tile work and flag unscoped requests
     service: "Shower Grout only", areas: "Main bathroom shower, Balcony, Kitchen",
     damagedTiles: "2 wall Replace, 2 floor Replace",
   });
-  assert.deepEqual(Array.from(unmatched), ["Shower Grout only", "Balcony — additional work", "Kitchen — additional work"]);
-  assert.deepEqual(Array.from(items, item => [item.code, item.qty]), [["CT - GROUTIX TO SUPPLY & INSTALL", 4]]);
+  assert.deepEqual(Array.from(unmatched), ["Shower Grout only"]);
+  assert.deepEqual(Array.from(items.filter(item => item.code), item => [item.code, item.qty]), [["CT - GROUTIX TO SUPPLY & INSTALL", 4]]);
+  assert.deepEqual(Array.from(items.filter(item => !item.code), item => item.service), ["Balcony", "Kitchen"]);
 });
 
 const byCode = code => SERVICE_TEMPLATES.find(item => item.code === code);

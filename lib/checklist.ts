@@ -164,7 +164,8 @@ export function checklistToQuoteItems(
   for (const page of answers?.pages || []) {
     if (page.service && !["Shower", "Balcony"].includes(page.service)) {
       const scope = [page.areaDescription || page.areaName || page.service, (page.areaWork || []).join(", ") || "Review requested", page.additionalNotes].filter(Boolean).join(" — ");
-      items.push({ templateNo: "", code: "", service: page.service, scope, price: 0, qty: 1, matchedFrom: "Smart quote request: manual pricing" });
+      const name = /^Other\b/i.test(page.service) ? page.areaDescription || page.areaName || page.service : page.service;
+      items.push({ templateNo: "", code: "", service: name, scope, price: 0, qty: 1, matchedFrom: "Smart quote request: manual pricing" });
       continue;
     }
     const hasShower = page.service ? page.service === "Shower" : Boolean(page.showerType || page.workRequired || page.wallHeight || page.showerLeakage);
@@ -258,6 +259,10 @@ export function checklistServiceNames(items: ChecklistQuoteItem[]): string[] {
     names.push(name);
   }
   return names;
+}
+
+export function isChecklistAreaItem(item: Pick<ChecklistQuoteItem, "matchedFrom">) {
+  return item.matchedFrom === "Checklist: additional area" || item.matchedFrom === "Smart quote request: manual pricing";
 }
 
 /** Merge new checklist items into the lead's existing quote items (dedupe by code). */
