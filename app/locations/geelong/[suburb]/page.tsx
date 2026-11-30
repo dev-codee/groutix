@@ -8,6 +8,7 @@ import type { SuburbGroup } from "@/app/locations/CityPageClient";
 import WhittingtonPage from "@/components/WhittingtonPage";
 import DrumcondraPage from "@/components/DrumcondraPage";
 import AnakiePage from "@/components/AnakiePage";
+import LornePage from "@/components/LornePage";
 import { getReviews, getBusinessRating } from "@/lib/reviews";
 
 // Helper to format suburb slug to readable name
@@ -25,6 +26,22 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { suburb } = await params;
   if (!(GEELONG_SUBURB_SLUGS as readonly string[]).includes(suburb)) notFound();
+  if (suburb === "lorne") {
+    const rating = await getBusinessRating();
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    return {
+      title: "Shower & Balcony Regrouting Lorne | Free Quote",
+      description: `Shower, bathroom and balcony regrouting in Lorne, Anglesea and Aireys Inlet. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+      alternates: { canonical: "/locations/geelong/lorne" },
+      openGraph: {
+        title: "Regrouting in Lorne | Groutix",
+        description: `Shower, bathroom and balcony regrouting in Lorne, Anglesea and Aireys Inlet. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+        url: "/locations/geelong/lorne",
+        type: "website",
+      },
+      robots: "index, follow",
+    };
+  }
   if (suburb === "anakie") {
     const rating = await getBusinessRating();
     const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
@@ -162,6 +179,10 @@ export default async function GeelongSuburbPage({ params }: Props) {
   if (suburb === "anakie") {
     const [aReviews, aRating] = await Promise.all([getReviews(4), getBusinessRating()]);
     return <AnakiePage reviews={aReviews} rating={aRating} />;
+  }
+  if (suburb === "lorne") {
+    const [lReviews, lRating] = await Promise.all([getReviews(4), getBusinessRating()]);
+    return <LornePage reviews={lReviews} rating={lRating} />;
   }
   const [reviews, rating] = await Promise.all([getReviews(4), getBusinessRating()]);
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || "";
