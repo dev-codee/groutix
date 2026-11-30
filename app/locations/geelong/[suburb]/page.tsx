@@ -9,6 +9,7 @@ import WhittingtonPage from "@/components/WhittingtonPage";
 import DrumcondraPage from "@/components/DrumcondraPage";
 import AnakiePage from "@/components/AnakiePage";
 import LornePage from "@/components/LornePage";
+import BreakwaterPage from "@/components/BreakwaterPage";
 import { getReviews, getBusinessRating } from "@/lib/reviews";
 
 // Helper to format suburb slug to readable name
@@ -37,6 +38,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title: "Regrouting in Lorne | Groutix",
         description: `Shower, bathroom and balcony regrouting in Lorne, Anglesea and Aireys Inlet. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
         url: "/locations/geelong/lorne",
+        type: "website",
+      },
+      robots: "index, follow",
+    };
+  }
+  if (suburb === "breakwater") {
+    const rating = await getBusinessRating();
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    return {
+      title: "Shower & Balcony Regrouting Breakwater | Free Quote",
+      description: `Shower, bathroom and balcony regrouting in Breakwater, South Geelong and East Geelong. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+      alternates: { canonical: "/locations/geelong/breakwater" },
+      openGraph: {
+        title: "Regrouting in Breakwater | Groutix",
+        description: `Shower, bathroom and balcony regrouting in Breakwater, South Geelong and East Geelong. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+        url: "/locations/geelong/breakwater",
         type: "website",
       },
       robots: "index, follow",
@@ -183,6 +200,10 @@ export default async function GeelongSuburbPage({ params }: Props) {
   if (suburb === "lorne") {
     const [lReviews, lRating] = await Promise.all([getReviews(4), getBusinessRating()]);
     return <LornePage reviews={lReviews} rating={lRating} />;
+  }
+  if (suburb === "breakwater") {
+    const [bReviews, bRating] = await Promise.all([getReviews(4), getBusinessRating()]);
+    return <BreakwaterPage reviews={bReviews} rating={bRating} />;
   }
   const [reviews, rating] = await Promise.all([getReviews(4), getBusinessRating()]);
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || "";
