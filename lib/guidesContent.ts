@@ -290,19 +290,19 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "shower-leaking-into-ceiling-below",
-    metaTitle: "Shower Leaking Through the Ceiling? First Steps and Who Pays",
+    metaTitle: "Shower Leaking Through the Ceiling? What To Do First",
     metaDescription:
-      "Shower leaking through the ceiling? Make it safe, find the real source, and see who pays in a Melbourne house, a Victorian rental or a unit.",
-    h1: "Shower Leaking Through the Ceiling? What To Do First and Who Pays",
+      "Shower leaking through the ceiling? Make it safe, find the real source, and repair the grout, silicone or waterproofing that is letting the water through.",
+    h1: "Shower Leaking Through the Ceiling? What To Do First",
     intro:
-      "A brown stain spreading across the ceiling, paint starting to bubble, or worst of all water dripping through a light fitting after someone showers upstairs. A shower leaking into the room below is worrying, but the order of what you do matters more than speed, and almost nobody explains the whole picture in one place: the first steps, the likely causes, and who is responsible in a house, a rental property and a unit. This guide does.",
+      "A brown stain spreading across the ceiling, paint starting to bubble, or worst of all water dripping through a light fitting after someone showers upstairs. A shower leaking into the room below is worrying, but the order of what you do matters more than speed, and almost nobody explains the whole picture in one place: the first steps and the likely causes. This guide does both.",
     quickAnswer:
-      "Stop using the shower and keep water away from lights and power points. The stain shows where the water arrived, not where it entered, so find the source before anyone opens the ceiling or repaints it. In a Victorian rental, a serious shower leak counts as an urgent repair and the rental provider must act straight away. In a unit, tell the owners corporation manager early: the surfaces inside your bathroom are usually yours to maintain, while shared pipes and structure can be common property.",
+      "Stop using the shower and keep water away from lights and power points. The stain shows where the water arrived, not where it entered, so find the source before anyone opens the ceiling or repaints it. The cause is usually failed grout or silicone, and once the source is fixed and the ceiling cavity has dried out, the ceiling below can be made good for the last time.",
     heroImage: "/shower-regrouting-tiled-interior.webp",
     heroAlt:
       "Shower regrouting in Melbourne, a freshly regrouted tiled shower with waterproof epoxy grout",
     cardText:
-      "Water leaking through the ceiling from a shower. First steps, the causes, and who pays in a house, a rental or a unit.",
+      "Water leaking through the ceiling from a shower. First steps, the likely causes, and the repair path in order.",
     serviceHref: "/leaking-shower-repair",
     serviceLabel: "Leaking Shower Repairs",
     ctaHeading: "Water coming through your ceiling right now?",
@@ -433,16 +433,6 @@ export const GUIDES: Guide[] = [
         question: "Does home insurance cover a leaking shower and the ceiling damage?",
         answer:
           "For a slow shower leak, usually not. Most Australian policies exclude water leaking from a shower recess or base and exclude gradual damage, as well as the repair of the item that leaked. Sudden events like a burst pipe are treated differently. Check your policy wording, notify the insurer early, and keep photos and invoices either way.",
-      },
-      {
-        question: "Who pays if my shower leaks into the apartment below, me or the owners corporation?",
-        answer:
-          "It follows the source. The bathroom surfaces inside your lot, including in most buildings the internal shower membrane, are generally yours to maintain. Shared pipes, structure and usually balcony membranes belong to the owners corporation. The plan of subdivision decides the boundaries in your building, so notify the manager in writing and get the source diagnosed before anyone accepts or disputes the bill.",
-      },
-      {
-        question: "I am renting and the shower is leaking through the ceiling. Does my landlord have to fix it urgently?",
-        answer:
-          "In Victoria, yes. A leak that wastes a lot of water or makes the property unsafe is an urgent repair, and the rental provider must arrange it immediately once notified. Tell them in writing the same day. If they do not act promptly, you can arrange the repair yourself for up to $2,500 and request reimbursement in writing, which must be paid within 7 days. For larger or disputed repairs, contact Rental Dispute Resolution Victoria.",
       },
       {
         question: "How long will the ceiling take to dry after the leak is fixed?",
