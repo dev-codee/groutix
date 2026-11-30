@@ -2,7 +2,7 @@
 
 import { customerDrivingDirections } from "@/lib/customerNavigation";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Navigation, Phone, Clock, MapPin, CheckCircle2, CalendarDays, Route } from "lucide-react";
 import { useAdminPageCtx } from "@/components/admin/AdminPageContext";
 import {
@@ -16,13 +16,14 @@ import {
 } from "@/lib/scheduling";
 import { useZoneRules } from "@/lib/useZoneRules";
 import { calculateTravel } from "@/lib/dispatch";
+import { appointmentKey } from "@/lib/scheduleRoutes";
 import type { Lead } from "@/components/admin/types";
 
 // The inspector's day, at the top of their board.
 //
 // The lead list underneath is a flat chronological list with no day boundary, so
 // "what am I actually doing today, and in what order" took counting. This answers
-// it directly: today's stops in time order, the zone they sit in, the drive
+// it directly: today's stops in saved route order, the zone they sit in, the drive
 // between them, and one tap to navigate or call.
 
 const DONE_STATUSES = ["Inspection Completed", "Quote Pending", "Quote Sent"];
@@ -41,15 +42,51 @@ export function InspectorDayStrip() {
   const { scopedLeads, callCustomer } = useAdminPageCtx();
   const zoneRules = useZoneRules();
   const today = melbourneYmd();
+  const [savedRoute, setSavedRoute] = useState<{ date: string; order: string[] }>();
 
-  const stops = useMemo(
-    () =>
-      scopedLeads
-        .filter((l) => apptYmd(l.inspectionAt) === today)
-        .sort((a, b) => apptInstantMs(a.inspectionAt) - apptInstantMs(b.inspectionAt))
-        .map((l) => ({ lead: l, area: resolveArea(l.address || l.city, zoneRules) })),
-    [scopedLeads, today, zoneRules]
-  );
+  useEffect(() => {
+    let request: AbortController | undefined;
+    async function refreshOrder() {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      try {
+        const response = await fetch(`/api/admin/bookings?date=${today}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const { order } = await response.json();
+        if (!controller.signal.aborted) setSavedRoute({ date: today, order });
+      } catch {
+        // Keep the last loaded order during a temporary connection failure.
+      }
+    }
+    void refreshOrder();
+    window.addEventListener("focus", refreshOrder);
+    return () => {
+      request?.abort();
+      window.removeEventListener("focus", refreshOrder);
+    };
+  }, [today]);
+
+  const stops = useMemo(() => {
+    const order = savedRoute?.date === today ? savedRoute.order : [];
+    const ranks = new Map(order.map((id, index) => [id, index]));
+    const rank = (lead: Lead) => {
+      const entry = { leadId: lead.id, type: "inspection", date: today, time: lead.inspectionAt!.slice(11, 16) };
+      const key = appointmentKey(entry);
+      const bookingId = lead.primaryInspectionBookingId;
+      if (bookingId) return ranks.get(appointmentKey({ ...entry, bookingId })) ?? ranks.get(key) ?? order.length;
+      // Older lead summaries may lack the booking ID used by the calendar.
+      const matches = order.filter(id => id === key || id.startsWith(`${key}:`));
+      return matches.length === 1 ? ranks.get(matches[0])! : order.length;
+    };
+    return scopedLeads
+      .filter((lead) => apptYmd(lead.inspectionAt) === today)
+      .map((lead) => ({ lead, rank: rank(lead), area: resolveArea(lead.address || lead.city, zoneRules) }))
+      .sort((a, b) => a.rank - b.rank || apptInstantMs(a.lead.inspectionAt) - apptInstantMs(b.lead.inspectionAt));
+  }, [savedRoute, scopedLeads, today, zoneRules]);
 
   // Drive legs: base -> first stop, then stop to stop. Same straight-line model the
   // dispatch board uses, so the numbers agree with it.

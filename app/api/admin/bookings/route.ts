@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { listAppointmentsBetween } from "@/lib/bookings";
 import { getSubmission } from "@/lib/submissions";
 import { verifySession, SESSION_COOKIE } from "@/lib/adminAuth";
-import { applyRouteOrders, appointmentKey } from "@/lib/scheduleRoutes";
+import { applyRouteOrders, appointmentKey, validScheduleDate } from "@/lib/scheduleRoutes";
 import { getScheduleRouteOrders } from "@/lib/scheduleRoutesServer";
 import { todayAU, resolveArea } from "@/lib/scheduling";
 
@@ -15,10 +15,20 @@ export async function GET(req: NextRequest) {
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
+    const date = req.nextUrl.searchParams.get("date");
+    if (date !== null && !validScheduleDate(date)) {
+      return NextResponse.json({ error: "Invalid booking date." }, { status: 400 });
+    }
+    if (date !== null) {
+      // The field view already has customer details from its scoped lead list.
+      const routeOrders = await getScheduleRouteOrders(date, date);
+      return NextResponse.json({ order: routeOrders[date] ?? [] }, { headers: { "Cache-Control": "no-store" } });
+    }
     const from = todayAU();
+    const to = "9999-12-31";
     const [bookings, routeOrders] = await Promise.all([
-      listAppointmentsBetween(from, "9999-12-31", { strict: true }),
-      getScheduleRouteOrders(from, "9999-12-31"),
+      listAppointmentsBetween(from, to, { strict: true }),
+      getScheduleRouteOrders(from, to),
     ]);
     const leadIds = [...new Set(bookings.map((entry) => entry.leadId))];
     const leads = new Map(await Promise.all(leadIds.map(async (id) => [id, await getSubmission(id)] as const)));
