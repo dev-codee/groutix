@@ -15,6 +15,7 @@ import ThomsonPage from "@/components/ThomsonPage";
 import AngleseaPage from "@/components/AngleseaPage";
 import LeopoldPage from "@/components/LeopoldPage";
 import CorioPage from "@/components/CorioPage";
+import SouthGeelongPage from "@/components/SouthGeelongPage";
 import { getReviews, getBusinessRating } from "@/lib/reviews";
 
 // Helper to format suburb slug to readable name
@@ -139,6 +140,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title: "Regrouting in Corio | Groutix",
         description: `Shower, bathroom and balcony regrouting in Corio, Norlane and North Geelong. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
         url: "/locations/geelong/corio",
+        type: "website",
+      },
+      robots: "index, follow",
+    };
+  }
+  if (suburb === "south-geelong") {
+    const rating = await getBusinessRating();
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    return {
+      title: "Shower & Balcony Regrouting South Geelong | Free Quote",
+      description: `Shower, bathroom and balcony regrouting in South Geelong, Breakwater and Belmont. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+      alternates: { canonical: "/locations/geelong/south-geelong" },
+      openGraph: {
+        title: "Regrouting in South Geelong | Groutix",
+        description: `Shower, bathroom and balcony regrouting in South Geelong, Breakwater and Belmont. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+        url: "/locations/geelong/south-geelong",
         type: "website",
       },
       robots: "index, follow",
@@ -309,6 +326,10 @@ export default async function GeelongSuburbPage({ params }: Props) {
   if (suburb === "corio") {
     const [coReviews, coRating] = await Promise.all([getReviews(4), getBusinessRating()]);
     return <CorioPage reviews={coReviews} rating={coRating} />;
+  }
+  if (suburb === "south-geelong") {
+    const [sgReviews, sgRating] = await Promise.all([getReviews(4), getBusinessRating()]);
+    return <SouthGeelongPage reviews={sgReviews} rating={sgRating} />;
   }
   const [reviews, rating] = await Promise.all([getReviews(4), getBusinessRating()]);
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || "";
