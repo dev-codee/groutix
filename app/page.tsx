@@ -5,7 +5,7 @@ import { getReviews, getBusinessRating } from "@/lib/reviews";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: "Shower Regrouting Melbourne | Epoxy Grout & Grout Repair | Groutix",
+    title: "Shower Regrouting Melbourne | Epoxy Grout Repair | Groutix",
     description: "Leaking shower? We regrout and reseal showers, balconies and tiles across Melbourne with waterproof epoxy. 5.0 stars from 301 reviews, 10 year warranty. Free quote.",
   };
 }
