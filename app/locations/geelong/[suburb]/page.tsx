@@ -12,6 +12,7 @@ import LornePage from "@/components/LornePage";
 import BreakwaterPage from "@/components/BreakwaterPage";
 import NewtownPage from "@/components/NewtownPage";
 import ThomsonPage from "@/components/ThomsonPage";
+import AngleseaPage from "@/components/AngleseaPage";
 import { getReviews, getBusinessRating } from "@/lib/reviews";
 
 // Helper to format suburb slug to readable name
@@ -88,6 +89,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title: "Regrouting in Thomson | Groutix",
         description: `Shower, bathroom and balcony regrouting in Thomson, East Geelong and Breakwater. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
         url: "/locations/geelong/thomson",
+        type: "website",
+      },
+      robots: "index, follow",
+    };
+  }
+  if (suburb === "anglesea") {
+    const rating = await getBusinessRating();
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    return {
+      title: "Shower & Balcony Regrouting Anglesea | Free Quote",
+      description: `Shower, bathroom and balcony regrouting in Anglesea, Aireys Inlet and Fairhaven. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+      alternates: { canonical: "/locations/geelong/anglesea" },
+      openGraph: {
+        title: "Regrouting in Anglesea | Groutix",
+        description: `Shower, bathroom and balcony regrouting in Anglesea, Aireys Inlet and Fairhaven. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+        url: "/locations/geelong/anglesea",
         type: "website",
       },
       robots: "index, follow",
@@ -246,6 +263,10 @@ export default async function GeelongSuburbPage({ params }: Props) {
   if (suburb === "thomson") {
     const [tReviews, tRating] = await Promise.all([getReviews(4), getBusinessRating()]);
     return <ThomsonPage reviews={tReviews} rating={tRating} />;
+  }
+  if (suburb === "anglesea") {
+    const [angReviews, angRating] = await Promise.all([getReviews(4), getBusinessRating()]);
+    return <AngleseaPage reviews={angReviews} rating={angRating} />;
   }
   const [reviews, rating] = await Promise.all([getReviews(4), getBusinessRating()]);
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || "";
