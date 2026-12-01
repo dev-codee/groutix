@@ -13,6 +13,7 @@ import BreakwaterPage from "@/components/BreakwaterPage";
 import NewtownPage from "@/components/NewtownPage";
 import ThomsonPage from "@/components/ThomsonPage";
 import AngleseaPage from "@/components/AngleseaPage";
+import LeopoldPage from "@/components/LeopoldPage";
 import { getReviews, getBusinessRating } from "@/lib/reviews";
 
 // Helper to format suburb slug to readable name
@@ -105,6 +106,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         title: "Regrouting in Anglesea | Groutix",
         description: `Shower, bathroom and balcony regrouting in Anglesea, Aireys Inlet and Fairhaven. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
         url: "/locations/geelong/anglesea",
+        type: "website",
+      },
+      robots: "index, follow",
+    };
+  }
+  if (suburb === "leopold") {
+    const rating = await getBusinessRating();
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    return {
+      title: "Shower & Balcony Regrouting Leopold | Free Quote",
+      description: `Shower, bathroom and balcony regrouting in Leopold, Ocean Grove and Barwon Heads. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+      alternates: { canonical: "/locations/geelong/leopold" },
+      openGraph: {
+        title: "Regrouting in Leopold | Groutix",
+        description: `Shower, bathroom and balcony regrouting in Leopold, Ocean Grove and Barwon Heads. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
+        url: "/locations/geelong/leopold",
         type: "website",
       },
       robots: "index, follow",
@@ -267,6 +284,10 @@ export default async function GeelongSuburbPage({ params }: Props) {
   if (suburb === "anglesea") {
     const [angReviews, angRating] = await Promise.all([getReviews(4), getBusinessRating()]);
     return <AngleseaPage reviews={angReviews} rating={angRating} />;
+  }
+  if (suburb === "leopold") {
+    const [leoReviews, leoRating] = await Promise.all([getReviews(4), getBusinessRating()]);
+    return <LeopoldPage reviews={leoReviews} rating={leoRating} />;
   }
   const [reviews, rating] = await Promise.all([getReviews(4), getBusinessRating()]);
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || "";
