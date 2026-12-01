@@ -36,7 +36,6 @@ export function SendChecklistButton({ lead }: { lead: Lead }) {
 
   const stages = [
     ["Sent", lead.checklistSentAt],
-    ["Email opened", lead.checklistOpenedAt],
     ["Started filling", lead.checklistFilledAt],
     ["Submitted", lead.checklistSubmittedAt || lead.checklist?.submittedAt],
   ] as const;

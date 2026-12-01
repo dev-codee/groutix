@@ -147,6 +147,7 @@ test("the CRM sends checklist invitations only when submitted answers are missin
   assert.equal((await POST(request)).status, 200);
   assert.equal(emails.length, 1);
   assert.match(emails[0].html, /Complete My Quote Form/);
+  assert.doesNotMatch(emails[0].html, /\/api\/track\/checklist\//);
 
   // Older website leads may already have all the answers without a completion timestamp.
   lead.quoteChecklist = { location: "Main bathroom shower", work: "Grout only", showerScope: "Floor only" };
