@@ -34,6 +34,7 @@ function Modal({ title, children, onClose, busy = false }: { title: string; chil
 function MaterialForm({ item, onClose, onSaved }: { item?: Material; onClose: () => void; onSaved: (item: Material) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reusableAsset, setReusableAsset] = useState(Boolean(item?.reusableAsset));
   const requestId = useRef(crypto.randomUUID());
   // Preserve the ID for an identical retry, but use a new one if the form changes.
   const previousPayload = useRef("");
@@ -41,7 +42,9 @@ function MaterialForm({ item, onClose, onSaved }: { item?: Material; onClose: ()
     event.preventDefault();
     if (busy) return;
     const data = new FormData(event.currentTarget);
-    const payload = { name: data.get("name"), sku: data.get("sku"), category: data.get("category"), unit: item?.unit || data.get("unit"), supplier: data.get("supplier"), location: data.get("location"), notes: data.get("notes"), reorderLevel: Number(data.get("reorderLevel")), unitCost: Number(data.get("unitCost")), ...(item ? { action: "edit", version: item.version } : { openingQuantity: Number(data.get("openingQuantity")) }) };
+    const payload = { name: data.get("name"), sku: data.get("sku"), category: data.get("category"), unit: item?.unit || data.get("unit"), supplier: data.get("supplier"), location: data.get("location"), notes: data.get("notes"), reorderLevel: Number(data.get("reorderLevel")), unitCost: Number(data.get("unitCost")),
+      ...(reusableAsset ? { reusableAsset, brandModel: data.get("brandModel"), serialNumber: data.get("serialNumber") } : item?.reusableAsset ? { reusableAsset: false } : {}),
+      ...(item ? { action: "edit", version: item.version } : { openingQuantity: Number(data.get("openingQuantity")) }) };
     const fingerprint = JSON.stringify(payload);
     if (previousPayload.current && previousPayload.current !== fingerprint) requestId.current = crypto.randomUUID();
     previousPayload.current = fingerprint;
@@ -64,6 +67,13 @@ function MaterialForm({ item, onClose, onSaved }: { item?: Material; onClose: ()
         <Field label="Cost per stock unit (AUD) *"><input className={inputClass} name="unitCost" type="number" required min="0" max="1000000000" step="0.01" defaultValue={item?.unitCost ?? 0} /></Field>
         <Field label="Storage location"><input className={inputClass} name="location" maxLength={120} defaultValue={item?.location} placeholder="e.g. Warehouse, shelf A" /></Field>
         <Field label="Supplier"><input className={inputClass} name="supplier" maxLength={160} defaultValue={item?.supplier} /></Field>
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 sm:col-span-2">
+          <input type="checkbox" checked={reusableAsset} onChange={event => setReusableAsset(event.target.checked)} /> Reusable asset
+        </label>
+        {reusableAsset && <>
+          <Field label="Brand and model"><input className={inputClass} name="brandModel" maxLength={160} defaultValue={item?.brandModel} /></Field>
+          <Field label="Serial number (where applicable)"><input className={inputClass} name="serialNumber" maxLength={120} defaultValue={item?.serialNumber} /></Field>
+        </>}
         <div className="sm:col-span-2"><Field label="Notes"><textarea className={inputClass} name="notes" rows={3} maxLength={2000} defaultValue={item?.notes} placeholder="Colour, size, pack contents or handling notes" /></Field></div>
       </fieldset>
       <p className="text-xs text-slate-500">{item ? "Use stock actions to change quantities. The stock unit is fixed to keep history consistent." : "Count all movements in the selected unit. For example, one box means one complete box, not the pieces inside it."} Low-stock alerts include items at or below their threshold.</p>
@@ -119,6 +129,9 @@ function HistoryModal({ item, onClose }: { item: Material; onClose: () => void }
   }, [item.id, page, retry]);
   return <Modal title="Stock history" onClose={onClose}>
     <p className="font-semibold">{item.name} <span className="text-sm font-normal text-slate-500">· {item.sku}</span></p>
+    {item.reusableAsset && (item.brandModel || item.serialNumber) && <p className="text-sm text-slate-500">
+      {[item.brandModel, item.serialNumber && `Serial number ${item.serialNumber}`].filter(Boolean).join(" · ")}
+    </p>}
     <p className="mb-4 text-sm text-slate-500">Current stock: {number(data?.item.quantity ?? item.quantity)} {item.unit}. Latest movements first.</p>
     <ErrorMessage error={error} />
     {error && <button className={`${buttonClass} mt-3`} onClick={() => setRetry(value => value + 1)}>Retry</button>}
@@ -169,7 +182,7 @@ export function MaterialsView({ query, onQueryChange }: { query: string; onQuery
   const categories = [...new Set(items.map(item => item.category).filter(Boolean))].sort();
   const filtered = items.filter(item => {
     const state = materialStatus(item);
-    return (status === "archived" ? item.archived : !item.archived && (status === "active" || (status === "low" ? item.quantity <= item.reorderLevel : state === status))) && (!category || item.category === category) && [item.name, item.sku, item.category, item.supplier, item.location].some(value => value.toLowerCase().includes(query.trim().toLowerCase()));
+    return (status === "archived" ? item.archived : !item.archived && (status === "active" || (status === "low" ? item.quantity <= item.reorderLevel : state === status))) && (!category || item.category === category) && [item.name, item.sku, item.category, item.supplier, item.location, item.brandModel, item.serialNumber].some(value => value?.toLowerCase().includes(query.trim().toLowerCase()));
   }).sort((a, b) => a.name.localeCompare(b.name));
   const pages = Math.max(1, Math.ceil(filtered.length / 20));
   const currentPage = Math.min(page, pages);
@@ -183,7 +196,7 @@ export function MaterialsView({ query, onQueryChange }: { query: string; onQuery
     </div>
     <section aria-label="Material inventory" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
       <div className="flex flex-wrap gap-3 border-b border-slate-100 p-4">
-        <div className="relative min-w-48 flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input aria-label="Search materials" placeholder="Search name, SKU, supplier or location…" value={query} onChange={e => { onQueryChange(e.target.value); setPage(1); }} className={`${inputClass} pl-9`} /></div>
+        <div className="relative min-w-48 flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input aria-label="Search materials" placeholder="Search materials, SKUs or serial numbers…" value={query} onChange={e => { onQueryChange(e.target.value); setPage(1); }} className={`${inputClass} pl-9`} /></div>
         <select aria-label="Filter stock status" className={`${inputClass} sm:w-auto`} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="active">All active materials</option><option value="low">Needs restocking</option><option value="Out of stock">Out of stock</option><option value="In stock">In stock</option><option value="archived">Archived</option></select>
         <select aria-label="Filter category" className={`${inputClass} sm:w-auto`} value={category} onChange={e => { setCategory(e.target.value); setPage(1); }}><option value="">All categories</option>{categories.map(value => <option key={value}>{value}</option>)}</select>
       </div>

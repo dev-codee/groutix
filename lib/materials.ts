@@ -1,6 +1,6 @@
 // Shared inventory rules. Quantities are stored as integer thousandths and costs
 // as cents so repeated fractional movements do not accumulate rounding errors.
-export const MATERIAL_UNITS = ["piece", "tube", "bag", "box", "roll", "kg", "litre", "metre", "m²"] as const;
+export const MATERIAL_UNITS = ["piece", "tube", "bag", "box", "pack", "set", "kit", "roll", "kg", "litre", "metre", "m²"] as const;
 export type MaterialUnit = typeof MATERIAL_UNITS[number];
 export type MovementType = "opening" | "receive" | "use" | "return" | "adjust";
 export interface MaterialFields {
@@ -13,6 +13,9 @@ export interface MaterialFields {
   notes: string;
   reorderLevel: number;
   unitCost: number;
+  reusableAsset?: boolean;
+  brandModel?: string;
+  serialNumber?: string;
 }
 export interface Material extends MaterialFields {
   id: string;
@@ -57,12 +60,18 @@ export function parseMaterial(value: unknown): MaterialFields {
   const sku = text(b.sku, "SKU", 64, true).toUpperCase();
   if (!/^[A-Z0-9][A-Z0-9._/-]*$/.test(sku)) throw new MaterialError("SKU must use letters, numbers, dots, slashes, underscores or hyphens.");
   if (!MATERIAL_UNITS.includes(b.unit as MaterialUnit)) throw new MaterialError("Choose a valid stock unit.");
+  if (b.reusableAsset !== undefined && typeof b.reusableAsset !== "boolean") throw new MaterialError("Reusable asset must be true or false.");
   return {
     name: text(b.name, "Name", 160, true), sku, unit: b.unit as MaterialUnit,
     category: text(b.category, "Category", 80), location: text(b.location, "Location", 120),
     supplier: text(b.supplier, "Supplier", 160), notes: text(b.notes, "Notes", 2000),
     reorderLevel: scaledNumber(b.reorderLevel, "Reorder level") / 1000,
     unitCost: scaledNumber(b.unitCost, "Unit cost", 100) / 100,
+    ...(b.reusableAsset !== undefined ? { reusableAsset: b.reusableAsset } : {}),
+    ...(b.reusableAsset === false ? { brandModel: "", serialNumber: "" } : {
+      ...(b.brandModel !== undefined ? { brandModel: text(b.brandModel, "Brand and model", 160) } : {}),
+      ...(b.serialNumber !== undefined ? { serialNumber: text(b.serialNumber, "Serial number", 120) } : {}),
+    }),
   };
 }
 export function materialVersion(value: unknown): number {

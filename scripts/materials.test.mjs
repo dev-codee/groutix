@@ -92,6 +92,27 @@ test("duplicate SKU is rejected even with different case", async () => {
   await assert.rejects(f.api.createMaterial(opening({ sku: "GR-WHITE" }), "manager"), error => error.code === 11000);
   assert.equal(f.state.materials.length, 1); assert.equal(f.state.material_movements.length, 1);
 });
+
+test("packs, sets, kits and reusable asset details persist without changing stock or its ledger", async () => {
+  const f = fixture();
+  const pack = await f.api.createMaterial(opening({ name: "Vacuum Dust Bags", sku: "DUST-BAGS", unit: "pack", openingQuantity: 0 }), "manager");
+  assert.equal(pack.unit, "pack");
+  assert.equal(pack.reusableAsset, undefined);
+  for (const unit of ["set", "kit"]) {
+    const item = await f.api.createMaterial(opening({ sku: `UNIT-${unit}`, unit, openingQuantity: 0 }), "manager");
+    assert.equal(item.unit, unit);
+  }
+  const asset = await f.api.createMaterial(opening({ name: "Cordless Drill", sku: "DRILL", unit: "piece", reusableAsset: true, brandModel: " Example Drill ", serialNumber: " GX-001 " }), "manager");
+  assert.equal(asset.brandModel, "Example Drill");
+  assert.equal(asset.serialNumber, "GX-001");
+  const edited = await f.api.editMaterial(asset.id, { ...asset, action: "edit", serialNumber: "" });
+  assert.equal(edited.reusableAsset, true);
+  assert.equal(edited.brandModel, "Example Drill");
+  assert.equal(edited.serialNumber, "");
+  assert.equal(edited.quantity, asset.quantity);
+  assert.equal((await f.api.materialHistory(asset.id, 1)).movements.length, 1);
+  assert.throws(() => rules.parseMaterial({ ...fields, serialNumber: "1".repeat(121) }), /Serial number/);
+});
 test("fractional receipt, use, return and count reconcile exactly with the ledger", async () => {
   const f = fixture(); let item = await f.api.createMaterial(opening({ openingQuantity: 0.3 }), "manager");
   for (const input of [{ type: "use", quantity: 0.1 }, { type: "use", quantity: 0.2 }, { type: "receive", quantity: 1.555 }, { type: "return", quantity: 0.001 }, { type: "adjust", quantity: 1 }]) {
