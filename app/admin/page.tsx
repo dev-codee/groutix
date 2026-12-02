@@ -451,7 +451,9 @@ export default function CrmDashboardPage() {
   const [error, setError] = useState("");
   const [globalSearch, setGlobalSearch] = useState("");
   const [syncingEmails, setSyncingEmails] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("");
+  const [queueStatusFilter, setStatusFilter] = useState("");
+  const [leadsStatusFilter, setLeadsStatusFilter] = useState("");
+  const statusFilter = currentView === "leads" ? leadsStatusFilter : queueStatusFilter;
   // Finance cards: which leads have their "Previous Details" panel expanded.
   const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({});
   const [priorityFilter, setPriorityFilter] = useState("");
@@ -4013,7 +4015,7 @@ export default function CrmDashboardPage() {
       setPriorityFilter("");
       setGlobalSearch("");
       setOnlyUnread(false);
-      setStatusFilter(statuses.join("|"));
+      setLeadsStatusFilter(statuses.join("|"));
       navigateTo("leads");
     },
     [navigateTo]
@@ -4093,7 +4095,7 @@ export default function CrmDashboardPage() {
     upsertLead: (lead: Lead) => { ++leadReadVersion.current; setStatusFilter(filter => statusFilterAfterChange(filter, leads.find(item => item.id === lead.id)?.status, lead.status)); setLeads(prev => [lead, ...prev.filter(item => item.id !== lead.id)]); publishCrmChange(lead); },
     updateLeadField, updateJobBooking, jobBookingsSaving, handleDeleteLead, setEditingLead, setLeadModalOpen,
     setStartJobPrompt, setStartJobDays,
-    statusFilter, setStatusFilter, setPage,
+    statusFilter, setStatusFilter: currentView === "leads" ? setLeadsStatusFilter : setStatusFilter, setPage,
     // Communication
     callCustomer, openMessagesModal,
     // Modal openers
