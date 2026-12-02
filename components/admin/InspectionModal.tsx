@@ -948,7 +948,7 @@ interface Props {
   currentUsername?: string;
   technicians?: { id: string; name: string }[];
   readOnly?: boolean;
-  onSave: (report: InspectionReportDoc, markCompleted?: boolean) => Promise<boolean>;
+  onSave: (report: InspectionReportDoc, markCompleted?: boolean) => Promise<boolean | void>;
   /** Lets the parent keep its own lead/photo state in sync after a section upload. */
   onPhotosChanged?: (photos: LeadPhotoLike[]) => void;
 }
@@ -1055,7 +1055,7 @@ export function InspectionModal({ isOpen, onClose, lead, currentUsername, techni
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 3000);
         if (markCompleted) setTimeout(() => onClose(), 1200);
-      } else {
+      } else if (ok === false) {
         setErrorMsg("Failed to save. Please try again.");
       }
     } catch (err: any) {

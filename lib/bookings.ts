@@ -14,8 +14,10 @@ import { withBookingCalendarLock } from "./bookingCalendarLock";
 import { validScheduleDate } from "./scheduleRoutes";
 import { randomUUID } from "node:crypto";
 import { resolveBookingStatus, validBookingStatus, type BookingStatus } from "./bookingStatus";
+import type { InspectionCompletionMethod } from "./inspectionCompletion";
 
 export interface BookingDoc extends TechnicianAssignment {
+  inspectionCompletionMethod?: InspectionCompletionMethod;
   bookingId?: string;
   status?: BookingStatus;
   jobTotalDays?: number;
@@ -166,11 +168,17 @@ export async function createBooking(input: BookingInput, options: { retainPrevio
         if (!availability.available) return { ok: false as const, conflict: true, error: `${segment.date}: ${availability.reason!}` };
       }
       if (options.statusOnly && existing) {
-        await col.updateOne({ _id: existing._id }, { $set: { status, ...(input.jobTotalDays !== undefined ? { jobTotalDays: input.jobTotalDays } : {}), ...(input.jobDaysDone !== undefined ? { jobDaysDone: input.jobDaysDone } : {}) } });
+        await col.updateOne({ _id: existing._id }, { $set: {
+          status,
+          ...(input.inspectionCompletionMethod !== undefined ? { inspectionCompletionMethod: input.inspectionCompletionMethod } : {}),
+          ...(input.jobTotalDays !== undefined ? { jobTotalDays: input.jobTotalDays } : {}),
+          ...(input.jobDaysDone !== undefined ? { jobDaysDone: input.jobDaysDone } : {}),
+        } });
         return { ok: true as const, reference: existing.reference, bookingId: existing.bookingId };
       }
       const reservationId = randomUUID();
-      const document: BookingDoc = { jobDaysDone: replaced?.jobDaysDone ?? existing?.jobDaysDone, ...input, ...assignment, status, workSegments: segments, scheduledMinutes: segments[0].scheduledMinutes, durationMinutes, technicianId: input.type === "job" ? assignedTechnicianId(assignment, technicians) ?? "" : undefined,
+      const method = input.inspectionCompletionMethod ?? replaced?.inspectionCompletionMethod ?? existing?.inspectionCompletionMethod;
+      const document: BookingDoc = { jobDaysDone: replaced?.jobDaysDone ?? existing?.jobDaysDone, ...input, ...assignment, status, ...(method ? { inspectionCompletionMethod: method } : {}), workSegments: segments, scheduledMinutes: segments[0].scheduledMinutes, durationMinutes, technicianId: input.type === "job" ? assignedTechnicianId(assignment, technicians) ?? "" : undefined,
         date, time, endAt: finish, jobTotalDays: input.type === "job" ? input.jobTotalDays ?? replaced?.jobTotalDays ?? existing?.jobTotalDays ?? segments.length : undefined, bookingId: editedId || randomUUID(), reservationId, createdAt: existing?.createdAt || new Date() };
       if (existing) await col.updateOne({ _id: existing._id }, { $set: document });
       else await col.insertOne(document);

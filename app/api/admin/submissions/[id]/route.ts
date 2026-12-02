@@ -23,6 +23,7 @@ import { createBooking, deleteBooking, releaseBookingSlot, type BookingDoc } fro
 import { resolveArea, normalizeApptString } from "@/lib/scheduling";
 import { validScheduleDate } from "@/lib/scheduleRoutes";
 import { getZoneRules } from "@/lib/zoneRulesServer";
+import { isInspectionCompletionMethod } from "@/lib/inspectionCompletion";
 import { getTechnician } from "@/lib/technicians";
 import { getStaffMemberByUsername } from "@/lib/users";
 import { inspectionAssignmentOnBooking } from "@/lib/inspectionAssignment";
@@ -95,6 +96,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+  if (body.inspectionCompletionMethod !== undefined && (body.status !== "Inspection Completed" || !isInspectionCompletionMethod(body.inspectionCompletionMethod))) {
+    return NextResponse.json({ error: "Choose Onsite or Online when completing an inspection." }, { status: 400 });
   }
 
   const expectedStatus = typeof body.expectedStatus === "string" ? body.expectedStatus : undefined;

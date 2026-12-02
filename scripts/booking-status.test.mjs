@@ -16,8 +16,9 @@ function harness({ conflict = false, legacy = false } = {}) {
     '@/lib/bookings': { createBooking: async (input, options) => {
       writes.push({ input, options });
       if (conflict) return { ok: false, conflict: true, error: 'Slot taken' };
-      const booking = lead.bookings.find(b => b.type === input.type && b.date === input.date && b.time === input.time);
-      if (booking) Object.assign(booking, { status: input.status, jobTotalDays: input.jobTotalDays, jobDaysDone: input.jobDaysDone });
+      const booking = lead.bookings.find(b => b.type === input.type && b.date === input.date && b.time === input.time && (!input.bookingId || b.bookingId === input.bookingId));
+      if (booking) Object.assign(booking, { status: input.status, jobTotalDays: input.jobTotalDays, jobDaysDone: input.jobDaysDone },
+        input.inspectionCompletionMethod === undefined ? {} : { inspectionCompletionMethod: input.inspectionCompletionMethod });
       else lead.bookings.push(input);
       return { ok: true };
     } },
@@ -41,6 +42,20 @@ test('a selected booking status changes without touching the lead, money, identi
   assert.equal(h.writes[0].options.retainPrevious, true);
   assert.equal(h.activity[0][0], h.lead.id);
   assert.match(h.activity[0][1].detail, /2026-10-21T11:00/);
+});
+
+test('the completion method is validated and saved on the selected inspection', async () => {
+  const h = harness();
+  const inspection = { bookingId: 'inspection-2', type: 'inspection', date: '2026-10-22', time: '11:00', status: 'Inspection Booked' };
+  const sibling = { ...inspection, bookingId: 'inspection-1' };
+  h.lead.bookings.push(sibling, inspection);
+  const base = { bookingId: inspection.bookingId, type: 'inspection', start: '2026-10-22T11:00', status: 'Inspection Completed' };
+  assert.equal((await h.patch({ ...base, inspectionCompletionMethod: 'phone' })).status, 400);
+  assert.equal(h.writes.length, 0);
+  assert.equal((await h.patch({ ...base, inspectionCompletionMethod: 'onsite' })).status, 200);
+  assert.equal(h.writes[0].input.bookingId, inspection.bookingId);
+  assert.equal(inspection.inspectionCompletionMethod, 'onsite');
+  assert.equal(sibling.inspectionCompletionMethod, undefined);
 });
 
 test('invalid, stale and blocked booking status changes never write', async () => {
@@ -94,6 +109,25 @@ test('ordinary lead workflow changes update only the primary visit status', asyn
   assert.equal(writes[1][1].$set.status, 'Job Done');
   await updateSubmission(id, { status: 'Invoice Sent' });
   assert.equal(writes.length, 2, 'finance workflow must not change visit statuses');
+});
+
+test('lead completion saves its method with the status and mirrors it to the primary visit', async () => {
+  const id = '1234567890abcdef12345678';
+  const lead = { inspectionAt: '2026-10-20T09:00', status: 'Inspection Booked' };
+  const writes = [];
+  const submissions = { findOne: async () => lead, updateOne: async (_query, update) => {
+    Object.assign(lead, update.$set);
+    return { matchedCount: 1 };
+  } };
+  const { updateSubmission } = loadTs('lib/submissions.ts', {
+    '@/lib/mongodb': { getDb: async () => ({ collection: name => name === 'submissions' ? submissions : { updateOne: async (...args) => writes.push(args) } }) },
+  });
+  await updateSubmission(id, { status: 'Inspection Completed', inspectionCompletionMethod: 'online' });
+  assert.equal(lead.inspectionCompletionMethod, 'online');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0].type, 'inspection');
+  assert.equal(writes[0][1].$set.status, 'Inspection Completed');
+  assert.equal(writes[0][1].$set.inspectionCompletionMethod, 'online');
 });
 
 

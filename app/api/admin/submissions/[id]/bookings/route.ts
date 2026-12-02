@@ -5,6 +5,7 @@ import { getSubmission, appendActivity, syncJobBookingWorkflow } from "@/lib/sub
 import { createBooking } from "@/lib/bookings";
 import { leadBookings } from "@/lib/leadBookings";
 import { validBookingStatus } from "@/lib/bookingStatus";
+import { isInspectionCompletionMethod } from "@/lib/inspectionCompletion";
 import { verifySession, SESSION_COOKIE } from "@/lib/adminAuth";
 
 export const runtime = "nodejs";
@@ -16,6 +17,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const body = await req.json().catch(() => null);
   if (!body || !["inspection", "job"].includes(body.type) || typeof body.start !== "string" || !validBookingStatus(body.type, body.status)) {
     return NextResponse.json({ error: "Choose a valid booking and status." }, { status: 400 });
+  }
+  const method = body.inspectionCompletionMethod;
+  if (method !== undefined && (body.type !== "inspection" || body.status !== "Inspection Completed" || !isInspectionCompletionMethod(method))) {
+    return NextResponse.json({ error: "Choose Onsite or Online when completing an inspection." }, { status: 400 });
   }
   const { id } = await params;
   const lead = await getSubmission(id);
@@ -36,8 +41,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if ((progress.jobDaysDone ?? booking.jobDaysDone ?? 1) > (progress.jobTotalDays ?? booking.jobTotalDays ?? 1)) {
     return NextResponse.json({ error: "Completed days cannot exceed the job duration." }, { status: 400 });
   }
-  if (booking.status !== body.status || Object.entries(progress).some(([key, value]) => booking[key as keyof typeof progress] !== value)) {
-    const result = await createBooking({ ...booking, ...progress, status: body.status, leadId: id, zone: "flexible", reference: lead.jobNo || `GX-ADM-${id.slice(-6)}` },
+  const { inspectionCompletionMethod: previousMethod, ...bookingDetails } = booking;
+  if (booking.status !== body.status || (method !== undefined && method !== previousMethod) || Object.entries(progress).some(([key, value]) => booking[key as keyof typeof progress] !== value)) {
+    const result = await createBooking({ ...bookingDetails, ...progress, ...(method !== undefined ? { inspectionCompletionMethod: method } : {}), status: body.status, leadId: id, zone: "flexible", reference: lead.jobNo || `GX-ADM-${id.slice(-6)}` },
       { staffOverride: true, retainPrevious: true, replaceStart: body.start, bookingId: booking.bookingId, statusOnly: true });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.conflict ? 409 : 503 });
     const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);

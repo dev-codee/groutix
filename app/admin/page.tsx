@@ -199,6 +199,8 @@ import { PhotoLightbox, type PreviewPhoto } from "@/components/admin/modals/Phot
 import { PhotosModal } from "@/components/admin/modals/PhotosModal";
 import { TeamChatModal } from "@/components/admin/modals/TeamChatModal";
 import { JobCardModal } from "@/components/admin/modals/JobCardModal";
+import { InspectionCompletionDialog } from "@/components/admin/modals/InspectionCompletionDialog";
+import type { InspectionCompletionMethod } from "@/lib/inspectionCompletion";
 import { LeadEditModal } from "@/components/admin/modals/LeadEditModal";
 import { useTechnicians, publishTechnicianChanges } from "@/lib/useTechnicians";
 import { SiteContentView } from "@/components/admin/views/SiteContentView";
@@ -454,6 +456,7 @@ export default function CrmDashboardPage() {
   const [queueStatusFilter, setStatusFilter] = useState("");
   const [leadsStatusFilter, setLeadsStatusFilter] = useState("");
   const statusFilter = currentView === "leads" ? leadsStatusFilter : queueStatusFilter;
+  const [inspectionCompletion, setInspectionCompletion] = useState<{ resolve: (method: InspectionCompletionMethod | null) => void } | null>(null);
   // Finance cards: which leads have their "Previous Details" panel expanded.
   const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({});
   const [priorityFilter, setPriorityFilter] = useState("");
@@ -1618,6 +1621,20 @@ export default function CrmDashboardPage() {
   }
 
   // Lead CRUD Operations
+  function chooseInspectionCompletion(): Promise<InspectionCompletionMethod | null> {
+    if (inspectionCompletion) return Promise.resolve(null);
+    return new Promise(resolve => setInspectionCompletion({ resolve }));
+  }
+
+  async function updateLeadFromControl(id: string, updates: Partial<Lead>) {
+    if (updates.status === "Inspection Completed") {
+      const method = await chooseInspectionCompletion();
+      if (!method) return;
+      updates = { ...updates, inspectionCompletionMethod: method };
+    }
+    return updateLeadField(id, updates);
+  }
+
   async function handleSaveLead(e: React.FormEvent, original: Partial<Lead>) {
     e.preventDefault();
     if (!editingLead?.name?.trim()) {
@@ -1642,8 +1659,14 @@ export default function CrmDashboardPage() {
     }
 
     try {
+      if (payload.status === "Inspection Completed" && payload.status !== before?.status) {
+        const method = await chooseInspectionCompletion();
+        if (!method) return;
+        payload.inspectionCompletionMethod = method;
+      }
       if (payload.id) {
         const changes = leadEditChanges(payload, before || {});
+        if (changes.status === "Inspection Completed") changes.inspectionCompletionMethod = payload.inspectionCompletionMethod;
         const confirmJobBooking = Boolean(changes.jobAt && !before?.jobAt);
         const res = await fetch(`/api/admin/submissions/${payload.id}`, {
           method: "PATCH",
@@ -4093,7 +4116,7 @@ export default function CrmDashboardPage() {
     locationTrackingActive, liveGpsCoords,
     // Lead CRUD
     upsertLead: (lead: Lead) => { ++leadReadVersion.current; setStatusFilter(filter => statusFilterAfterChange(filter, leads.find(item => item.id === lead.id)?.status, lead.status)); setLeads(prev => [lead, ...prev.filter(item => item.id !== lead.id)]); publishCrmChange(lead); },
-    updateLeadField, updateJobBooking, jobBookingsSaving, handleDeleteLead, setEditingLead, setLeadModalOpen,
+    updateLeadField: updateLeadFromControl, chooseInspectionCompletion, updateJobBooking, jobBookingsSaving, handleDeleteLead, setEditingLead, setLeadModalOpen,
     setStartJobPrompt, setStartJobDays,
     statusFilter, setStatusFilter: currentView === "leads" ? setLeadsStatusFilter : setStatusFilter, setPage,
     // Communication
@@ -8674,7 +8697,7 @@ export default function CrmDashboardPage() {
                 updates.warrantyProvided = true;
                 updates.warranty = { ...(activeInspectionLead.warranty || {}), provided: true };
               }
-              const ok = await updateLeadField(activeInspectionLead.id, updates);
+              const ok = await updateLeadFromControl(activeInspectionLead.id, updates);
               if (ok) {
                 setActiveInspectionLead((prev) => (prev ? { ...prev, ...updates } : null));
               }
@@ -8808,6 +8831,10 @@ export default function CrmDashboardPage() {
       </div>
       <InvoicePaymentModal onChanged={parent => { if (parent) { setStatusFilter(filter => statusFilterAfterChange(filter, leads.find(lead => lead.id === parent.id)?.status, parent.status)); publishCrmChange(parent); } void loadData(); if (invoiceModalOpen && invoiceCustomer && (!parent || parent.id === invoiceCustomer.id)) void refreshCustomerInvoices(invoiceCustomer, ++invoiceLoadVersion.current); }} />
       <PaymentReceiptModal />
+      {inspectionCompletion && <InspectionCompletionDialog onClose={method => {
+        setInspectionCompletion(null);
+        inspectionCompletion.resolve(method);
+      }} />}
     </AdminPageProvider>
   );
 }

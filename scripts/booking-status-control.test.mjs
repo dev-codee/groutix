@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadTs } from "./test-ts-loader.mjs";
 
-function harness(ok = true) {
+function harness(ok = true, chooseMethod = async () => "online") {
   const states = [], requests = [], saved = [], updated = [];
   let cursor = 0;
   const react = {
@@ -10,7 +10,7 @@ function harness(ok = true) {
     useRef: initial => { const i = cursor++; if (!(i in states)) states[i] = { current: initial }; return states[i]; },
   };
   const { BookingStatusControl } = loadTs("components/admin/BookingStatusControl.tsx", {
-    react, "@/components/admin/AdminPageContext": { useAdminPageCtx: () => ({ upsertLead: lead => updated.push(lead) }) },
+    react, "@/components/admin/AdminPageContext": { useAdminPageCtx: () => ({ upsertLead: lead => updated.push(lead), chooseInspectionCompletion: chooseMethod }) },
   }, { fetch: async (url, options) => {
     requests.push({ url, ...options });
     return { ok, json: async () => ok ? { item: { id: "lead" } } : { error: "Booking has changed" } };
@@ -38,7 +38,20 @@ test("compact status control confirms the selected visit before reporting comple
   assert.equal(body.bookingId, "selected-inspection");
   assert.equal(body.start, "2026-10-21T10:00");
   assert.equal(body.status, "Inspection Completed");
+  assert.equal(body.inspectionCompletionMethod, "online");
   assert.equal(body.bookingNotifications, undefined);
+});
+
+test("completion waits for a choice and cancelling leaves the booking untouched", async () => {
+  let choose;
+  const h = harness(true, () => new Promise(resolve => { choose = resolve; }));
+  h.render().find(node => node.type === "select").props.onChange({ target: { value: "Inspection Completed" } });
+  assert.equal(h.requests.length, 0);
+  choose(null);
+  await new Promise(setImmediate);
+  assert.equal(h.requests.length, 0);
+  assert.equal(h.render().find(node => node.type === "select").props.value, "Inspection Booked");
+  assert.equal(h.render().find(node => node.type === "select").props.disabled, false);
 });
 
 test("a rejected status change does not remove a visit or replace the customer's records", async () => {

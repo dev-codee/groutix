@@ -20,6 +20,7 @@ import { useAdminPageCtx } from "@/components/admin/AdminPageContext";
 import { Pagination } from "@/components/admin/Pagination";
 import { formatApptDate, formatApptTimeRange } from "@/lib/scheduling";
 import { calculateInspectionSummaryLegacy as calculateInspectionSummary } from "@/lib/inspection";
+import { inspectionCompletedLabel } from "@/lib/inspectionCompletion";
 import type { Lead } from "@/components/admin/types";
 
 const PAGE_SIZE = 20;
@@ -329,7 +330,7 @@ export function CompletedView() {
                         }`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>{l.status}</span>
+                        <span>{l.status === "Inspection Completed" ? inspectionCompletedLabel(l.inspectionCompletionMethod) : l.status}</span>
                       </span>
 
                       {isJob && (

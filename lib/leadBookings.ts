@@ -2,10 +2,12 @@ import type { Lead } from "@/components/admin/types";
 import type { TechnicianAssignment } from "./bookingCapacity";
 import type { Role } from "./roles";
 import { resolveBookingStatus, type BookingStatus } from "./bookingStatus";
+import type { InspectionCompletionMethod } from "./inspectionCompletion";
 
 export interface LeadBooking extends TechnicianAssignment {
   bookingId?: string;
   status?: BookingStatus;
+  inspectionCompletionMethod?: InspectionCompletionMethod;
   jobTotalDays?: number;
   jobDaysDone?: number;
   type: "inspection" | "job";
@@ -78,7 +80,7 @@ export function leadBookings(lead: Lead): LeadBooking[] {
     if (!start || bookings.some(b => b.type === type && isPrimaryBooking(lead, b))) continue;
     bookings.push({ type, date: start.slice(0, 10), time: start.slice(11, 16),
       ...(type === "job" ? { endAt: lead.jobEndAt, workSegments: lead.jobWorkSegments, technician: lead.technician, technicianId: lead.technicianId, technicianUsername: lead.technicianUsername }
-        : { endAt: lead.inspectionEndAt, workSegments: lead.inspectionWorkSegments, assigned: lead.assigned, inspectorId: lead.inspectorId }) });
+        : { endAt: lead.inspectionEndAt, workSegments: lead.inspectionWorkSegments, assigned: lead.assigned, inspectorId: lead.inspectorId, inspectionCompletionMethod: lead.inspectionCompletionMethod }) });
   }
   return bookings.map(booking => ({ ...booking,
     ...(booking.type === "job" && isPrimaryBooking(lead, booking) ? {

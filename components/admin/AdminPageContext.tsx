@@ -5,6 +5,7 @@ import type { TechnicianJSON } from "@/lib/technicians";
 import type { Lead } from "./types";
 import type { StaffMember } from "./types";
 import type { Role } from "@/lib/roles";
+import type { InspectionCompletionMethod } from "@/lib/inspectionCompletion";
 
 export interface AdminPageCtxType {
   // Identity
@@ -33,6 +34,7 @@ export interface AdminPageCtxType {
   // Lead CRUD
   upsertLead: (lead: Lead) => void;
   updateLeadField: (id: string, updates: Partial<Lead>) => Promise<void | boolean>;
+  chooseInspectionCompletion: () => Promise<InspectionCompletionMethod | null>;
   handleDeleteLead: (id: string) => Promise<void | boolean>;
   setEditingLead: React.Dispatch<React.SetStateAction<Partial<Lead> | null>>;
   setLeadModalOpen: React.Dispatch<React.SetStateAction<boolean>>;

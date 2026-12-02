@@ -5,6 +5,7 @@ import { useAdminPageCtx } from "@/components/admin/AdminPageContext";
 import type { Lead } from "@/components/admin/types";
 import { STATUS_KEYS } from "@/lib/pipeline";
 import { getLeadQuoteTotal } from "@/lib/adminHelpers";
+import { inspectionCompletedLabel } from "@/lib/inspectionCompletion";
 
 interface Props {
   lead: Lead;
@@ -135,7 +136,7 @@ export function JobCardModal({ lead: jobCardLead, onClose }: Props) {
                       current ? "text-blue-600 font-bold" : done ? "text-slate-600" : "text-slate-400"
                     }`}
                   >
-                    {m.label}
+                    {done && m.status === "Inspection Completed" ? inspectionCompletedLabel(l.inspectionCompletionMethod) : m.label}
                   </span>
                 </div>
               </div>

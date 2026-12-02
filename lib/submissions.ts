@@ -265,6 +265,7 @@ export interface SubmissionDoc {
   jobReminder1hSent?: boolean; // 1h-before reminder
   inspectionRescheduled?: boolean; // true once the inspection has been moved from its original time
   inspectionReport?: InspectionReportDoc;
+  inspectionCompletionMethod?: import("./inspectionCompletion").InspectionCompletionMethod;
   // Request metadata.
   ip?: string;
   userAgent?: string;
@@ -433,6 +434,7 @@ export async function createLead(
     const fullDoc: SubmissionDoc = {
       type: (doc.type as SubmissionType) || "lead",
       status: doc.status || "New",
+      ...(doc.inspectionCompletionMethod ? { inspectionCompletionMethod: doc.inspectionCompletionMethod } : {}),
       jobNo,
       createdAt: now,
       name: doc.name || "",
@@ -688,7 +690,7 @@ function escapeRegex(value: string): string {
 const bookingProjection = {
   _id: 1, bookingId: 1, leadId: 1, type: 1, date: 1, time: 1, endAt: 1, workSegments: 1, status: 1,
   jobTotalDays: 1, jobDaysDone: 1, scheduledMinutes: 1, technicianId: 1, technician: 1,
-  technicianUsername: 1, inspectorId: 1, assigned: 1, inspectorUsername: 1,
+  technicianUsername: 1, inspectorId: 1, assigned: 1, inspectorUsername: 1, inspectionCompletionMethod: 1,
 };
 type DashboardBatch = {
   items: SubmissionDoc[];
@@ -718,7 +720,7 @@ async function withBookings(items: SubmissionJSON[], prefetched?: Pick<Dashboard
     const repairedLead = rules && item.jobAt && needsRepair(item.jobWorkSegments) ? { ...item, jobWorkSegments: savedWorkSegments("job", item.jobAt, item.jobEndAt, item.jobWorkSegments, rules) } : item;
     return canonicalLeadBookings({ ...repairedLead, acceptedCustomerQuoteCount: acceptedCounts.get(item.id) || 0, bookings: visits.map(b => ({
     bookingId: b.bookingId || b._id?.toString(), type: b.type, date: b.date, time: b.time, endAt: b.endAt, workSegments: rules && needsRepair(b.workSegments) ? savedWorkSegments(b.type, `${b.date}T${b.time}`, b.endAt, b.workSegments, rules) : b.workSegments, status: b.status,
-    jobTotalDays: b.jobTotalDays, jobDaysDone: b.jobDaysDone,
+    jobTotalDays: b.jobTotalDays, jobDaysDone: b.jobDaysDone, inspectionCompletionMethod: b.inspectionCompletionMethod,
     scheduledMinutes: b.scheduledMinutes, technicianId: b.technicianId, technician: b.technician,
     technicianUsername: b.technicianUsername, inspectorId: b.inspectorId, assigned: b.assigned,
     inspectorUsername: b.inspectorUsername,
@@ -745,7 +747,7 @@ const dashboardFields = [
   "sourceQuoteNumber", "invoiceSentAt", "invoiceStatus", "invoiceOpenedAt", "qboCustomerId", "qboInvoiceId",
   "qboSyncedAt", "qboError", "qboErrorAt", "inspectionWorkSegments", "jobWorkSegments", "inspectionEndAt",
   "jobEndAt", "primaryInspectionBookingId", "primaryJobBookingId", "inspectionAt", "jobAt", "inspectionReminderSent",
-  "inspectionRescheduled", "jobReminderSent", "inspectionReport", "jobTotalDays", "jobDaysDone", "paymentType",
+  "inspectionRescheduled", "jobReminderSent", "inspectionReport", "inspectionCompletionMethod", "jobTotalDays", "jobDaysDone", "paymentType",
   "amountPaid", "checklistSentAt", "checklistOpenedAt", "checklistFilledAt", "checklistSubmittedAt",
 ] as const;
 const dashboardProjection = {
@@ -919,7 +921,7 @@ export async function updateStatus(
 }
 
 /** Existing lead workflow buttons address the primary visit, never siblings. */
-async function syncPrimaryBookingStatus(id: string, status?: string): Promise<void> {
+async function syncPrimaryBookingStatus(id: string, status?: string, method?: SubmissionDoc["inspectionCompletionMethod"]): Promise<void> {
   if (!status || status === "Cancelled") return;
   if (status === "Completed") {
     const db = await getDb();
@@ -937,7 +939,7 @@ async function syncPrimaryBookingStatus(id: string, status?: string): Promise<vo
   if (!start) return;
   const db = await getDb();
   await db.collection("bookings").updateOne({ leadId: id, type, date: start.slice(0, 10), time: start.slice(11, 16), ...(type === "job" ? lead.technicianId ? { technicianId: lead.technicianId } : lead.technician ? { technician: lead.technician } : {} : lead.inspectorId ? { inspectorId: lead.inspectorId } : lead.assigned ? { assigned: lead.assigned } : {}), status: { $ne: "Cancelled" } },
-    { $set: { status } });
+    { $set: { status, ...(status === "Inspection Completed" && method ? { inspectionCompletionMethod: method } : {}) } });
 }
 
 /** Append in one database operation so simultaneous staff uploads cannot overwrite each other. */
@@ -1071,7 +1073,7 @@ export async function updateSubmission(
   }
   if (options?.expectedStatus !== undefined) writeFilter.status = options.expectedStatus === "Payment Pending" ? { $in: ["Payment Pending", "Invoice Sent"] } : options.expectedStatus;
   const res = await col.updateOne(writeFilter, { $set: safeUpdates });
-  if (res.matchedCount) await syncPrimaryBookingStatus(id, safeUpdates.status);
+  if (res.matchedCount) await syncPrimaryBookingStatus(id, safeUpdates.status, safeUpdates.inspectionCompletionMethod);
   return res.matchedCount > 0;
 }
 

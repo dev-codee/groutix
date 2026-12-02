@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isMongoConfigured } from "@/lib/mongodb";
 import { listSubmissions, parseListParams, createLead } from "@/lib/submissions";
+import { isInspectionCompletionMethod } from "@/lib/inspectionCompletion";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +43,9 @@ export async function POST(req: NextRequest) {
   }
   try {
     const body = await req.json();
+    if (body?.inspectionCompletionMethod !== undefined && (body.status !== "Inspection Completed" || !isInspectionCompletionMethod(body.inspectionCompletionMethod))) {
+      return NextResponse.json({ error: "Choose Onsite or Online when completing an inspection." }, { status: 400 });
+    }
     const lead = await createLead(body);
     if (!lead) {
       return NextResponse.json({ error: "Could not create lead." }, { status: 500 });

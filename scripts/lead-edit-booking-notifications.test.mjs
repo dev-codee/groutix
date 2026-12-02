@@ -18,11 +18,11 @@ const compiled = ts.transpileModule(`${handler}\nmodule.exports = handleSaveLead
   compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-async function save(original, changes, response = {}) {
+async function save(original, changes, response = {}, chooseInspectionCompletion) {
   const state = { leads: [original], closed: false, toast: null, request: null };
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
-    module, editingLead: { ...original, ...changes }, leadEditChanges,
+    module, editingLead: { ...original, ...changes }, leadEditChanges, chooseInspectionCompletion,
     leadReadVersion: { current: 0 }, publishCrmChange() {}, role: "manager",
     setStatusFilter() {}, statusFilterAfterChange: value => value,
     statusAfterBooking: () => "Job Booked",
@@ -40,6 +40,21 @@ async function save(original, changes, response = {}) {
 }
 
 const lead = { id: "lead-1", name: "Sam", status: "Won" };
+test("Edit Lead saves the completion method with the status and makes no request on cancel", async () => {
+  const original = { ...lead, status: "Inspection Booked" };
+  const changes = { status: "Inspection Completed" };
+  for (const method of ["onsite", "online"]) {
+    const state = await save(original, changes, {}, async () => method);
+    assert.equal(state.request.status, "Inspection Completed");
+    assert.equal(state.request.inspectionCompletionMethod, method);
+    assert.equal(state.leads[0].inspectionCompletionMethod, method);
+  }
+  const cancelled = await save(original, changes, {}, async () => null);
+  assert.equal(cancelled.request, null);
+  assert.equal(cancelled.closed, false);
+  assert.equal(cancelled.error, undefined);
+});
+
 test("Edit Lead uses the server's booked status instead of a stale local New status", async () => {
   const original = { id: "lead-1", name: "Sam", status: "Inspection Booked", inspectionAt: "2026-10-20T09:00" };
   const item = { ...original, inspectionAt: "2026-10-21T09:00" };

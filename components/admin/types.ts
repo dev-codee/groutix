@@ -184,6 +184,7 @@ export interface Lead {
   inspectionRescheduled?: boolean;
   jobReminderSent?: boolean;
   inspectionReport?: import("@/lib/inspection").InspectionReportDoc;
+  inspectionCompletionMethod?: import("@/lib/inspectionCompletion").InspectionCompletionMethod;
   jobTotalDays?: number;
   jobDaysDone?: number;
   paymentType?: "full" | "half" | "partial"; // full or partial payment received
