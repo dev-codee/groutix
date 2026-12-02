@@ -6,6 +6,7 @@ import ts from "typescript";
 import { loadTs } from "./test-ts-loader.mjs";
 
 const { leadEditChanges } = loadTs("lib/leadEdit.ts");
+const { inspectionStatusChange, inspectionCompletedLabel } = loadTs("lib/inspectionCompletion.ts");
 const source = fs.readFileSync("app/admin/page.tsx", "utf8");
 const tree = ts.createSourceFile("page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let handler;
@@ -18,11 +19,11 @@ const compiled = ts.transpileModule(`${handler}\nmodule.exports = handleSaveLead
   compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-async function save(original, changes, response = {}, chooseInspectionCompletion) {
+async function save(original, changes, response = {}) {
   const state = { leads: [original], closed: false, toast: null, request: null };
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
-    module, editingLead: { ...original, ...changes }, leadEditChanges, chooseInspectionCompletion,
+    module, editingLead: { ...original, ...changes }, leadEditChanges,
     leadReadVersion: { current: 0 }, publishCrmChange() {}, role: "manager",
     setStatusFilter() {}, statusFilterAfterChange: value => value,
     statusAfterBooking: () => "Job Booked",
@@ -40,19 +41,20 @@ async function save(original, changes, response = {}, chooseInspectionCompletion
 }
 
 const lead = { id: "lead-1", name: "Sam", status: "Won" };
-test("Edit Lead saves the completion method with the status and makes no request on cancel", async () => {
+test("Edit Lead saves the selected inspection method directly, including a method-only edit", async () => {
   const original = { ...lead, status: "Inspection Booked" };
-  const changes = { status: "Inspection Completed" };
   for (const method of ["onsite", "online"]) {
-    const state = await save(original, changes, {}, async () => method);
+    const state = await save(original, inspectionStatusChange(inspectionCompletedLabel(method)));
     assert.equal(state.request.status, "Inspection Completed");
     assert.equal(state.request.inspectionCompletionMethod, method);
     assert.equal(state.leads[0].inspectionCompletionMethod, method);
   }
-  const cancelled = await save(original, changes, {}, async () => null);
-  assert.equal(cancelled.request, null);
-  assert.equal(cancelled.closed, false);
-  assert.equal(cancelled.error, undefined);
+  const completed = { ...lead, status: "Inspection Completed", inspectionCompletionMethod: "onsite" };
+  const changedMethod = await save(completed, inspectionStatusChange(inspectionCompletedLabel("online")));
+  assert.equal(changedMethod.request.expectedStatus, "Inspection Completed");
+  assert.equal(changedMethod.request.inspectionCompletionMethod, "online");
+  const unchanged = await save(completed, { notes: "Updated notes" });
+  assert.equal(unchanged.request.inspectionCompletionMethod, undefined);
 });
 
 test("Edit Lead uses the server's booked status instead of a stale local New status", async () => {

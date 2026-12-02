@@ -3,6 +3,8 @@ import { getVisitStepActive, getStepActive, isVisitStepUnavailable } from "@/lib
 import { InspectionBookingDates } from "../InspectionBookingDates";
 
 import { isProgressStatus } from "@/lib/adminHelpers";
+import { InspectionCompletionOptions } from "../InspectionCompletionControls";
+import { inspectionStatusValue } from "@/lib/inspectionCompletion";
 
 import { LeadServiceAreas } from "@/components/admin/LeadServiceAreas";
 import { formatLeadBookingTime } from "@/lib/bookingPresentation";
@@ -255,7 +257,7 @@ export function IntakeLeadRow({ l }: { l: Lead }) {
                 STATUS
               </label>
               <select
-                value={l.status || "New"}
+                value={inspectionStatusValue(l.status || "New", l.inspectionCompletionMethod)}
                 onChange={(e) => {
                   const newStatus = e.target.value;
                   const updates: Partial<Lead> = { status: newStatus };
@@ -266,7 +268,8 @@ export function IntakeLeadRow({ l }: { l: Lead }) {
                 }}
                 className="w-full text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-hidden focus:border-blue-500 cursor-pointer hover:border-blue-400 shadow-2xs truncate"
               >
-                {statusOptions.map((s) => (
+                {statusOptions.map((s) => s === "Inspection Completed"
+                  ? <InspectionCompletionOptions key={s} showLegacy={l.status === s && !l.inspectionCompletionMethod} /> : (
                   <option key={s} value={s} hidden={isProgressStatus(s) || s === "Quote Pending"} disabled={isProgressStatus(s) || s === "Quote Pending"}>{s}</option>
                 ))}
               </select>

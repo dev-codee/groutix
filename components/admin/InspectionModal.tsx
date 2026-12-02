@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { InspectionCompletionButtons } from "./InspectionCompletionControls";
+import type { InspectionCompletionMethod } from "@/lib/inspectionCompletion";
 import {
   X,
   Printer,
   Save,
   CheckCircle2,
-  FileCheck,
   AlertCircle,
   Loader2,
   User,
@@ -948,7 +949,7 @@ interface Props {
   currentUsername?: string;
   technicians?: { id: string; name: string }[];
   readOnly?: boolean;
-  onSave: (report: InspectionReportDoc, markCompleted?: boolean) => Promise<boolean | void>;
+  onSave: (report: InspectionReportDoc, method?: InspectionCompletionMethod) => Promise<boolean>;
   /** Lets the parent keep its own lead/photo state in sync after a section upload. */
   onPhotosChanged?: (photos: LeadPhotoLike[]) => void;
 }
@@ -1034,8 +1035,8 @@ export function InspectionModal({ isOpen, onClose, lead, currentUsername, techni
     document.getElementById(`room-section-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  async function handleSave(markCompleted = false) {
-    if (readOnly) return;
+  async function handleSave(method?: InspectionCompletionMethod) {
+    if (readOnly || saving) return;
     setSaving(true);
     setErrorMsg("");
     setSaveSuccess(false);
@@ -1044,18 +1045,18 @@ export function InspectionModal({ isOpen, onClose, lead, currentUsername, techni
       ...report,
       rooms,
       parking,
-      status: markCompleted ? "completed" : report.status || "draft",
-      completedAt: markCompleted ? now : report.completedAt,
+      status: method ? "completed" : report.status || "draft",
+      completedAt: method ? now : report.completedAt,
       updatedAt: now,
     };
     try {
-      const ok = await onSave(updated, markCompleted);
+      const ok = await onSave(updated, method);
       if (ok) {
         setReport(updated);
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 3000);
-        if (markCompleted) setTimeout(() => onClose(), 1200);
-      } else if (ok === false) {
+        if (method) setTimeout(() => onClose(), 1200);
+      } else {
         setErrorMsg("Failed to save. Please try again.");
       }
     } catch (err: any) {
@@ -1347,7 +1348,7 @@ export function InspectionModal({ isOpen, onClose, lead, currentUsername, techni
             )}
           </div>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {readOnly ? (
               <button type="button" onClick={onClose}
                 className="px-5 py-1.5 text-xs font-semibold bg-[#1a6060] hover:bg-[#154f4f] text-white rounded cursor-pointer">
@@ -1359,16 +1360,13 @@ export function InspectionModal({ isOpen, onClose, lead, currentUsername, techni
                   className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded cursor-pointer">
                   Cancel
                 </button>
-                <button type="button" onClick={() => handleSave(false)} disabled={saving}
+                <button type="button" onClick={() => handleSave()} disabled={saving}
                   className="px-4 py-1.5 text-xs font-semibold bg-white border border-[#1a6060] text-[#1a6060] hover:bg-teal-50 rounded flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors">
                   {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                   Save Draft
                 </button>
-                <button type="button" onClick={() => handleSave(true)} disabled={saving}
-                  className="px-4 py-1.5 text-xs font-semibold bg-[#1a6060] hover:bg-[#154f4f] text-white rounded flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors">
-                  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileCheck className="w-3.5 h-3.5" />}
-                  Complete &amp; Submit
-                </button>
+                <InspectionCompletionButtons onComplete={handleSave} disabled={saving}
+                  className="rounded bg-[#1a6060] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#154f4f]" />
               </>
             )}
           </div>

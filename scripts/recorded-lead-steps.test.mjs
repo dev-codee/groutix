@@ -59,11 +59,14 @@ test("manager card leaves skipped buttons neutral and disabled and the unsaved r
   });
   const nodes = elements(StandardLeadCard({ l: lead }));
   const skipped = nodes.filter(node => node.type === "button" && node.props.title === "No recorded action; workflow has already advanced");
-  assert.ok(skipped.length >= 6);
+  assert.ok(skipped.length >= 5);
   for (const button of skipped) {
     assert.equal(button.props.disabled, true);
     assert.doesNotMatch(button.props.className, /bg-amber-500|bg-blue-600/);
   }
+  const completion = nodes.find(node => node.type?.name === "InspectionCompletionButtons");
+  assert.equal(completion?.props.disabled, true);
+  assert.doesNotMatch(completion.props.className, /bg-amber-500|bg-blue-600/);
   const form = nodes.find(node => node.type === "button" && node.props.title === "Open Inspection form");
   assert.ok(form);
   assert.doesNotMatch(form.props.className, /bg-emerald-600/);

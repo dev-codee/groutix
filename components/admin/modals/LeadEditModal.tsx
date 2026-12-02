@@ -11,6 +11,8 @@ import { useRef, useState } from "react";
 import { X, Phone, MapPin, CalendarDays, Link2, Ban, Check } from "lucide-react";
 import type { Lead } from "@/components/admin/types";
 import { fmtDate, getManualStatusOptions } from "@/lib/adminHelpers";
+import { InspectionCompletionOptions } from "../InspectionCompletionControls";
+import { inspectionStatusChange, inspectionStatusValue } from "@/lib/inspectionCompletion";
 import type { Role } from "@/lib/roles";
 import { explainOutsideRules } from "@/lib/bookingRules";
 import { useBookingRules } from "@/lib/useBookingRules";
@@ -201,11 +203,12 @@ export function LeadEditModal({
             <div>
               <label className="font-bold text-slate-700 block mb-1">Lead Status</label>
               <select
-                value={editingLead?.status || "New"}
-                onChange={(e) => setEditingLead({ ...editingLead, status: e.target.value })}
+                value={inspectionStatusValue(editingLead?.status || "New", editingLead?.inspectionCompletionMethod)}
+                onChange={(e) => setEditingLead({ ...editingLead, ...inspectionStatusChange(e.target.value) })}
                 className="mt-1 min-w-0 w-full bg-white p-2.5 border border-slate-200 rounded-xl"
               >
-                {getManualStatusOptions(role, editingLead?.status).map((s) => (
+                {getManualStatusOptions(role, editingLead?.status).map((s) => s === "Inspection Completed"
+                  ? <InspectionCompletionOptions key={s} showLegacy={editingLead?.status === s && !editingLead.inspectionCompletionMethod} /> : (
                   <option key={s} value={s} hidden={isProgressStatus(s) || s === "Quote Pending"} disabled={isProgressStatus(s) || s === "Quote Pending"}>
                     {s}
                   </option>

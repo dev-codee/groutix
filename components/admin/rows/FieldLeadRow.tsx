@@ -1,6 +1,8 @@
 "use client";
 import { getVisitStepActive, getStepActive, isVisitStepUnavailable } from "@/lib/adminHelpers";
 import { InspectionBookingDates } from "../InspectionBookingDates";
+import { InspectionCompletionButtons } from "../InspectionCompletionControls";
+import { inspectionCompletedLabel } from "@/lib/inspectionCompletion";
 
 import { customerDrivingDirections, customerPropertyAddress } from "@/lib/customerNavigation";
 
@@ -221,7 +223,7 @@ export function FieldLeadRow({ l }: { l: Lead }) {
             onSaveNotes={(id, notes) => updateLeadField(id, { inspectionNotes: notes })}
           />
 
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-4 gap-1">
             <button
               type="button"
               disabled={isVisitStepUnavailable(l, "inspection", "Inspection En Route") || isOnTheWayDone || onTheWayLoading === l.id}
@@ -283,23 +285,14 @@ export function FieldLeadRow({ l }: { l: Lead }) {
               <span className="truncate">Inspection Form</span>
             </button>
 
-            <button
-              type="button"
-              disabled={isVisitStepUnavailable(l, "inspection", "Inspection Completed") || isCompleteDone}
-              onClick={() => {
-                if (isCompleteDone) return;
-                updateLeadField(l.id, { status: "Inspection Completed" });
-              }}
-              className={`py-1.5 px-0.5 text-center text-[10px] xl:text-[11px] font-bold rounded-lg transition-colors truncate min-w-0 ${
-                isCompleteDone
-                  ? "bg-blue-600 text-white shadow-2xs cursor-default select-none"
-                  : "border border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
-              }`}
-              title={isCompleteDone ? "Inspection Completed" : "Mark Complete"}
-            >
-              Complete
-            </button>
           </div>
+          {isCompleteDone ? <p className="mt-1.5 rounded-lg bg-blue-50 px-2 py-1.5 text-center text-[11px] font-bold text-blue-800">
+            {inspectionCompletedLabel(l.inspectionCompletionMethod)}
+          </p> : <div className="mt-1.5">
+            <InspectionCompletionButtons disabled={isVisitStepUnavailable(l, "inspection", "Inspection Completed")}
+              onComplete={method => updateLeadField(l.id, { status: "Inspection Completed", inspectionCompletionMethod: method })}
+              className="flex-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs font-bold text-blue-800 hover:bg-blue-100" />
+          </div>}
         </div>
 
         {/* COLUMN 3: WORKFLOW */}

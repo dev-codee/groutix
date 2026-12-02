@@ -6,6 +6,7 @@ import type { Lead } from "@/components/admin/types";
 import { STATUS_KEYS } from "@/lib/pipeline";
 import { getLeadQuoteTotal } from "@/lib/adminHelpers";
 import { inspectionCompletedLabel } from "@/lib/inspectionCompletion";
+import { InspectionCompletionButtons } from "../InspectionCompletionControls";
 
 interface Props {
   lead: Lead;
@@ -160,7 +161,10 @@ export function JobCardModal({ lead: jobCardLead, onClose }: Props) {
               )}
             </div>
           </div>
-          {next && (
+          {next?.status === "Inspection Completed" ? (
+            <InspectionCompletionButtons onComplete={method => updateLeadField(l.id, { status: next.status, inspectionCompletionMethod: method })}
+              className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700" />
+          ) : next && (
             <button
               type="button"
               onClick={() => updateLeadField(l.id, { status: next.status })}

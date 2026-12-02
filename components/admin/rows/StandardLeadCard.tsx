@@ -6,6 +6,8 @@ import { QuickBooksWorkflowStatus } from "../QuickBooksWorkflowStatus";
 import { SendInvoiceToQuickBooksButton } from "../SendInvoiceToQuickBooksButton";
 
 import { isProgressStatus } from "@/lib/adminHelpers";
+import { InspectionCompletionButtons, InspectionCompletionOptions } from "../InspectionCompletionControls";
+import { inspectionStatusValue } from "@/lib/inspectionCompletion";
 
 import { openPaymentReceipt } from "@/components/admin/PaymentReceiptModal";
 
@@ -19,7 +21,7 @@ import { useRef, useState } from "react";
 import {
   Camera, Phone, Mail, MessageSquare, Trash2, Check,
   Navigation, CheckCircle2, ShieldCheck, ShieldAlert,
-  Clock, ChevronRight, Send, DollarSign, X, StickyNote,
+  Clock, ChevronRight, DollarSign, X, StickyNote,
 } from "lucide-react";
 import { LeadRequestDetails } from "@/components/admin/LeadRequestDetails";
 import { LeadServiceAreas } from "@/components/admin/LeadServiceAreas";
@@ -154,7 +156,7 @@ export function StandardLeadCard({ l }: { l: Lead }) {
           <div className="flex items-center justify-between gap-2 min-w-0">
             <label className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider">Status</label>
             <select
-              value={l.status || "New"}
+              value={inspectionStatusValue(l.status || "New", l.inspectionCompletionMethod)}
               onChange={(e) => {
                 const newStatus = e.target.value;
                 if (newStatus === "Completed" && !confirmCompleteIfDues()) return;
@@ -178,7 +180,8 @@ export function StandardLeadCard({ l }: { l: Lead }) {
                 : role === "manager" || role === "super_admin"
                   ? Array.from(new Set([...MANAGER_STATUS_OPTIONS_LIST, l.status])).filter(Boolean)
                   : Array.from(new Set([...getManualStatusOptions(role), "Payment Request", l.status])).filter(Boolean)
-              ).filter(s => normalizeStatus(s) !== "Payment Pending" || s === l.status).map((s) => (
+              ).filter(s => normalizeStatus(s) !== "Payment Pending" || s === l.status).map((s) => s === "Inspection Completed"
+                ? <InspectionCompletionOptions key={s} showLegacy={l.status === s && !l.inspectionCompletionMethod} /> : (
                 <option key={s} value={s} hidden={isProgressStatus(s) || s === "Quote Pending"} disabled={isProgressStatus(s) || s === "Quote Pending"}>
                   {s === "Completed" ? "Completed 🏆" : s === "Won" ? "Quote Accepted" : s === "Lost" ? "Lost / Closed" : s}
                 </option>
@@ -441,8 +444,8 @@ export function StandardLeadCard({ l }: { l: Lead }) {
             return (
               <div className="pt-0.5">
                 <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-wider">Inspection live visit</label>
-                <div className="grid grid-cols-5 gap-1">
-                  {steps.map((step) => {
+                <div className="grid grid-cols-4 gap-1">
+                  {steps.filter(step => step.status !== "Inspection Completed").map((step) => {
                     const done = getVisitStepActive(l, "inspection", step.status);
                     const unavailable = isVisitStepUnavailable(l, "inspection", step.status);
                     if (step.label === "Start") {
@@ -523,15 +526,9 @@ export function StandardLeadCard({ l }: { l: Lead }) {
                 Shared to Booking Office — awaiting quote
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => updateLeadField(l.id, { status: "Inspection Completed" })}
-                className="w-full px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
-                title="Send this lead back to the Booking Office (Login 1) with all inspection info so they can send the quote"
-              >
-                <Send className="w-4 h-4" />
-                Share to Booking Office
-              </button>
+              <InspectionCompletionButtons disabled={isVisitStepUnavailable(l, "inspection", "Inspection Completed") || getVisitStepActive(l, "inspection", "Inspection Completed")}
+                onComplete={method => updateLeadField(l.id, { status: "Inspection Completed", inspectionCompletionMethod: method })}
+                className="flex-1 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-100" />
             )}
           </div>
 

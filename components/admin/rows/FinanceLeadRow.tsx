@@ -6,6 +6,8 @@ import { QuickBooksWorkflowStatus } from "../QuickBooksWorkflowStatus";
 import { SendInvoiceToQuickBooksButton } from "../SendInvoiceToQuickBooksButton";
 
 import { isProgressStatus } from "@/lib/adminHelpers";
+import { InspectionCompletionOptions } from "../InspectionCompletionControls";
+import { inspectionStatusValue } from "@/lib/inspectionCompletion";
 
 import { LeadServiceAreas } from "@/components/admin/LeadServiceAreas";
 import { openPaymentReceipt } from "@/components/admin/PaymentReceiptModal";
@@ -284,7 +286,7 @@ export function FinanceLeadRow({ l }: { l: Lead }) {
             <div className="flex-1 min-w-0">
               <label className="text-[10px] font-black text-slate-500 uppercase tracking-wider block mb-0.5">STATUS</label>
               <select
-                value={l.status || "Job Done"}
+                value={inspectionStatusValue(l.status || "Job Done", l.inspectionCompletionMethod)}
                 onChange={(e) => {
                   const newStatus = e.target.value;
                   if (newStatus === "Completed" && !confirmCompleteIfDues()) return;
@@ -296,7 +298,8 @@ export function FinanceLeadRow({ l }: { l: Lead }) {
                 }}
                 className="w-full h-[34px] text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-hidden focus:border-blue-500 cursor-pointer hover:border-blue-400 shadow-2xs truncate"
               >
-                {statusOptions.map((s) => (
+                {statusOptions.map((s) => s === "Inspection Completed"
+                  ? <InspectionCompletionOptions key={s} showLegacy={l.status === s && !l.inspectionCompletionMethod} /> : (
                   <option key={s} value={s} hidden={isProgressStatus(s) || s === "Quote Pending"} disabled={isProgressStatus(s) || s === "Quote Pending"}>{s === "Completed" ? "Completed 🏆" : s}</option>
                 ))}
               </select>
