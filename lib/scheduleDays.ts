@@ -41,7 +41,7 @@ export function planningDateRanges(dates: string[]): { from: string; to: string 
 export function colorPlanningMapItems(items: DispatchMapItem[], dates: string[]): DispatchMapItem[] {
   const counters = new Map<string, number>();
   return items.map((item) => {
-    if (!item.date || item.unassigned) return item;
+    if (!item.date || item.unassigned || item.type === "lead") return item;
     const stopNumber = (counters.get(item.date) || 0) + 1;
     counters.set(item.date, stopNumber);
     return { ...item, color: item.type === "inspection" ? "#2563EB" : "#059669", stopNumber };
@@ -52,7 +52,7 @@ export function mapRouteGroups(items: DispatchMapItem[], positions: ({ lat: numb
   const groups = new Map<string, { date: string; color: string; positions: { lat: number; lng: number }[] }>();
   positions.forEach((position, index) => {
     const item = items[index];
-    if (!position || !item || item.unassigned) return;
+    if (!position || !item || item.unassigned || item.type === "lead") return;
     const date = item.date || "default";
     if (!groups.has(date)) groups.set(date, { date, color: item.color || "#10B981", positions: [] });
     groups.get(date)!.positions.push(position);

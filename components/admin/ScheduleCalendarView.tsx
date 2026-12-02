@@ -52,6 +52,7 @@ import { DispatchMap, type DispatchMapItem } from "@/components/admin/DispatchMa
 import { AutoPlanRouteButton } from "@/components/admin/AutoPlanRouteButton";
 import { buildPlanningMapItems, type UnassignedPlanningLead } from "@/lib/unassignedLeads";
 import { MAX_PLANNING_DAYS, addPlanningDate, colorPlanningMapItems, offsetPlanningDate, planningDateRanges, planningDayColor, shiftPlanningDates } from "@/lib/scheduleDays";
+import { ROUTE_LEAD_STAGES, routeLeadMapItems, type RouteLeadFilter, type RouteLeadStage } from "@/lib/routeLeadMap";
 import { planScheduleDrop, suggestedPlanningTime, type ScheduleDragItem } from "@/lib/scheduleDrag";
 import type { DayAppointment } from "@/lib/bookings";
 import type { Lead } from "@/components/admin/types";
@@ -69,6 +70,8 @@ import { validBookingStatus, type BookingStatus } from "@/lib/bookingStatus";
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 type JobType = "inspection" | "job";
+type RouteMapFilter = "all" | JobType | RouteLeadFilter;
+const routeLeadStages = Object.keys(ROUTE_LEAD_STAGES) as RouteLeadStage[];
 
 interface ScheduleEntry extends TechnicianAssignment {
   bookingId?: string;
@@ -622,6 +625,7 @@ function RouteSummaryFooter({
 function RouteMapPanel({
   mapItems,
   mapTypeFilter,
+  leadOnly,
   onMapTypeFilterChange,
   selectedLeadId,
   selectedItemId,
@@ -629,8 +633,9 @@ function RouteMapPanel({
   onSelectLead,
 }: {
   mapItems: DispatchMapItem[];
-  mapTypeFilter: "all" | JobType;
-  onMapTypeFilterChange: (type: "all" | JobType) => void;
+  mapTypeFilter: RouteMapFilter;
+  leadOnly: boolean;
+  onMapTypeFilterChange: (type: RouteMapFilter) => void;
   selectedLeadId: string | null;
   selectedItemId?: string | null;
   onSelectItem?: (id: string) => void;
@@ -645,8 +650,8 @@ function RouteMapPanel({
         selectedItemId={selectedItemId}
         onSelectItem={onSelectItem}
         onSelectLead={onSelectLead}
-      >
-        <div role="group" aria-label="Show on map" className="absolute bottom-7 left-3 right-3 z-10 flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-md">
+        leadOnly={leadOnly}
+        filterControls={<div role="group" aria-label="Show on map" className="flex w-fit flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-md">
           {(["all", "inspection", "job"] as const).map(type => <button key={type} type="button"
             aria-pressed={mapTypeFilter === type} onClick={() => onMapTypeFilterChange(type)}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${mapTypeFilter === type
@@ -655,8 +660,15 @@ function RouteMapPanel({
             {type !== "all" && <span aria-hidden="true" className={`h-2 w-2 rounded-full ${mapTypeFilter === type ? "bg-white" : type === "inspection" ? "bg-blue-600" : "bg-emerald-600"}`} />}
             {type === "all" ? "Both" : type === "inspection" ? "Inspections" : "Jobs"}
           </button>)}
-        </div>
-      </DispatchMap>
+          {([...routeLeadStages, "all-leads"] as const).map(filter => (
+            <button key={filter} type="button" aria-pressed={mapTypeFilter === filter} onClick={() => onMapTypeFilterChange(filter)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${mapTypeFilter === filter ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+              {filter !== "all-leads" && <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: mapTypeFilter === filter ? "white" : ROUTE_LEAD_STAGES[filter].color }} />}
+              {filter === "all-leads" ? "All leads" : ROUTE_LEAD_STAGES[filter].label}
+            </button>
+          ))}
+        </div>}
+      />
     </div>
   );
 }
@@ -791,6 +803,7 @@ export function ScheduleCalendarView({
   onOpenLead,
   onEmailCustomer,
   leads = [],
+  routeLeads = leads,
   onBookingsChanged,
   onBookingRequestHandled,
   initialBooking,
@@ -801,6 +814,7 @@ export function ScheduleCalendarView({
   onOpenLead: (id: string) => void;
   onEmailCustomer: (id: string) => void;
   leads?: Lead[];
+  routeLeads?: Lead[];
   onBookingsChanged?: () => void;
   onBookingRequestHandled?: () => void;
   initialBooking?: { leadId: string; type: JobType; date?: string };
@@ -877,7 +891,8 @@ export function ScheduleCalendarView({
   const [planningSearch, setPlanningSearch] = useState("");
   const [showUnassigned, setShowUnassigned] = useState(true);
   const [showUnassignedOnMap, setShowUnassignedOnMap] = useState(true);
-  const [mapTypeFilter, setMapTypeFilter] = useState<"all" | JobType>("all");
+  const [mapTypeFilter, setMapTypeFilter] = useState<RouteMapFilter>("all");
+  const leadMapFilter = mapTypeFilter === "all" || mapTypeFilter === "inspection" || mapTypeFilter === "job" ? null : mapTypeFilter;
   const dragItem = useRef<ScheduleDragItem | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dropDate, setDropDate] = useState<string | null>(null);
@@ -1026,9 +1041,11 @@ export function ScheduleCalendarView({
       })
       .filter((x): x is DispatchMapItem => x !== null),
   [renderEntries, leads]);
-  const mapItems = useMemo(() => buildPlanningMapItems(colorPlanningMapItems(bookedMapItems, visibleDates), showUnassigned && showUnassignedOnMap ? unassignedLeads : [])
-    .filter(item => mapTypeFilter === "all" || item.type === mapTypeFilter),
-  [bookedMapItems, visibleDates, unassignedLeads, showUnassigned, showUnassignedOnMap, mapTypeFilter]);
+  const mapItems = useMemo(() => {
+    if (leadMapFilter) return routeLeadMapItems(routeLeads, leadMapFilter);
+    return buildPlanningMapItems(colorPlanningMapItems(bookedMapItems, visibleDates), showUnassigned && showUnassignedOnMap ? unassignedLeads : [])
+      .filter(item => mapTypeFilter === "all" || item.type === mapTypeFilter);
+  }, [bookedMapItems, visibleDates, unassignedLeads, showUnassigned, showUnassignedOnMap, mapTypeFilter, leadMapFilter, routeLeads]);
   const bookPlanningLead = () => {
     if (!selectedPlanningLead) return;
     if (!discardChanges()) return;
@@ -1488,23 +1505,29 @@ export function ScheduleCalendarView({
             <p className="text-[11px] text-slate-600">Plan for {fmtDate(activeMapDate)}. Select a date to compare existing bookings.</p>
             <div className="flex gap-2"><button type="button" onClick={bookPlanningLead} className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700 cursor-pointer">Book this lead</button><button type="button" onClick={() => onOpenLead(selectedPlanningLead.lead.id)} className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer">View details</button></div>
           </div>}
-          <div className="flex shrink-0 flex-wrap gap-3 border-b border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-600">
+          {leadMapFilter ? <div className="flex shrink-0 flex-wrap gap-3 border-b border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-600">
+            {mapItems.length ? (leadMapFilter === "all-leads" ? routeLeadStages : [leadMapFilter]).map(stage => (
+              <span key={stage} className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: ROUTE_LEAD_STAGES[stage].color }} />{ROUTE_LEAD_STAGES[stage].label}</span>
+            )) : <span role="status">No matching leads with an address or suburb.</span>}
+          </div> : <div className="flex shrink-0 flex-wrap gap-3 border-b border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-600">
             {mapTypeFilter !== "job" && <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-blue-600" />Inspections</span>}
             {mapTypeFilter !== "inspection" && <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />Jobs</span>}
             <span className="font-semibold">All {dayCount} selected {dayCount === 1 ? "day" : "days"} on map</span>
             {visibleDates.map((date, index) => <span key={date} className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: planningDayColor(index) }} />{new Date(date + "T00:00:00").toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}</span>)}
             {showUnassigned && showUnassignedOnMap && <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full border border-slate-400" />Unassigned</span>}
-          </div>
+          </div>}
           <div className="flex-1 min-h-0">
           <RouteMapPanel
             mapItems={mapItems}
             mapTypeFilter={mapTypeFilter}
+            leadOnly={leadMapFilter !== null}
             onMapTypeFilterChange={setMapTypeFilter}
-            selectedLeadId={selectedPlanningLead?.lead.id || selectedEntry?.leadId || null}
-            selectedItemId={selectedPlanningLead ? null : selectedId}
+            selectedLeadId={leadMapFilter ? null : selectedPlanningLead?.lead.id || selectedEntry?.leadId || null}
+            selectedItemId={leadMapFilter || selectedPlanningLead ? null : selectedId}
             onSelectItem={selectBooking}
             onSelectLead={(id) => {
-              if (showUnassigned && showUnassignedOnMap && unassignedLeads.some(({ lead }) => lead.id === id)) selectPlanningLead(id);
+              if (leadMapFilter) onOpenLead(id);
+              else if (showUnassigned && showUnassignedOnMap && unassignedLeads.some(({ lead }) => lead.id === id)) selectPlanningLead(id);
               else selectBooking(entries.find((entry) => entry.leadId === id)?.id || null);
             }}
           />

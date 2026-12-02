@@ -5,12 +5,12 @@ import type * as Leaflet from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { LocateFixed, Maximize2, Minimize2 } from "lucide-react";
 import { mapRouteGroups } from "@/lib/scheduleDays";
+import { ROUTE_LEAD_STAGES, type RouteLeadStage } from "@/lib/routeLeadMap";
 import type { MapPosition } from "@/lib/mapGeocode";
 import type { Lead } from "@/components/admin/types";
 
-export interface DispatchMapItem {
+export type DispatchMapItem = {
   lead: Lead;
-  type: "inspection" | "job";
   time: string;
   proposed?: boolean;
   unassigned?: boolean;
@@ -18,7 +18,7 @@ export interface DispatchMapItem {
   color?: string;
   stopNumber?: number;
   appointmentId?: string;
-}
+} & ({ type: "inspection" | "job"; leadStage?: never } | { type: "lead"; leadStage: RouteLeadStage });
 interface DispatchMapProps {
   items: DispatchMapItem[];
   hqAddress: string;
@@ -26,6 +26,8 @@ interface DispatchMapProps {
   selectedItemId?: string | null;
   onSelectItem?: (id: string) => void;
   onSelectLead: (id: string) => void;
+  leadOnly?: boolean;
+  filterControls?: ReactNode;
   children?: ReactNode;
 }
 const HQ_CENTER: Leaflet.LatLngTuple = [-37.6988298, 144.9004405];
@@ -39,7 +41,17 @@ function pinIcon(L: typeof Leaflet, text: string, color: string, selected = fals
   });
 }
 
-export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, onSelectItem, onSelectLead, children }: DispatchMapProps) {
+function pinAppearance(item: DispatchMapItem, index: number) {
+  if (item.type === "lead") {
+    const { color, pin } = ROUTE_LEAD_STAGES[item.leadStage];
+    return { color, label: pin };
+  }
+  const color = item.proposed ? "#16a34a" : item.type === "inspection" ? "#2563eb" : "#059669";
+  const label = item.proposed ? "NEW" : item.unassigned ? (item.type === "inspection" ? "I" : "J") : String(item.stopNumber || index + 1);
+  return { color, label };
+}
+
+export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, onSelectItem, onSelectLead, leadOnly, filterControls, children }: DispatchMapProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
@@ -54,7 +66,7 @@ export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const itemsKey = JSON.stringify(items.map((i) => [i.lead.id, i.lead.name, i.lead.address, i.lead.city, i.type, i.time, i.proposed, i.unassigned, i.date, i.color, i.appointmentId, i.stopNumber]));
+  const itemsKey = JSON.stringify(items.map((i) => [i.lead.id, i.lead.name, i.lead.address, i.lead.city, i.type, i.leadStage, i.time, i.proposed, i.unassigned, i.date, i.color, i.appointmentId, i.stopNumber]));
 
   useEffect(() => {
     callbacksRef.current = { onSelectItem, onSelectLead, selectedItemId, selectedLeadId };
@@ -146,11 +158,11 @@ export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, 
     };
     const addStop = (position: MapPosition, index: number) => {
       const item = items[index];
-      const color = item.proposed ? "#16a34a" : item.type === "inspection" ? "#2563eb" : "#059669";
-      const label = item.proposed ? "NEW" : item.unassigned ? (item.type === "inspection" ? "I" : "J") : String(item.stopNumber || index + 1);
+      const { color, label } = pinAppearance(item, index);
       const current = callbacksRef.current;
       const selected = current.selectedItemId ? item.appointmentId === current.selectedItemId : item.lead.id === current.selectedLeadId;
-      const title = `${item.lead.name || "Customer"} · ${item.unassigned ? "Unassigned" : `${item.date || ""} ${item.time}`} ${position.approximate ? "· Approximate location" : ""}`;
+      const detail = item.type === "lead" ? ROUTE_LEAD_STAGES[item.leadStage].label : item.unassigned ? "Unassigned" : `${item.date || ""} ${item.time}`;
+      const title = `${item.lead.name || "Customer"} · ${detail} ${position.approximate ? "· Approximate location" : ""}`;
       const marker = L.marker(point(position), { icon: pinIcon(L, label, color, selected), title, zIndexOffset: selected ? 2200 : index })
         .bindTooltip(escapeHtml(title), { permanent: true, direction: "top", className: "dispatch-label" })
         .on("click", () => {
@@ -195,8 +207,7 @@ export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, 
     let selectedMarker: Leaflet.Marker | undefined;
     markersRef.current.forEach(({ marker, item, index }) => {
       const selected = selectedItemId ? item.appointmentId === selectedItemId : item.lead.id === selectedLeadId;
-      const color = item.proposed ? "#16a34a" : item.type === "inspection" ? "#2563eb" : "#059669";
-      const label = item.proposed ? "NEW" : item.unassigned ? (item.type === "inspection" ? "I" : "J") : String(item.stopNumber || index + 1);
+      const { color, label } = pinAppearance(item, index);
       marker.setIcon(pinIcon(L, label, color, selected)).setZIndexOffset(selected ? 2200 : index);
       if (selected) selectedMarker = marker;
     });
@@ -216,7 +227,7 @@ export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, 
     <div ref={wrapperRef} className="relative isolate w-full h-full bg-slate-100">
       <div ref={containerRef} className="relative z-0 w-full h-full" aria-label="Schedule dispatch map" />
       <div className="absolute top-3 left-3 z-10 max-w-[calc(100%-4rem)] rounded-lg bg-white/95 px-3 py-2 text-[10px] font-semibold text-slate-600 shadow-sm">
-        {loading ? "Locating stops…" : "Dashed lines show stop order · not driving directions"}
+        {leadOnly ? (loading ? "Locating leads…" : "Select a pin to open the lead") : (loading ? "Locating stops…" : "Dashed lines show stop order · not driving directions")}
       </div>
       <button type="button" onClick={() => fitAllRef.current?.()} title="Fit all stops" aria-label="Fit all stops"
         className="absolute top-14 right-3 z-10 rounded-lg border border-slate-200 bg-white p-2 text-slate-700 shadow-sm hover:bg-slate-50 cursor-pointer">
@@ -226,7 +237,10 @@ export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, 
         className="absolute top-3 right-3 z-10 rounded-lg border border-slate-200 bg-white p-2 text-slate-700 shadow-sm hover:bg-slate-50 cursor-pointer">
         {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
       </button>
-      {(error || notice) && <div role="status" className="absolute bottom-20 left-1/2 -translate-x-1/2 z-10 max-w-md rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-semibold text-amber-700 shadow-sm">{error || notice}</div>}
+      {filterControls ? <div className="pointer-events-none absolute bottom-7 left-3 right-14 z-10 flex flex-col items-start gap-2">
+        {(error || notice) && <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-700 shadow-sm">{error || notice}</div>}
+        <div className="pointer-events-auto w-fit max-w-full">{filterControls}</div>
+      </div> : (error || notice) && <div role="status" className="absolute bottom-20 left-1/2 -translate-x-1/2 z-10 max-w-md rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-semibold text-amber-700 shadow-sm">{error || notice}</div>}
       {children}
     </div>
   );

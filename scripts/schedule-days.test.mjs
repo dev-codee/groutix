@@ -43,15 +43,16 @@ test("bookings use type colors across dates and retain daily stop numbers", () =
   assert.equal(inspection[0].color, "#2563EB");
 });
 
-test("routes stay within their own day and exclude unassigned and ungeocoded pins", () => {
+test("routes stay within their own day and exclude unassigned, lead and ungeocoded pins", () => {
   const items = colorPlanningMapItems([
     { lead: { id: "first" }, type: "job", time: "09:00", date: "2026-10-08" },
     { lead: { id: "second" }, type: "inspection", time: "09:00", date: "2026-10-09" },
     { lead: { id: "third" }, type: "job", time: "10:00", date: "2026-10-08" },
     { lead: { id: "unassigned" }, type: "job", time: "", unassigned: true },
     { lead: { id: "missing" }, type: "job", time: "11:00", date: "2026-10-08" },
+    { lead: { id: "new" }, type: "lead", leadStage: "new", time: "" },
   ], ["2026-10-08", "2026-10-09"]);
-  const groups = mapRouteGroups(items, [{ lat: 1, lng: 1 }, { lat: 2, lng: 2 }, { lat: 3, lng: 3 }, { lat: 4, lng: 4 }, null]);
+  const groups = mapRouteGroups(items, [{ lat: 1, lng: 1 }, { lat: 2, lng: 2 }, { lat: 3, lng: 3 }, { lat: 4, lng: 4 }, null, { lat: 5, lng: 5 }]);
   assert.equal(groups.length, 2);
   assert.deepEqual(groups[0].positions, [{ lat: 1, lng: 1 }, { lat: 3, lng: 3 }]);
   assert.deepEqual(groups[1].positions, [{ lat: 2, lng: 2 }]);

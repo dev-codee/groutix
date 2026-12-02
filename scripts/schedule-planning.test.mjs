@@ -85,7 +85,7 @@ test("opening the calendar normally lists unassigned leads without selecting one
 
 // Drive the actual component's event handlers with deterministic hook state and
 // mocked network boundaries, including the confirmation/cancellation lifecycle.
-function interactiveCalendar(appointmentsOverride) {
+function interactiveCalendar(appointmentsOverride, extraProps = {}) {
   const scopes = new Map();
   let scope = "calendar";
   let cursor = 0;
@@ -109,7 +109,7 @@ function interactiveCalendar(appointmentsOverride) {
       return { ok: true, json: async () => ({ appointments, routeOrders: {}, technicians: [{ id: "tech", name: "Technician", active: true }] }) };
     },
   });
-  const props = { initialBooking: { leadId: "chosen", type: "job", date: "2099-10-08" }, unassignedLeads, leads: unassignedLeads.map(({ lead }) => lead), onOpenLead: () => {} };
+  const props = { initialBooking: { leadId: "chosen", type: "job", date: "2099-10-08" }, unassignedLeads, leads: unassignedLeads.map(({ lead }) => lead), onOpenLead: () => {}, ...extraProps };
   const render = (element) => {
     scope = element ? element.type.name : "calendar";
     cursor = 0;
@@ -128,6 +128,45 @@ function interactiveCalendar(appointmentsOverride) {
   };
   return { render, find, event, initialize, requests };
 }
+
+test("Route map lead buttons show each early stage or all three without changing scheduled stops", async () => {
+  const opened = [];
+  const ui = interactiveCalendar([
+    { leadId: "visit-i", type: "inspection", date: "2099-10-08", time: "09:00", address: "1 Main Street" },
+    { leadId: "visit-j", type: "job", date: "2099-10-08", time: "10:00", address: "2 Main Street" },
+  ], {
+    routeLeads: [
+      { id: "new", status: "New Lead", address: "3 Main Street" },
+      { id: "waiting", status: "Waiting for Info", city: "Coburg" },
+      { id: "contacted", status: "Contacted", address: "4 Main Street", inspectorId: "assigned" },
+      { id: "quote", status: "Quote Pending", address: "5 Main Street" },
+      { id: "no-location", status: "Contacted", address: " " },
+    ],
+    onOpenLead: id => opened.push(id),
+  });
+  await ui.initialize();
+  const panel = root => ui.find(root, el => el.type?.name === "RouteMapPanel");
+  const timeline = root => ui.find(root, el => el.type?.name === "RouteTimeline").props.entries;
+  const initialTimeline = Array.from(timeline(ui.render()), entry => entry.id);
+  const choose = label => {
+    const controls = ui.find(ui.render(panel(ui.render())), el => el.props?.filterControls).props.filterControls;
+    ui.find(controls, el => el.type === "button" && el.props.children.includes(label)).props.onClick();
+    return ui.render();
+  };
+  for (const [label, ids] of [
+    ["New", ["new"]], ["Waiting for Info", ["waiting"]], ["Contacted", ["contacted"]],
+    ["All leads", ["new", "waiting", "contacted"]],
+    ["Inspections", ["visit-i", "other"]], ["Jobs", ["visit-j", "chosen"]],
+    ["Both", ["visit-i", "visit-j", "other", "chosen"]],
+  ]) {
+    const root = choose(label);
+    assert.deepEqual(Array.from(panel(root).props.mapItems, item => item.lead.id), ids, label);
+    assert.deepEqual(Array.from(timeline(root), entry => entry.id), initialTimeline);
+  }
+  panel(choose("Contacted")).props.onSelectLead("contacted");
+  assert.deepEqual(opened, ["contacted"]);
+  assert.ok(ui.requests.every(request => !request.method || request.method === "GET"));
+});
 
 test("adding a day stacks the next date, and hiding unassigned removes their list and map pins", async () => {
   const ui = interactiveCalendar();

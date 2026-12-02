@@ -4854,6 +4854,7 @@ export default function CrmDashboardPage() {
                       initialRoute={scheduleRouteRequest || undefined}
                       onBookingRequestHandled={() => setScheduleBookingRequest(null)}
                       leads={leads}
+                      routeLeads={scopedLeads}
                       unassignedLeads={unassignedPlanningLeads}
                       onBookingsChanged={() => { void loadData({ silent: true }); }}
                       onEmailCustomer={(id: string) => {
