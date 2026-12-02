@@ -787,15 +787,6 @@ export function ManagerDashboard() {
       statuses: ["New", "New Lead"],
     },
     {
-      label: "Contacted",
-      count: scopedLeads.filter((l) => l.status === "Contacted").length,
-      icon: <Phone className="w-4 h-4 text-sky-600" />,
-      iconBg: "bg-sky-100",
-      cardBg: "bg-sky-50/80 border-sky-200/90 text-sky-800",
-      countColor: "text-sky-600",
-      statuses: ["Contacted"],
-    },
-    {
       label: "Waiting for Information",
       count: scopedLeads.filter((l) => l.status === "Waiting for Info" || l.status === "Waiting for Information" || l.status === "Pending Info").length,
       icon: <Inbox className="w-4 h-4 text-amber-600" />,
@@ -803,6 +794,15 @@ export function ManagerDashboard() {
       cardBg: "bg-amber-50/80 border-amber-200/90 text-amber-800",
       countColor: "text-amber-600",
       statuses: ["Waiting for Info", "Waiting for Information", "Pending Info"],
+    },
+    {
+      label: "Contacted",
+      count: scopedLeads.filter((l) => l.status === "Contacted").length,
+      icon: <Phone className="w-4 h-4 text-sky-600" />,
+      iconBg: "bg-sky-100",
+      cardBg: "bg-sky-50/80 border-sky-200/90 text-sky-800",
+      countColor: "text-sky-600",
+      statuses: ["Contacted"],
     },
     {
       label: "Inspection Booked",
