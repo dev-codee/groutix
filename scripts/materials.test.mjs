@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { loadTs } from "./test-ts-loader.mjs";
 
 const rules = loadTs("lib/materials.ts");
@@ -93,12 +95,12 @@ test("duplicate SKU is rejected even with different case", async () => {
   assert.equal(f.state.materials.length, 1); assert.equal(f.state.material_movements.length, 1);
 });
 
-test("packs, sets, kits and reusable asset details persist without changing stock or its ledger", async () => {
+test("package units and reusable asset details persist without changing stock or its ledger", async () => {
   const f = fixture();
   const pack = await f.api.createMaterial(opening({ name: "Vacuum Dust Bags", sku: "DUST-BAGS", unit: "pack", openingQuantity: 0 }), "manager");
   assert.equal(pack.unit, "pack");
   assert.equal(pack.reusableAsset, undefined);
-  for (const unit of ["set", "kit"]) {
+  for (const unit of ["set", "kit", "pair", "bottle", "sausage"]) {
     const item = await f.api.createMaterial(opening({ sku: `UNIT-${unit}`, unit, openingQuantity: 0 }), "manager");
     assert.equal(item.unit, unit);
   }
@@ -112,6 +114,27 @@ test("packs, sets, kits and reusable asset details persist without changing stoc
   assert.equal(edited.quantity, asset.quantity);
   assert.equal((await f.api.materialHistory(asset.id, 1)).movements.length, 1);
   assert.throws(() => rules.parseMaterial({ ...fields, serialNumber: "1".repeat(121) }), /Serial number/);
+});
+
+test("the Materials list displays numbered categories in order and groups items together", async () => {
+  const f = fixture();
+  for (const [name, sku, category] of [
+    ["Amber Torches", "TORCH", "10 – Inspection Equipment"],
+    ["Zebra Masking Tape", "TAPE-Z", "8A – Masking & Surface Protection"],
+    ["Acme Masking Tape", "TAPE-A", "8A – Masking & Surface Protection"],
+  ]) {
+    await f.api.createMaterial(opening({ name, sku, category }), "manager");
+  }
+  const items = await f.api.listMaterials();
+  const { MaterialsView } = loadTs("components/admin/views/MaterialsView.tsx", {
+    react: { ...React, useState: initial => React.useState(Array.isArray(initial) ? items : initial === true ? false : initial) },
+  });
+  const html = renderToStaticMarkup(React.createElement(MaterialsView, { query: "", onQueryChange() {} }));
+  assert.deepEqual([...html.matchAll(/<th scope="rowgroup"[^>]*>([^<]+)<\/th>/g)].map(match => match[1]), [
+    "8A – Masking &amp; Surface Protection", "10 – Inspection Equipment",
+  ]);
+  assert.ok(html.indexOf("Acme Masking Tape") < html.indexOf("Zebra Masking Tape"));
+  assert.ok(html.indexOf("Zebra Masking Tape") < html.indexOf("Amber Torches"));
 });
 test("fractional receipt, use, return and count reconcile exactly with the ledger", async () => {
   const f = fixture(); let item = await f.api.createMaterial(opening({ openingQuantity: 0.3 }), "manager");

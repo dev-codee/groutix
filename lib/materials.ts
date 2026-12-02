@@ -1,6 +1,6 @@
 // Shared inventory rules. Quantities are stored as integer thousandths and costs
 // as cents so repeated fractional movements do not accumulate rounding errors.
-export const MATERIAL_UNITS = ["piece", "tube", "bag", "box", "pack", "set", "kit", "roll", "kg", "litre", "metre", "m²"] as const;
+export const MATERIAL_UNITS = ["piece", "pair", "tube", "sausage", "bottle", "bag", "box", "pack", "set", "kit", "roll", "kg", "litre", "metre", "m²"] as const;
 export type MaterialUnit = typeof MATERIAL_UNITS[number];
 export type MovementType = "opening" | "receive" | "use" | "return" | "adjust";
 export interface MaterialFields {

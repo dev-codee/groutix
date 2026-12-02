@@ -9,6 +9,7 @@ const buttonClass = "inline-flex items-center justify-center gap-2 rounded-xl bo
 const primaryClass = "inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed";
 const number = (value: number) => value.toLocaleString("en-AU", { maximumFractionDigits: 3 });
 const money = (value: number) => value.toLocaleString("en-AU", { style: "currency", currency: "AUD" });
+const categoryCollator = new Intl.Collator("en-AU", { numeric: true });
 const movementLabels: Record<MovementType, string> = { opening: "Opening balance", receive: "Stock received", use: "Stock used", return: "Stock returned", adjust: "Stock count correction" };
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -179,14 +180,21 @@ export function MaterialsView({ query, onQueryChange }: { query: string; onQuery
   }
   const active = items.filter(item => !item.archived);
   const low = active.filter(item => item.quantity <= item.reorderLevel);
-  const categories = [...new Set(items.map(item => item.category).filter(Boolean))].sort();
+  const categories = [...new Set(items.map(item => item.category).filter(Boolean))].sort(categoryCollator.compare);
   const filtered = items.filter(item => {
     const state = materialStatus(item);
     return (status === "archived" ? item.archived : !item.archived && (status === "active" || (status === "low" ? item.quantity <= item.reorderLevel : state === status))) && (!category || item.category === category) && [item.name, item.sku, item.category, item.supplier, item.location, item.brandModel, item.serialNumber].some(value => value?.toLowerCase().includes(query.trim().toLowerCase()));
-  }).sort((a, b) => a.name.localeCompare(b.name));
+  }).sort((a, b) => categoryCollator.compare(a.category || "Uncategorised", b.category || "Uncategorised") || a.name.localeCompare(b.name));
   const pages = Math.max(1, Math.ceil(filtered.length / 20));
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice((currentPage - 1) * 20, currentPage * 20);
+  const visibleGroups = new Map<string, Material[]>();
+  for (const item of visible) {
+    const label = item.category || "Uncategorised";
+    const group = visibleGroups.get(label);
+    if (group) group.push(item);
+    else visibleGroups.set(label, [item]);
+  }
   return <div className="space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-slate-900">Materials & stock</h2><p className="mt-1 text-sm text-slate-500">Track supplies, record usage and keep stock ready for the next job.</p></div><div className="flex gap-2"><button className={buttonClass} onClick={() => { setNotice(""); void load(); }} disabled={loading}><RefreshCcw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />Refresh</button><button className={primaryClass} onClick={() => { setNotice(""); setDialog({ type: "create" }); }}><Plus className="h-4 w-4" />Add material</button></div></div>
     <ErrorMessage error={error} />
@@ -201,14 +209,17 @@ export function MaterialsView({ query, onQueryChange }: { query: string; onQuery
         <select aria-label="Filter category" className={`${inputClass} sm:w-auto`} value={category} onChange={e => { setCategory(e.target.value); setPage(1); }}><option value="">All categories</option>{categories.map(value => <option key={value}>{value}</option>)}</select>
       </div>
       {loading ? <div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />Loading materials…</div> : error ? <div className="p-10 text-center"><p className="mb-3 text-sm text-slate-500">Inventory could not be loaded. Refresh to get the latest stock.</p><button className={buttonClass} onClick={() => void load()}>Retry</button></div> : !visible.length ? <div className="p-12 text-center"><Boxes className="mx-auto mb-3 h-9 w-9 text-slate-300" /><h3 className="text-sm font-bold text-slate-800">{items.length ? "No materials match these filters" : "Start your materials inventory"}</h3><p className="mt-1 text-sm text-slate-500">{items.length ? "Try another search or stock status." : "Add your first material with its current stock and reorder threshold."}</p>{!items.length && <button className={`${primaryClass} mt-4`} onClick={() => setDialog({ type: "create" })}>Add first material</button>}</div> : <>
-        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["Material", "Stock", "Unit cost / value", "Storage / supplier", "Actions"].map(label => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{visible.map(item => {
+        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["Material", "Stock", "Unit cost / value", "Storage / supplier", "Actions"].map(label => <th key={label} scope="col" className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead>
+        {[...visibleGroups].map(([label, group]) => <tbody key={label} className="divide-y divide-slate-100">
+          <tr><th scope="rowgroup" colSpan={5} className="border-y border-slate-200 bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700">{label}</th></tr>
+          {group.map(item => {
           const state = materialStatus(item);
           return <tr key={item.id} className="align-top hover:bg-slate-50/50"><td className="min-w-48 max-w-72 px-4 py-4"><p className="break-words font-semibold text-slate-900">{item.name}</p><p className="mt-1 break-words text-xs text-slate-500">{item.sku}{item.category && ` · ${item.category}`}</p>{item.notes && <p title={item.notes} className="mt-1 line-clamp-2 break-words text-xs text-slate-400">{item.notes}</p>}</td><td className="min-w-40 px-4 py-4"><p className="font-bold text-slate-900">{number(item.quantity)} <span className="text-xs font-normal text-slate-500">{item.unit}</span></p><p className="mb-2 mt-1 text-xs text-slate-400">Reorder at {number(item.reorderLevel)}</p><span className={`whitespace-nowrap rounded-full px-2 py-1 text-[11px] font-semibold ${state === "Out of stock" ? "bg-rose-50 text-rose-700" : state === "Low stock" ? "bg-amber-50 text-amber-700" : state === "Archived" ? "bg-slate-100 text-slate-500" : "bg-emerald-50 text-emerald-700"}`}>{state}</span></td><td className="whitespace-nowrap px-4 py-4"><p>{money(item.unitCost)}</p><p className="mt-1 text-xs text-slate-400">Value {money(item.unitCost * item.quantity)}</p></td><td className="min-w-36 max-w-56 break-words px-4 py-4"><p>{item.location || "—"}</p><p className="mt-1 text-xs text-slate-500">{item.supplier || "No supplier"}</p></td><td className="min-w-64 px-4 py-4"><div className="flex flex-wrap gap-1.5">
             {!item.archived && <><button className={buttonClass} onClick={() => setDialog({ type: "movement", item, movement: "receive" })}><ArrowDownToLine className="h-3.5 w-3.5" />Receive</button><button className={buttonClass} disabled={item.quantity === 0} onClick={() => setDialog({ type: "movement", item, movement: "use" })}><ArrowUpFromLine className="h-3.5 w-3.5" />Use</button><button className={buttonClass} onClick={() => setDialog({ type: "movement", item, movement: "return" })}>Return</button><button className={buttonClass} onClick={() => setDialog({ type: "movement", item, movement: "adjust" })}>Stock count</button><button className={buttonClass} onClick={() => setDialog({ type: "edit", item })}><Pencil className="h-3.5 w-3.5" />Edit</button></>}
             <button className={buttonClass} onClick={() => setDialog({ type: "history", item })}><History className="h-3.5 w-3.5" />History</button>
             <button className={buttonClass} disabled={!item.archived && item.quantity !== 0} title={!item.archived && item.quantity !== 0 ? "Stock must be zero before archiving" : undefined} onClick={() => { setDialogError(""); setDialog({ type: "archive", item }); }}>{item.archived ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}{item.archived ? "Restore" : "Archive"}</button>
           </div></td></tr>;
-        })}</tbody></table></div>
+        })}</tbody>)}</table></div>
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-4 text-xs text-slate-500"><span>{filtered.length} materials · Page {currentPage} of {pages}</span><div className="flex gap-2"><button className={buttonClass} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</button><button className={buttonClass} disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>Next</button></div></div>
       </>}
     </section>
