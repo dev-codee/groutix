@@ -25,7 +25,7 @@ interface DispatchMapProps {
   selectedLeadId: string | null;
   selectedItemId?: string | null;
   onSelectItem?: (id: string) => void;
-  onSelectLead: (id: string) => void;
+  onSelectLead: (id: string, type: DispatchMapItem["type"]) => void;
   leadOnly?: boolean;
   filterControls?: ReactNode;
   children?: ReactNode;
@@ -33,11 +33,11 @@ interface DispatchMapProps {
 const HQ_CENTER: Leaflet.LatLngTuple = [-37.6988298, 144.9004405];
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const point = (position: MapPosition): Leaflet.LatLngTuple => [position.lat, position.lng];
-function pinIcon(L: typeof Leaflet, text: string, color: string, selected = false) {
+function pinIcon(L: typeof Leaflet, text: string, color: string, selected = false, offset = 0) {
   return L.divIcon({
     className: "dispatch-pin",
     html: `<div style="width:30px;height:36px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:${color};border:3px solid ${selected ? "#0f172a" : "white"};box-shadow:0 2px 5px #0005"><span style="display:flex;align-items:center;justify-content:center;width:24px;height:30px;transform:rotate(45deg);color:white;font:800 12px system-ui">${escapeHtml(text)}</span></div>`,
-    iconSize: [30, 40], iconAnchor: [15, 40], tooltipAnchor: [0, -38],
+    iconSize: [30, 40], iconAnchor: [15 - offset, 40], tooltipAnchor: [offset, -38],
   });
 }
 
@@ -59,7 +59,7 @@ export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, 
   const fitAllRef = useRef<(() => void) | null>(null);
   const focusedSelectionRef = useRef<string | null>(null);
   const libraryRef = useRef<typeof Leaflet | null>(null);
-  const markersRef = useRef<{ marker: Leaflet.Marker; item: DispatchMapItem; index: number }[]>([]);
+  const markersRef = useRef<{ marker: Leaflet.Marker; item: DispatchMapItem; index: number; offset: number }[]>([]);
   const callbacksRef = useRef({ onSelectItem, onSelectLead, selectedItemId, selectedLeadId });
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -156,21 +156,25 @@ export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, 
       if (!Array.isArray(data.results) || data.results.length !== addresses.length) throw new Error("Invalid coordinates");
       return data.results as (MapPosition | null)[];
     };
+    const bookingLocations = new Map(items.filter(item => item.type !== "lead")
+      .map(item => [item.lead.id, item.lead.address || item.lead.city]));
     const addStop = (position: MapPosition, index: number) => {
       const item = items[index];
       const { color, label } = pinAppearance(item, index);
+      // Leave room to click both pins when a lead is also shown for booking.
+      const offset = item.type === "lead" && bookingLocations.get(item.lead.id) === (item.lead.address || item.lead.city) ? 34 : 0;
       const current = callbacksRef.current;
-      const selected = current.selectedItemId ? item.appointmentId === current.selectedItemId : item.lead.id === current.selectedLeadId;
+      const selected = item.type !== "lead" && (current.selectedItemId ? item.appointmentId === current.selectedItemId : item.lead.id === current.selectedLeadId);
       const detail = item.type === "lead" ? ROUTE_LEAD_STAGES[item.leadStage].label : item.unassigned ? "Unassigned" : `${item.date || ""} ${item.time}`;
       const title = `${item.lead.name || "Customer"} · ${detail} ${position.approximate ? "· Approximate location" : ""}`;
-      const marker = L.marker(point(position), { icon: pinIcon(L, label, color, selected), title, zIndexOffset: selected ? 2200 : index })
+      const marker = L.marker(point(position), { icon: pinIcon(L, label, color, selected, offset), title, zIndexOffset: selected ? 2200 : index })
         .bindTooltip(escapeHtml(title), { permanent: true, direction: "top", className: "dispatch-label" })
         .on("click", () => {
           const callbacks = callbacksRef.current;
           if (item.appointmentId && callbacks.onSelectItem) callbacks.onSelectItem(item.appointmentId);
-          else callbacks.onSelectLead(item.lead.id);
+          else callbacks.onSelectLead(item.lead.id, item.type);
         }).addTo(layers);
-      markersRef.current.push({ marker, item, index });
+      markersRef.current.push({ marker, item, index, offset });
     };
     const load = async () => {
       // Small batches display pins progressively while public geocoding is throttled.
@@ -205,10 +209,10 @@ export function DispatchMap({ items, hqAddress, selectedLeadId, selectedItemId, 
     const L = libraryRef.current;
     if (!L) return;
     let selectedMarker: Leaflet.Marker | undefined;
-    markersRef.current.forEach(({ marker, item, index }) => {
-      const selected = selectedItemId ? item.appointmentId === selectedItemId : item.lead.id === selectedLeadId;
+    markersRef.current.forEach(({ marker, item, index, offset }) => {
+      const selected = item.type !== "lead" && (selectedItemId ? item.appointmentId === selectedItemId : item.lead.id === selectedLeadId);
       const { color, label } = pinAppearance(item, index);
-      marker.setIcon(pinIcon(L, label, color, selected)).setZIndexOffset(selected ? 2200 : index);
+      marker.setIcon(pinIcon(L, label, color, selected, offset)).setZIndexOffset(selected ? 2200 : index);
       if (selected) selectedMarker = marker;
     });
     const selectionKey = JSON.stringify([selectedItemId, selectedLeadId]);

@@ -52,7 +52,7 @@ import { DispatchMap, type DispatchMapItem } from "@/components/admin/DispatchMa
 import { AutoPlanRouteButton } from "@/components/admin/AutoPlanRouteButton";
 import { buildPlanningMapItems, type UnassignedPlanningLead } from "@/lib/unassignedLeads";
 import { MAX_PLANNING_DAYS, addPlanningDate, colorPlanningMapItems, offsetPlanningDate, planningDateRanges, planningDayColor, shiftPlanningDates } from "@/lib/scheduleDays";
-import { ROUTE_LEAD_STAGES, routeLeadMapItems, type RouteLeadFilter, type RouteLeadStage } from "@/lib/routeLeadMap";
+import { ROUTE_LEAD_STAGES, routeLeadMapItems, type RouteLeadStage } from "@/lib/routeLeadMap";
 import { planScheduleDrop, suggestedPlanningTime, type ScheduleDragItem } from "@/lib/scheduleDrag";
 import type { DayAppointment } from "@/lib/bookings";
 import type { Lead } from "@/components/admin/types";
@@ -70,7 +70,8 @@ import { validBookingStatus, type BookingStatus } from "@/lib/bookingStatus";
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 type JobType = "inspection" | "job";
-type RouteMapFilter = "all" | JobType | RouteLeadFilter;
+type RouteMapFilter = JobType | RouteLeadStage;
+const routeBookingTypes = ["inspection", "job"] as const;
 const routeLeadStages = Object.keys(ROUTE_LEAD_STAGES) as RouteLeadStage[];
 
 interface ScheduleEntry extends TechnicianAssignment {
@@ -624,23 +625,37 @@ function RouteSummaryFooter({
 
 function RouteMapPanel({
   mapItems,
-  mapTypeFilter,
+  mapFilters,
   leadOnly,
-  onMapTypeFilterChange,
+  onToggleFilters,
   selectedLeadId,
   selectedItemId,
   onSelectItem,
   onSelectLead,
 }: {
   mapItems: DispatchMapItem[];
-  mapTypeFilter: RouteMapFilter;
+  mapFilters: readonly RouteMapFilter[] | null;
   leadOnly: boolean;
-  onMapTypeFilterChange: (type: RouteMapFilter) => void;
+  onToggleFilters: (filters: readonly RouteMapFilter[]) => void;
   selectedLeadId: string | null;
   selectedItemId?: string | null;
   onSelectItem?: (id: string) => void;
-  onSelectLead: (id: string) => void;
+  onSelectLead: (id: string, type: DispatchMapItem["type"]) => void;
 }) {
+  const isPressed = (filters: readonly RouteMapFilter[]) =>
+    mapFilters === null ? filters === routeBookingTypes : filters.every(filter => mapFilters.includes(filter));
+  const controls = [
+    { label: "Both", filters: routeBookingTypes, activeClass: "bg-slate-900" },
+    { label: "Inspections", filters: ["inspection"] as const, color: "#2563eb", activeClass: "bg-blue-600" },
+    { label: "Jobs", filters: ["job"] as const, color: "#059669", activeClass: "bg-emerald-600" },
+    ...routeLeadStages.map(stage => ({
+      label: ROUTE_LEAD_STAGES[stage].label,
+      filters: [stage],
+      color: ROUTE_LEAD_STAGES[stage].color,
+      activeClass: "bg-slate-900",
+    })),
+    { label: "All leads", filters: routeLeadStages, activeClass: "bg-slate-900" },
+  ];
   return (
     <div className="relative flex flex-col bg-slate-100 overflow-hidden h-full w-full">
       <DispatchMap
@@ -652,21 +667,14 @@ function RouteMapPanel({
         onSelectLead={onSelectLead}
         leadOnly={leadOnly}
         filterControls={<div role="group" aria-label="Show on map" className="flex w-fit flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-md">
-          {(["all", "inspection", "job"] as const).map(type => <button key={type} type="button"
-            aria-pressed={mapTypeFilter === type} onClick={() => onMapTypeFilterChange(type)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${mapTypeFilter === type
-              ? type === "inspection" ? "bg-blue-600 text-white" : type === "job" ? "bg-emerald-600 text-white" : "bg-slate-900 text-white"
-              : "text-slate-600 hover:bg-slate-100"}`}>
-            {type !== "all" && <span aria-hidden="true" className={`h-2 w-2 rounded-full ${mapTypeFilter === type ? "bg-white" : type === "inspection" ? "bg-blue-600" : "bg-emerald-600"}`} />}
-            {type === "all" ? "Both" : type === "inspection" ? "Inspections" : "Jobs"}
-          </button>)}
-          {([...routeLeadStages, "all-leads"] as const).map(filter => (
-            <button key={filter} type="button" aria-pressed={mapTypeFilter === filter} onClick={() => onMapTypeFilterChange(filter)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${mapTypeFilter === filter ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
-              {filter !== "all-leads" && <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: mapTypeFilter === filter ? "white" : ROUTE_LEAD_STAGES[filter].color }} />}
-              {filter === "all-leads" ? "All leads" : ROUTE_LEAD_STAGES[filter].label}
-            </button>
-          ))}
+          {controls.map(({ label, filters, color, activeClass }) => {
+            const pressed = isPressed(filters);
+            return <button key={label} type="button" aria-pressed={pressed} onClick={() => onToggleFilters(filters)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${pressed ? `${activeClass} text-white` : "text-slate-600 hover:bg-slate-100"}`}>
+              {color && <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: pressed ? "white" : color }} />}
+              {label}
+            </button>;
+          })}
         </div>}
       />
     </div>
@@ -891,8 +899,18 @@ export function ScheduleCalendarView({
   const [planningSearch, setPlanningSearch] = useState("");
   const [showUnassigned, setShowUnassigned] = useState(true);
   const [showUnassignedOnMap, setShowUnassignedOnMap] = useState(true);
-  const [mapTypeFilter, setMapTypeFilter] = useState<RouteMapFilter>("all");
-  const leadMapFilter = mapTypeFilter === "all" || mapTypeFilter === "inspection" || mapTypeFilter === "job" ? null : mapTypeFilter;
+  const [mapFilters, setMapFilters] = useState<readonly RouteMapFilter[] | null>(null);
+  const toggleMapFilters = (filters: readonly RouteMapFilter[]) => setMapFilters(current => {
+    // The initial Both view is a preset. The first click starts a custom selection.
+    if (current === null) return filters === routeBookingTypes ? null : filters;
+    if (filters.every(filter => current.includes(filter))) return current.filter(filter => !filters.includes(filter));
+    return [...new Set([...current, ...filters])];
+  });
+  const activeMapFilters = mapFilters ?? routeBookingTypes;
+  const showInspections = activeMapFilters.includes("inspection");
+  const showJobs = activeMapFilters.includes("job");
+  const showMapBookings = showInspections || showJobs;
+  const selectedLeadStages = routeLeadStages.filter(stage => activeMapFilters.includes(stage));
   const dragItem = useRef<ScheduleDragItem | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dropDate, setDropDate] = useState<string | null>(null);
@@ -1042,10 +1060,15 @@ export function ScheduleCalendarView({
       .filter((x): x is DispatchMapItem => x !== null),
   [renderEntries, leads]);
   const mapItems = useMemo(() => {
-    if (leadMapFilter) return routeLeadMapItems(routeLeads, leadMapFilter);
-    return buildPlanningMapItems(colorPlanningMapItems(bookedMapItems, visibleDates), showUnassigned && showUnassignedOnMap ? unassignedLeads : [])
-      .filter(item => mapTypeFilter === "all" || item.type === mapTypeFilter);
-  }, [bookedMapItems, visibleDates, unassignedLeads, showUnassigned, showUnassignedOnMap, mapTypeFilter, leadMapFilter, routeLeads]);
+    const bookingItems = showMapBookings
+      ? buildPlanningMapItems(colorPlanningMapItems(bookedMapItems, visibleDates), showUnassigned && showUnassignedOnMap ? unassignedLeads : [])
+        .filter(item => item.type !== "lead" && activeMapFilters.includes(item.type))
+      : [];
+    if (!routeLeadStages.some(stage => activeMapFilters.includes(stage))) return bookingItems;
+    const leadItems = routeLeadMapItems(routeLeads, "all-leads")
+      .filter(item => item.type === "lead" && activeMapFilters.includes(item.leadStage));
+    return [...leadItems, ...bookingItems];
+  }, [bookedMapItems, visibleDates, unassignedLeads, showUnassigned, showUnassignedOnMap, activeMapFilters, showMapBookings, routeLeads]);
   const bookPlanningLead = () => {
     if (!selectedPlanningLead) return;
     if (!discardChanges()) return;
@@ -1505,28 +1528,30 @@ export function ScheduleCalendarView({
             <p className="text-[11px] text-slate-600">Plan for {fmtDate(activeMapDate)}. Select a date to compare existing bookings.</p>
             <div className="flex gap-2"><button type="button" onClick={bookPlanningLead} className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700 cursor-pointer">Book this lead</button><button type="button" onClick={() => onOpenLead(selectedPlanningLead.lead.id)} className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer">View details</button></div>
           </div>}
-          {leadMapFilter ? <div className="flex shrink-0 flex-wrap gap-3 border-b border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-600">
-            {mapItems.length ? (leadMapFilter === "all-leads" ? routeLeadStages : [leadMapFilter]).map(stage => (
+          <div className="flex shrink-0 flex-wrap gap-3 border-b border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-600">
+            {showInspections && <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-blue-600" />Inspections</span>}
+            {showJobs && <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />Jobs</span>}
+            {showMapBookings && <>
+              <span className="font-semibold">All {dayCount} selected {dayCount === 1 ? "day" : "days"} on map</span>
+              {visibleDates.map((date, index) => <span key={date} className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: planningDayColor(index) }} />{new Date(date + "T00:00:00").toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}</span>)}
+              {showUnassigned && showUnassignedOnMap && <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full border border-slate-400" />Unassigned</span>}
+            </>}
+            {selectedLeadStages.length > 0 && (mapItems.some(item => item.type === "lead") ? selectedLeadStages.map(stage => (
               <span key={stage} className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: ROUTE_LEAD_STAGES[stage].color }} />{ROUTE_LEAD_STAGES[stage].label}</span>
-            )) : <span role="status">No matching leads with an address or suburb.</span>}
-          </div> : <div className="flex shrink-0 flex-wrap gap-3 border-b border-slate-200 bg-white px-3 py-2 text-[10px] text-slate-600">
-            {mapTypeFilter !== "job" && <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-blue-600" />Inspections</span>}
-            {mapTypeFilter !== "inspection" && <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />Jobs</span>}
-            <span className="font-semibold">All {dayCount} selected {dayCount === 1 ? "day" : "days"} on map</span>
-            {visibleDates.map((date, index) => <span key={date} className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: planningDayColor(index) }} />{new Date(date + "T00:00:00").toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" })}</span>)}
-            {showUnassigned && showUnassignedOnMap && <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full border border-slate-400" />Unassigned</span>}
-          </div>}
+            )) : <span role="status">No matching leads with an address or suburb.</span>)}
+            {activeMapFilters.length === 0 && <span role="status">Select a filter to show pins.</span>}
+          </div>
           <div className="flex-1 min-h-0">
           <RouteMapPanel
             mapItems={mapItems}
-            mapTypeFilter={mapTypeFilter}
-            leadOnly={leadMapFilter !== null}
-            onMapTypeFilterChange={setMapTypeFilter}
-            selectedLeadId={leadMapFilter ? null : selectedPlanningLead?.lead.id || selectedEntry?.leadId || null}
-            selectedItemId={leadMapFilter || selectedPlanningLead ? null : selectedId}
+            mapFilters={mapFilters}
+            leadOnly={!showMapBookings && selectedLeadStages.length > 0}
+            onToggleFilters={toggleMapFilters}
+            selectedLeadId={showMapBookings ? selectedPlanningLead?.lead.id || selectedEntry?.leadId || null : null}
+            selectedItemId={showMapBookings && !selectedPlanningLead ? selectedId : null}
             onSelectItem={selectBooking}
-            onSelectLead={(id) => {
-              if (leadMapFilter) onOpenLead(id);
+            onSelectLead={(id, type) => {
+              if (type === "lead") onOpenLead(id);
               else if (showUnassigned && showUnassignedOnMap && unassignedLeads.some(({ lead }) => lead.id === id)) selectPlanningLead(id);
               else selectBooking(entries.find((entry) => entry.leadId === id)?.id || null);
             }}
