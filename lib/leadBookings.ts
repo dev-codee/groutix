@@ -105,6 +105,13 @@ export function activeJobBookings(lead: Lead): LeadBooking[] {
   return leadBookings(lead).filter(booking => booking.type === "job" && booking.status !== "Cancelled");
 }
 
+/** Actual inspection visits to show on a lead card, in appointment order. */
+export function activeInspectionBookings(lead: Lead): LeadBooking[] {
+  const selected = lead.activeBooking?.type === "inspection" ? lead.activeBooking : undefined;
+  return leadBookings(canonicalLeadBookings(lead)).filter(booking => booking.type === "inspection" && booking.status !== "Cancelled" &&
+    (!selected || (selected.bookingId ? selected.bookingId === booking.bookingId : selected.start === `${booking.date}T${booking.time}`)));
+}
+
 /** A technician works one visit at a time; the shared customer record retains its ID. */
 export function jobBookingRows(lead: Lead): Lead[] {
   if (lead.status === "Cancelled") return [];

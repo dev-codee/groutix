@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { BriefcaseBusiness, CheckCircle2, CircleDollarSign, Clock3, Download, History, Layers3, Loader2, Plus, Search, TrendingUp, Users, Wallet, X } from "lucide-react";
 import { applyDailyEarningsCaps, calculateEarnings, distributeTeamPool, formatEarningsMoney as money, type EarningsShare, type EarningsBasis, type EarningsData, type EarningsEvent, type EarningsJob, type EarningsLedger, type EarningsMember, type EarningsPayment } from "@/lib/teamEarnings";
 import { defaultTeamEarningsSettings, type TeamEarningsSettings } from "@/lib/teamEarningsSettings";
+import { melbournePaymentInput } from "@/lib/invoicePaymentTime";
 
-import { compareRegisterJobs, earningsShareStatus, earningsShareStatuses, matchesRegisterFilter, memberPaymentEntries, registerFilters, registerTotals, type RegisterFilter } from "@/lib/teamEarningsRegister";
+import { compareRegisterJobs, customerInvoicesForRegister, earningsRegisterDate, earningsShareStatus, earningsShareStatuses, matchesRegisterFilter, memberPaymentEntries, registerFilters, registerTotals, type RegisterFilter } from "@/lib/teamEarningsRegister";
 import { earningsMembersCsv, estimatedEarningsShares as estimatedShares } from "@/lib/teamEarningsCsv";
 import { teamEarningsReport } from "@/lib/teamEarningsReport";
 import type { EarningsExportFormat } from "@/lib/teamEarningsExport";
@@ -31,6 +32,39 @@ function Field({ name, children }: { name: string; children: ReactNode }) {
   return <label className="block space-y-1 text-xs font-semibold text-slate-600"><span>{name}</span>{children}</label>;
 }
 function ErrorBox({ error }: { error: string }) { return error ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-2 text-sm text-rose-700">{error}</p> : null; }
+const paymentDateLabel = (value: string) => new Date(value).toLocaleString("en-AU", { timeZone: "Australia/Melbourne", dateStyle: "medium", timeStyle: "short" });
+
+function CustomerPaymentTime({ invoiceId, payment, onSaved }: {
+  invoiceId: string;
+  payment: { requestId?: string; amountCents: number; receivedAt?: string };
+  onSaved: () => void;
+}) {
+  const [date, setDate] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!date || busy) return;
+    setBusy(true); setError("");
+    try {
+      await api("/api/admin/invoice/payment", { method: "PATCH", body: JSON.stringify({ id: invoiceId, requestId: payment.requestId, receivedAtLocal: date }) });
+      setDate(null);
+      onSaved();
+    } catch (error) { setError((error as Error).message); }
+    finally { setBusy(false); }
+  }
+  return <div className="mt-1.5 border-t border-slate-100 pt-1.5 text-xs">
+    <div className="flex flex-wrap items-center justify-between gap-1">
+      <span>{money(payment.amountCents)} received {payment.receivedAt ? paymentDateLabel(payment.receivedAt) : "· date unknown"}</span>
+      {date === null && <button type="button" className={button} onClick={() => setDate(payment.receivedAt ? melbournePaymentInput(payment.receivedAt) : "")}>Edit received time</button>}
+    </div>
+    {date !== null && <form onSubmit={save} className="mt-1.5 space-y-1.5">
+      <Field name="Received date and time (Melbourne)"><input className={input} type="datetime-local" required value={date} disabled={busy} onChange={event => setDate(event.target.value)} /></Field>
+      <ErrorBox error={error} />
+      <div className="flex gap-1.5"><button className={primary} disabled={busy || !date}>Save time</button><button className={button} type="button" disabled={busy} onClick={() => { setDate(null); setError(""); }}>Cancel</button></div>
+    </form>}
+  </div>;
+}
 function MemberPaymentDialog({ member, entries, totalDueCents, onClose, onPaid }: {
   member: EarningsMember;
   entries: ReturnType<typeof memberPaymentEntries>;
@@ -486,7 +520,7 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
   const related = (job: EarningsJob, id: string) => job.assignedIds.includes(id) || job.ledger?.shares.some(s => s.memberId === id);
   const inPeriod = (job: EarningsJob) => {
     if (period === "all") return true;
-    const date = job.completionDate || job.scheduledAt?.slice(0, 10) || "";
+    const date = earningsRegisterDate(job);
     const start = period === "month" ? initialMonth.from : period === "last" ? monthRange(-1).from : fromDate;
     const end = period === "month" ? initialMonth.to : period === "last" ? monthRange(-1).to : toDate;
     return !!date && date >= start && date <= end;
@@ -496,9 +530,9 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
   const filtered = searched.filter(job => matchesRegisterFilter(job, filter)).sort(compareRegisterJobs);
   const totals = registerTotals(filtered);
   const activeJob = filtered.find(job => job.id === activeJobId) || filtered[0];
-  const activeItems = activeJob?.invoice?.items || (activeJob?.invoice ? [{ ...activeJob.invoice, key: "primary" }] : []);
+  const activeItems = customerInvoicesForRegister(activeJob);
   const legacyApproval = activeJob?.ledger?.status === "approved" && !activeJob.ledger.invoiceShares?.length;
-  const selectedInvoiceKey = legacyApproval && !activeInvoiceKey ? undefined : activeItems.some(item => item.key === activeInvoiceKey) ? activeInvoiceKey : activeItems[0]?.key;
+  const selectedInvoiceKey = legacyApproval && !activeInvoiceKey ? undefined : activeItems.some(({ item }) => item.key === activeInvoiceKey) ? activeInvoiceKey : activeItems[0]?.item.key;
   const expenseTotal = filtered.reduce((sum, job) => sum + (job.expenses || []).filter(expense => !expense.voidedAt).reduce((value, expense) => value + expense.amountCents, 0), 0);
   const managerGross = totals.value - totals.earned;
   const managerFinal = managerGross - expenseTotal;
@@ -587,7 +621,7 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
         {tab === "jobs" && <><div className="flex items-center justify-between border-b border-slate-200 px-2 py-1.5"><h3 className="text-sm font-bold">Jobs ({filtered.length})</h3><span className="text-xs text-slate-500">This period</span></div><div className="max-h-[calc(100vh-230px)] min-h-48 divide-y divide-slate-100 overflow-y-auto">{filtered.map(job => {
           const jobTotal = registerTotals([job]); const active = (activeJob?.id || "") === job.id; const earnings = job.ledger?.status === "approved" ? jobTotal.earned : jobTotal.estimated;
           return <button type="button" key={job.id} aria-expanded={activeJobId === job.id} className={`flex w-full items-start justify-between gap-1.5 px-2 py-1.5 text-left text-xs ${active ? "bg-blue-50" : "hover:bg-slate-50"}`} onClick={() => toggleJob(job.id)}>
-            <span className="min-w-0"><span className="block truncate font-bold text-slate-800">{job.jobLabel}</span><span className="block truncate text-xs text-slate-500">{job.customer}</span><span className="mt-1 inline-block"><Badge warning={job.changed}>{job.status}</Badge></span></span><span className="shrink-0 text-right"><span className="block font-semibold">{money(earnings || job.invoice?.totalCents || 0)}</span><span className="text-[11px] text-slate-500">{job.completionDate || job.scheduledAt?.slice(0, 10) || "No date"}</span></span>
+            <span className="min-w-0"><span className="block truncate font-bold text-slate-800">{job.jobLabel}</span><span className="block truncate text-xs text-slate-500">{job.customer}</span><span className="mt-1 inline-block"><Badge warning={job.changed}>{job.status}</Badge></span></span><span className="shrink-0 text-right"><span className="block font-semibold">{money(earnings || job.invoice?.totalCents || 0)}</span><span className="text-[11px] text-slate-500">{job.latestCustomerPaymentAt ? `Received ${paymentDateLabel(job.latestCustomerPaymentAt)}` : job.completionDate || job.scheduledAt?.slice(0, 10) || "No date"}</span></span>
           </button>;
         })}{!filtered.length && <p className="p-3 text-center text-sm text-slate-500">No jobs match this period and filter.</p>}</div></>}
         {tab === "employees" && <><div className="flex items-center justify-between border-b border-slate-200 p-2.5"><h3 className="font-bold">Employee Summary</h3><button className={button} onClick={exportCsv}>Export CSV</button></div><div className="overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["Employee", "Role", "Draft", "Earned", "Paid", "Remaining", "Action"].map(title => <th key={title} className="p-2">{title}</th>)}</tr></thead><tbody>{memberRows.map(member => <tr key={member.id} className="border-t border-slate-100"><td className="p-2 font-semibold">{member.name}</td><td className="p-2 capitalize">{member.role}</td><td className="p-2">{money(member.estimated)}</td><td className="p-2">{money(member.earned)}</td><td className="p-2 text-emerald-700">{money(member.paid)}</td><td className="p-2 font-semibold text-rose-700">{money(member.earned - member.paid)}</td><td className="p-2"><button className={button} onClick={() => { setMemberId(member.id); setTab("jobs"); const first = filtered.find(job => related(job, member.id)); if (first) edit(first, member.id); }}>View jobs</button></td></tr>)}</tbody><tfoot className="border-t bg-blue-50 font-bold"><tr><td colSpan={2} className="p-2">Total</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.estimated, 0))}</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.earned, 0))}</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.paid, 0))}</td><td className="p-2">{money(memberRows.reduce((sum, row) => sum + row.earned - row.paid, 0))}</td><td /></tr></tfoot></table></div></>}
@@ -595,11 +629,14 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
       </section>
       {tab === "jobs" && activeJob ? <section className={`${panel} space-y-1.5 p-2`}>
         <div className="flex flex-wrap items-center justify-between gap-1.5"><div><h3 className="text-base font-bold">Job # {activeJob.jobLabel}</h3><p className="text-xs text-slate-500">{activeJob.customer} · {activeJob.completionDate || activeJob.scheduledAt?.slice(0, 10) || "No date"} · {activeJob.service}</p></div><div className="flex gap-1.5"><Badge warning={activeJob.changed}>{earningsShareStatus(activeJob)}</Badge>{activeJob.status !== "Source unavailable" && <button className={button} onClick={() => onOpenJob(activeJob.id)}>Edit Job</button>}</div></div>
-        <div className="grid gap-2 md:grid-cols-2"><section className="rounded-xl border border-slate-200 p-2 text-sm"><h4 className="mb-1 font-bold">Job Details</h4><p className="flex justify-between gap-1.5"><span className="text-slate-500">Customer</span><b>{activeJob.customer}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Job date</span><b>{activeJob.completionDate || activeJob.scheduledAt?.slice(0, 10) || "—"}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Job value</span><b>{money(activeJob.invoice?.totalCents || 0)}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Invoices</span><b>{activeJob.invoice?.items?.length || (activeJob.invoice ? 1 : 0)}</b></p></section><section className="rounded-xl border border-slate-200 p-2 text-sm"><h4 className="mb-1 font-bold">Customer Payment</h4><p className="flex justify-between gap-1.5"><span className="text-slate-500">Received</span><b className="text-emerald-700">{money(registerTotals([activeJob]).received)}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Overall status</span><Badge warning={["partial", "pending"].includes(activeJob.paymentStatus)}>{paymentStatusLabel(activeJob.paymentStatus)}</Badge></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Customer outstanding</span><b>{money((activeJob.invoice?.totalCents || 0) - registerTotals([activeJob]).received)}</b></p><button className={`${button} mt-1.5`} onClick={() => onManageInvoices(activeJob.id)}>Manage customer invoices</button></section></div>
-        {!!activeItems.length && <section aria-label="Select invoice team shares" className="space-y-1.5"><h4 className="text-sm font-bold">Invoices · select one to set team shares</h4><div className="grid gap-1.5 sm:grid-cols-2">{activeItems.map((item, index) => {
-          const receipt = activeJob.receipts?.[index];
+        <div className="grid gap-2 md:grid-cols-2"><section className="rounded-xl border border-slate-200 p-2 text-sm"><h4 className="mb-1 font-bold">Job Details</h4><p className="flex justify-between gap-1.5"><span className="text-slate-500">Customer</span><b>{activeJob.customer}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Job date</span><b>{activeJob.completionDate || activeJob.scheduledAt?.slice(0, 10) || "—"}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Job value</span><b>{money(activeJob.invoice?.totalCents || 0)}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Invoices</span><b>{activeItems.length}</b></p></section><section className="rounded-xl border border-slate-200 p-2 text-sm"><h4 className="mb-1 font-bold">Customer Payment</h4><p className="flex justify-between gap-1.5"><span className="text-slate-500">Received</span><b className="text-emerald-700">{money(registerTotals([activeJob]).received)}</b></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Overall status</span><Badge warning={["partial", "pending"].includes(activeJob.paymentStatus)}>{paymentStatusLabel(activeJob.paymentStatus)}</Badge></p><p className="mt-1 flex justify-between gap-1.5"><span className="text-slate-500">Customer outstanding</span><b>{money((activeJob.invoice?.totalCents || 0) - registerTotals([activeJob]).received)}</b></p><button className={`${button} mt-1.5`} onClick={() => onManageInvoices(activeJob.id)}>Manage customer invoices</button></section></div>
+        {!!activeItems.length && <section aria-label="Select invoice team shares" className="space-y-1.5"><h4 className="text-sm font-bold">Invoices · select one to set team shares</h4><div className="grid gap-1.5 sm:grid-cols-2">{activeItems.map(({ item, receipt }) => {
           const allocation = activeJob.ledger?.invoiceShares?.find(entry => entry.invoiceKey === item.key);
-          return <button key={item.key || index} type="button" aria-pressed={selectedInvoiceKey === item.key} onClick={() => { setActiveInvoiceKey(item.key || "primary"); setEditorOpen(true); }} className={`rounded-lg border p-2 text-left text-xs ${selectedInvoiceKey === item.key ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-white hover:bg-slate-50"}`}><span className="flex justify-between gap-1.5"><b>{item.number}</b><span>{receipt ? invoicePaymentStatusLabel(receipt.status) : "Saved"}</span></span><span className="mt-1 block">Invoice total: {money(item.totalCents)} · Team share: {allocation ? money(allocation.shares.reduce((sum, share) => sum + share.earnedCents, 0)) : "Not set"}</span></button>;
+          const invoiceId = item.key && item.key !== "primary" ? item.key : activeJob.id;
+          return <div key={invoiceId} className={`rounded-lg border p-2 ${selectedInvoiceKey === item.key ? "border-blue-500 bg-blue-50" : "border-slate-200 bg-white"}`}>
+            <button type="button" aria-pressed={selectedInvoiceKey === item.key} onClick={() => { setActiveInvoiceKey(item.key || "primary"); setEditorOpen(true); }} className="w-full rounded text-left text-xs hover:text-blue-800"><span className="flex justify-between gap-1.5"><b>{item.number}</b><span>{invoicePaymentStatusLabel(receipt.status)}</span></span><span className="mt-1 block">Invoice total: {money(item.totalCents)} · Team share: {allocation ? money(allocation.shares.reduce((sum, share) => sum + share.earnedCents, 0)) : "Not set"}</span></button>
+            {receipt.payments?.map(payment => <CustomerPaymentTime key={payment.requestId || "legacy"} invoiceId={invoiceId} payment={payment} onSaved={() => { setNotice("Payment time updated."); void load(); }} />)}
+          </div>;
         })}</div>{legacyApproval && <p className="text-xs text-amber-700">The existing approval covers the whole job. Selecting an invoice and saving shares replaces that approval. Reverse any recorded team payments first.</p>}</section>}
         {editorOpen ? <EarningsDetail key={`${activeJob.id}:${selectedInvoiceKey || "legacy"}:${activeJob.ledger?.version || 0}:${selected?.id === activeJob.id ? selected.memberId || "details" : "details"}`} job={activeJob} invoiceKey={selectedInvoiceKey} initialMember={selected?.id === activeJob.id ? selected.memberId : undefined} members={data.members} settings={data.settings} onClose={() => { setEditorOpen(false); setSelected(null); }} onChanged={saved} onExpenseChanged={() => { setNotice("Expense saved to the job record."); void load(); }} />
           : <button className={primary} onClick={() => setEditorOpen(true)}>Manage team shares and payments</button>}
@@ -647,5 +684,5 @@ function paymentStatusLabel(status?: string) {
 }
 
 function invoicePaymentStatusLabel(status?: string) {
-  return status === "paid" ? "Paid" : status === "partial" ? "Partially paid" : status === "pending" ? "Payment pending" : "Not sent";
+  return status === "paid" ? "Paid" : status === "partial" ? "Partially paid" : status === "pending" ? "Unpaid" : "Not sent";
 }

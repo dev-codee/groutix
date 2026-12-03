@@ -7,7 +7,6 @@ import { inspectionCompletedLabel } from "@/lib/inspectionCompletion";
 import { customerDrivingDirections, customerPropertyAddress } from "@/lib/customerNavigation";
 
 import { LeadServiceAreas } from "@/components/admin/LeadServiceAreas";
-import { formatLeadBookingTime } from "@/lib/bookingPresentation";
 
 import {
   Phone, MapPin, Camera, Navigation,
@@ -45,13 +44,6 @@ export function FieldLeadRow({ l }: { l: Lead }) {
   const jobNoDisplay = l.jobNo
     ? (l.jobNo.startsWith("JobNo-") ? l.jobNo : `JobNo-${l.jobNo.replace(/^JOB-?/i, "")}`)
     : `JobNo-${l.id.slice(0, 4)}`;
-
-  const dateTimeDisplay = (() => {
-    const v = l.inspectionAt || l.jobAt;
-    if (v) return `${formatApptDate(v)} ${formatLeadBookingTime(l, l.inspectionAt ? "inspection" : "job")}`;
-    if (l.createdAt) return `${formatApptDate(l.createdAt)} ${formatApptTime(l.createdAt)}`;
-    return "";
-  })();
 
   const serviceDisplay = l.service && (l.notes || l.message)
     ? `${l.service} | ${l.notes || l.message}`
@@ -92,7 +84,7 @@ export function FieldLeadRow({ l }: { l: Lead }) {
               </button>
             )}
             <span className="text-slate-300 font-normal">|</span>
-            <div className="text-right">{l.inspectionAt || l.bookings?.some(booking => booking.type === "inspection") ? <InspectionBookingDates lead={l} /> : <span className="text-slate-500 font-medium">{dateTimeDisplay}</span>}</div>
+            <div className="text-right"><InspectionBookingDates lead={l} empty={<span className="text-slate-500 font-medium" title={l.createdAt ? `Lead received ${formatApptDate(l.createdAt)} ${formatApptTime(l.createdAt)}` : undefined}>No inspection scheduled</span>} /></div>
             {l.status === "Completed" && (
               <>
                 <span className="text-slate-300 font-normal">|</span>

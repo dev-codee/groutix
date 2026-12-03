@@ -1,7 +1,7 @@
 import { invoiceDraftForLead } from "./invoiceDraft";
 import { isQboConfigured, pushInvoiceToQbo } from "./quickbooks";
 import type { SubmissionJSON } from "./submissions";
-import { saveInvoiceCustomerId, appendInvoiceActivity as appendActivity, updateInvoiceSubmission as updateSubmission } from "./customerInvoices";
+import { saveInvoiceCustomerId, appendInvoiceActivity as appendActivity, updateInvoiceSubmission as updateSubmission, markCustomerInvoiceIssueAttempt } from "./customerInvoices";
 
 /** Sync a saved invoice only; never send email or change its payment/workflow status. */
 export async function syncInvoiceToQuickbooks(lead: SubmissionJSON, actor: string) {
@@ -14,6 +14,7 @@ export async function syncInvoiceToQuickbooks(lead: SubmissionJSON, actor: strin
   if (Math.round((draft.basePrice + draft.extraCharge) * 100) !== Math.round(lead.invoiceAmount * 100)) {
     throw new Error("The saved invoice total does not match its line items. Open and save the invoice before retrying.");
   }
+  if (lead.invoiceParentId && !await markCustomerInvoiceIssueAttempt(lead.id)) throw new Error("This invoice draft no longer exists. Reopen Manage Invoices.");
   try {
     const qboInvoiceId = await pushInvoiceToQbo({
       documentReference: lead.id,

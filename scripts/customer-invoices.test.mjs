@@ -18,11 +18,18 @@ function setup() {
   const col = {
     findOne: async filter => [...docs.values()].find(doc => matches(doc, filter)) || null,
     find: filter => ({ sort: () => ({ toArray: async () => [...docs.values()].filter(doc => matches(doc, filter)) }) }),
+    deleteOne: async filter => {
+      const doc = [...docs.values()].find(row => matches(row, filter));
+      return { deletedCount: doc && docs.delete(doc._id) ? 1 : 0 };
+    },
     updateOne: async (filter, update, options) => {
       let doc = [...docs.values()].find(doc => matches(doc, filter));
       if (!doc && options?.upsert) { doc = structuredClone(update.$setOnInsert); docs.set(doc._id, doc); }
       if (!doc) return { matchedCount: 0 };
-      for (const [key, value] of Object.entries(update.$set || {})) { const field = key.slice('values.'.length); doc.values[field] = structuredClone(value); }
+      for (const [key, value] of Object.entries(update.$set || {})) {
+        if (key.startsWith('values.')) doc.values[key.slice('values.'.length)] = structuredClone(value);
+        else doc[key] = structuredClone(value);
+      }
       for (const [key, value] of Object.entries(update.$push || {})) { const field = key.slice('values.'.length); (doc.values[field] ||= []).push(structuredClone(value)); }
       return { matchedCount: 1 };
     },
@@ -65,6 +72,57 @@ test('concurrent repeated creation reuses the same invoice, rejects alternatives
   for (const id of ['customer~draft', 'customer~declined', 'other~a']) await assert.rejects(api.createQuoteInvoice('customer', id));
   await assert.rejects(api.createQuoteInvoice('other', 'customer~a'), /not found/);
   assert.equal(await api.getInvoiceSubmission('other~invoice~a'), null);
+});
+
+test('deleting a single draft preserves the accepted quote, other invoices and customer totals', async () => {
+  const api = setup();
+  const draft = await api.createQuoteInvoice('customer', 'customer~a');
+  const issued = await api.createQuoteInvoice('customer', 'customer~b');
+  assert.equal(await api.markCustomerInvoiceIssueAttempt(issued.id), true);
+  assert.equal(await api.deleteCustomerInvoiceDraft('customer', issued.id, 'finance'), 'protected');
+  assert.equal(await api.deleteCustomerInvoiceDraft('other', draft.id, 'finance'), 'missing');
+  assert.equal(await api.deleteCustomerInvoiceDraft('customer', draft.id, 'finance'), 'deleted');
+  assert.equal(await api.markCustomerInvoiceIssueAttempt(draft.id), false);
+  assert.deepEqual(Array.from(await api.listCustomerInvoices('customer'), item => item.id), ['customer', issued.id]);
+  assert.equal(api.leads.get('customer').customerInvoiceTotal, 750);
+  assert.equal(api.activity.at(-1).action, 'Invoice draft deleted');
+  assert.equal((await api.createQuoteInvoice('customer', 'customer~a')).id, draft.id);
+});
+
+test('a Melbourne payment time can be corrected without changing the amount, invoice receipt, or lead dates', async () => {
+  const api = setup();
+  const invoice = await api.createQuoteInvoice('customer', 'customer~a');
+  const { recordInvoicePayment, editInvoicePaymentTime } = loadTs('lib/invoicePayments.ts', { './customerInvoices': api, './mongodb': { getDb: async () => api.db } }, { Error });
+  const input = { type: 'full', requestId: 'dated-payment-000001', expectedPaidCents: 0, receivedAtLocal: '2026-12-13T01:30' };
+  const { item } = await recordInvoicePayment(invoice.id, input, 'finance');
+  assert.equal(item.invoicePayments[0].receivedAt, '2026-12-12T14:30:00.000Z');
+  assert.equal(item.paymentReceipt.receivedAt, item.invoicePayments[0].receivedAt);
+  await editInvoicePaymentTime(invoice.id, input.requestId, '2026-12-14T15:00', 'manager');
+  const edited = await api.getInvoiceSubmission(invoice.id);
+  assert.equal(edited.invoicePayments[0].receivedAt, '2026-12-14T04:00:00.000Z');
+  assert.equal(edited.invoicePayments[0].amountCents, item.invoicePayments[0].amountCents);
+  assert.equal(edited.paymentReceipt.receivedAt, item.paymentReceipt.receivedAt);
+  assert.equal(api.leads.get('customer').createdAt, '2026-01-01');
+  assert.equal((await recordInvoicePayment(invoice.id, input, 'finance')).alreadyRecorded, true);
+  await assert.rejects(editInvoicePaymentTime(invoice.id, input.requestId, '2026-10-04T02:30', 'manager'), /valid Melbourne/);
+  assert.equal(await api.deleteCustomerInvoiceDraft('customer', invoice.id, 'finance'), 'protected');
+});
+
+test('Team Earnings keeps paid and issued unpaid invoices paired with the right payment dates', () => {
+  const { earningsJob } = loadTs('lib/teamEarnings.ts');
+  const { customerInvoicesForRegister, earningsRegisterDate } = loadTs('lib/teamEarningsRegister.ts');
+  const job = earningsJob({ id: 'customer', status: 'Job Done', createdAt: '2026-12-11T00:00:00Z', jobAt: '2026-12-11T09:00',
+    earningsInvoices: [
+      { earningsKey: 'draft', invoiceNumber: 'DRAFT', invoiceAmount: 50, invoiceStatus: 'Unpaid' },
+      { earningsKey: 'paid', invoiceNumber: 'PAID', invoiceAmount: 100, invoiceStatus: 'Paid', invoicePayments: [{ requestId: 'payment', amountCents: 10000, receivedAt: '2026-12-12T14:30:00.000Z' }] },
+      { earningsKey: 'unpaid', invoiceNumber: 'UNPAID', invoiceAmount: 200, invoiceStatus: 'Unpaid', invoiceSentAt: '2026-12-12T00:00:00Z' },
+    ],
+  }, [], null);
+  const visible = customerInvoicesForRegister(job);
+  assert.deepEqual(Array.from(visible, ({ item, receipt }) => [item.key, receipt.status]), [['paid', 'paid'], ['unpaid', 'pending']]);
+  assert.equal(visible[0].receipt.payments[0].requestId, 'payment');
+  assert.equal(earningsRegisterDate(job), '2026-12-13');
+  assert.equal(job.scheduledAt, '2026-12-11T09:00');
 });
 
 test('receipt, payment status, open tracking and QBO result belong to their invoice only', async () => {

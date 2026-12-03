@@ -1,4 +1,6 @@
 import { apptInstantMs, melbourneYmd } from "./scheduling";
+import { activeInspectionBookings } from "./leadBookings";
+import type { Lead } from "@/components/admin/types";
 
 type DatedLead = { id?: string; createdAt?: string; received?: string };
 type ScheduledLead = DatedLead & {
@@ -18,6 +20,17 @@ function visitEndDay(lead: ScheduledLead, field: "inspectionAt" | "jobAt"): stri
     .filter((day): day is string => Boolean(day)).sort().at(-1) || null;
 }
 
+function inspectionSortVisit(lead: Lead, today: string) {
+  const visits = activeInspectionBookings(lead).flatMap(booking => {
+    const start = `${booking.date}T${booking.time}`;
+    const time = apptInstantMs(start);
+    if (!Number.isFinite(time)) return [];
+    const endDay = visitEndDay({ inspectionAt: start, inspectionEndAt: booking.endAt, inspectionWorkSegments: booking.workSegments }, "inspectionAt");
+    return endDay ? [{ time, endDay }] : [];
+  });
+  return visits.find(visit => visit.endDay >= today) || visits.at(-1);
+}
+
 function createdTime(lead: DatedLead): number {
   for (const value of [lead.createdAt, lead.received]) {
     const time = value ? Date.parse(value) : NaN;
@@ -33,25 +46,30 @@ export function newestLeadsFirst<T extends DatedLead>(leads: readonly T[]): T[] 
 }
 
 /** Keep today's visits in the active order through the end of Melbourne's day. */
-export function dashboardLeadsFirst<T extends ScheduledLead>(leads: readonly T[], role: string, now = Date.now()): T[] {
+export function dashboardLeadsFirst<T extends Lead>(leads: readonly T[], role: string, now = Date.now()): T[] {
   const field = role === "inspection" || role === "field" ? "inspectionAt"
     : role === "technician" ? "jobAt" : null;
   if (!field) return newestLeadsFirst(leads);
-  const time = (lead: T) => apptInstantMs(lead.activeBooking?.start || lead[field]);
   const today = melbourneYmd(new Date(now));
-  const group = (lead: T) => {
-    const day = visitEndDay(lead, field);
-    return !day ? 2 : day >= today ? 0 : 1;
-  };
-  return newestLeadsFirst(leads).sort((a, b) => {
-    const ta = time(a), tb = time(b);
-    const ga = group(a), gb = group(b);
-    return ga - gb || (ga === 0 ? ta - tb : ga === 1 ? tb - ta : 0);
-  });
+  return newestLeadsFirst(leads).map(lead => {
+    const visit = field === "inspectionAt" ? inspectionSortVisit(lead, today) : undefined;
+    const day = field === "inspectionAt" ? visit?.endDay : visitEndDay(lead, field);
+    const time = field === "inspectionAt" ? visit?.time ?? 0 : apptInstantMs(lead.activeBooking?.start || lead[field]);
+    return { lead, time, group: !day ? 2 : day >= today ? 0 : 1 };
+  }).sort((a, b) => a.group - b.group || (a.group === 0 ? a.time - b.time : a.group === 1 ? b.time - a.time : 0)).map(entry => entry.lead);
 }
 
 /** An active field visit remains on the work board until completion or date end. */
-export function roleVisitVisibleThroughDay(lead: ScheduledLead, role: string, now = Date.now()): boolean {
-  const day = visitEndDay(lead, role === "technician" ? "jobAt" : "inspectionAt");
-  return !day || day >= melbourneYmd(new Date(now));
+export function roleVisitVisibleThroughDay(lead: Lead, role: string, now = Date.now()): boolean {
+  const today = melbourneYmd(new Date(now));
+  if (role === "inspection" || role === "field") {
+    const visit = inspectionSortVisit(lead, today);
+    return Boolean(visit && visit.endDay >= today);
+  }
+  const day = visitEndDay(lead, "jobAt");
+  return !day || day >= today;
+}
+
+export function hasScheduledInspection(lead: Lead): boolean {
+  return activeInspectionBookings(lead).some(booking => Number.isFinite(apptInstantMs(`${booking.date}T${booking.time}`)));
 }

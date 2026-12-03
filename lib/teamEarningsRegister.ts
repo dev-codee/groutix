@@ -1,9 +1,22 @@
 import { isCancelledEarningsJob, type EarningsJob } from "./teamEarnings";
 import { estimatedEarningsShares } from "./teamEarningsCsv";
+import { melbournePaymentInput } from "./invoicePaymentTime";
 
 export const registerFilters = ["All Jobs", "Booked", "Scheduled", "In Progress", "Completed", "Invoiced", "Paid", "Pending"] as const;
 export type RegisterFilter = typeof registerFilters[number];
 export const earningsShareStatuses = ["Share Distributed", "Share Not Distributed", "Needs Review"] as const;
+
+export function customerInvoicesForRegister(job?: EarningsJob) {
+  const items = job?.invoice?.items || (job?.invoice ? [{ ...job.invoice, key: "primary" }] : []);
+  return items.flatMap((item, index) => {
+    const receipt = job?.receipts?.[index];
+    return receipt && receipt.status !== "unsent" ? [{ item, receipt }] : [];
+  });
+}
+
+export function earningsRegisterDate(job: EarningsJob) {
+  return (job.latestCustomerPaymentAt && melbournePaymentInput(job.latestCustomerPaymentAt).slice(0, 10)) || job.completionDate || job.scheduledAt?.slice(0, 10) || "";
+}
 
 export function earningsShareStatus(job: EarningsJob): typeof earningsShareStatuses[number] {
   if (job.changed) return "Needs Review";
@@ -57,5 +70,5 @@ export function memberPaymentEntries(jobs: EarningsJob[], memberId: string) {
 // Financial records must be visible before unscheduled leads on the first page.
 export function compareRegisterJobs(a: EarningsJob, b: EarningsJob): number {
   return Number(!!b.invoice) - Number(!!a.invoice) || Number(b.changed) - Number(a.changed)
-    || (b.scheduledAt || b.id).localeCompare(a.scheduledAt || a.id);
+    || (b.latestCustomerPaymentAt || b.scheduledAt || b.id).localeCompare(a.latestCustomerPaymentAt || a.scheduledAt || a.id);
 }

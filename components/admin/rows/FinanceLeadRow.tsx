@@ -14,10 +14,9 @@ import { openPaymentReceipt } from "@/components/admin/PaymentReceiptModal";
 
 import { formatLeadBookingTime } from "@/lib/bookingPresentation";
 
-import { useRef, useState } from "react";
 import {
   Phone, Mail, MapPin, MessageSquare, Send,
-  ShieldAlert, ShieldCheck, Check, Eye, DollarSign, X, StickyNote,
+  ShieldAlert, ShieldCheck, Check, Eye, DollarSign, StickyNote,
 } from "lucide-react";
 import { ScopeOfWorkPanel } from "@/components/admin/ScopeOfWorkPanel";
 import { useAdminPageCtx } from "@/components/admin/AdminPageContext";
@@ -63,16 +62,9 @@ export function FinanceLeadRow({ l }: { l: Lead }) {
     ? (l.jobNo.startsWith("JobNo-") ? l.jobNo : `JobNo-${l.jobNo.replace(/^JOB-?/i, "")}`)
     : `JobNo-${l.id.slice(0, 4)}`;
 
-  // ── Payment dialog state ──────────────────────────────────────────────────
-  type PaymentStep = "idle" | "ask_type" | "ask_amount";
-  const [payStep, setPayStep] = useState<PaymentStep>("idle");
-  const [partialAmt, setPartialAmt] = useState<string>("");
-  const paymentSaving = useRef(false);
-
   const quoteTotal = getLeadQuoteTotal(l);
   const invoiceTotal = l.customerInvoiceCount ? (l.customerInvoiceTotal || 0) : l.invoiceAmount ?? (quoteTotal && quoteTotal > 0 ? quoteTotal : (l.quoteAmount && l.quoteAmount > 0 ? l.quoteAmount : null));
   const invoiceTotalFmt = invoiceTotal ? `AUD $${invoiceTotal.toFixed(2)}` : null;
-  const halfAmt = invoiceTotal ? invoiceTotal / 2 : null;
   const amountPaid = l.customerInvoiceCount ? Math.max(0, (l.customerInvoiceTotal || 0) - (l.customerInvoiceOutstanding || 0)) : l.amountPaid ? Number(l.amountPaid) : null;
   const remainingAmt = invoiceTotal && amountPaid !== null ? Math.max(0, invoiceTotal - amountPaid) : null;
 
@@ -93,24 +85,6 @@ export function FinanceLeadRow({ l }: { l: Lead }) {
       ? `Are you sure you want to complete this lead without the remaining payment of AUD $${remainingAmt.toFixed(2)}?`
       : "Are you sure you want to complete this lead without receiving full payment?";
     return window.confirm(msg);
-  }
-
-  async function handlePaymentReceived(type: "full" | "partial", customAmt?: number) {
-    if (l.customerInvoiceCount) { openInvoicePayment(l.id, type); setPayStep("idle"); return; }
-    const isFull = type === "full" || (invoiceTotal !== null && customAmt !== undefined && customAmt >= invoiceTotal);
-    const finalAmt = isFull ? (invoiceTotal ?? customAmt) : customAmt;
-    const updates: Partial<Lead> = {
-      status: isFull ? "Payment Received" : "Payment Pending",
-      paymentType: isFull ? "full" : "partial",
-      amountPaid: finalAmt,
-    };
-    if (paymentSaving.current) return;
-    paymentSaving.current = true;
-    const saved = await updateLeadField(l.id, updates).finally(() => { paymentSaving.current = false; });
-    if (saved === false) { alert("Could not record payment. Ensure this customer has a saved invoice with a valid total, then try again."); return; }
-    if (isFull) openPaymentReceipt(l.id);
-    setPayStep("idle");
-    setPartialAmt("");
   }
 
   const dateTimeDisplay = (() => {
@@ -377,154 +351,33 @@ export function FinanceLeadRow({ l }: { l: Lead }) {
             </div>
             {/* Payment Received — smart button with Full/Partial dialog */}
             <div className="space-y-1">
-              {payStep === "idle" && (
-                <div className="space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => { if (l.customerInvoiceCount) openInvoicePayment(l.id); else setPayStep("ask_type"); }}
-                    className={`py-1.5 px-2 text-center text-xs font-semibold rounded-lg transition-colors truncate min-w-0 h-[34px] flex items-center justify-center w-full cursor-pointer ${paymentType === "partial"
-                        ? "bg-amber-500 hover:bg-amber-600 text-white shadow-2xs"
-                        : paymentType === "full" || isPaymentReceived
-                          ? "bg-blue-600 hover:bg-blue-700 text-white shadow-2xs"
-                          : "border border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200"
-                      }`}
-                  >
-                    {paymentType === "partial"
-                      ? `Part Paid${amountPaid ? ` — AUD $${amountPaid.toFixed(2)}` : ""}`
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => openInvoicePayment(l.id)}
+                  className={`py-1.5 px-2 text-center text-xs font-semibold rounded-lg transition-colors truncate min-w-0 h-[34px] flex items-center justify-center w-full cursor-pointer ${paymentType === "partial"
+                      ? "bg-amber-500 hover:bg-amber-600 text-white shadow-2xs"
                       : paymentType === "full" || isPaymentReceived
-                        ? "Payment Received (Full)"
-                        : "Payment Received"}
-                  </button>
-                  {paymentType === "partial" && remainingAmt !== null && (
-                    <div
-                      className="px-1.5 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-center text-[10px] font-bold text-rose-700 shadow-2xs flex items-center justify-center gap-1 min-w-0"
-                      title={`Invoice: ${invoiceTotalFmt || ""} | Paid: AUD $${(amountPaid || 0).toFixed(2)} | Remaining: AUD $${remainingAmt.toFixed(2)}`}
-                    >
-                      <span className="text-slate-600 font-semibold text-[9.5px]">Remaining:</span>
-                      <span className="font-bold text-rose-700">AUD ${remainingAmt.toFixed(2)}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {payStep === "ask_type" && (
-                <div className="rounded-xl border border-blue-200/70 bg-blue-50/60 p-2.5 space-y-2 shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-blue-800 uppercase tracking-wider">Payment Received?</span>
-                    <button type="button" onClick={() => setPayStep("idle")} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  {invoiceTotalFmt && (
-                    <div className="text-[10px] font-semibold text-slate-600 text-center">
-                      Invoice Total: <span className="font-bold text-blue-700">{invoiceTotalFmt}</span>
-                      {amountPaid !== null && amountPaid > 0 && (
-                        <div className="text-[9.5px] text-amber-800 mt-0.5">
-                          Paid so far: <b>AUD ${amountPaid.toFixed(2)}</b>
-                          {remainingAmt !== null && (
-                            <span> | Remaining: <b className="text-rose-700">AUD ${remainingAmt.toFixed(2)}</b></span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handlePaymentReceived("full")}
-                      className="py-1.5 px-2 rounded-lg text-[11px] font-black bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer text-center"
-                    >
-                      ✅ {amountPaid && amountPaid > 0 && remainingAmt !== null && remainingAmt > 0 ? "Pay Remaining" : "Full"}
-                      <div className="text-[9px] font-semibold opacity-80">
-                        {remainingAmt !== null && remainingAmt > 0 ? `AUD $${remainingAmt.toFixed(2)}` : invoiceTotalFmt || "Full"}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPayStep("ask_amount")}
-                      className="py-1.5 px-2 rounded-lg text-[11px] font-black bg-amber-500 hover:bg-amber-600 text-white transition-colors cursor-pointer text-center"
-                    >
-                      ⚡ {amountPaid && amountPaid > 0 ? "+ Add Further" : "Partial"}
-                      <div className="text-[9px] font-semibold opacity-80">
-                        {amountPaid && amountPaid > 0 && remainingAmt ? `e.g. $${(remainingAmt / 2).toFixed(2)}` : halfAmt ? `e.g. $${halfAmt.toFixed(2)}` : "Custom"}
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {payStep === "ask_amount" && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 p-2.5 space-y-2 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-amber-700 uppercase tracking-wider">
-                      {amountPaid && amountPaid > 0 ? "Add Payment Amount (AUD)" : "Amount Received (AUD)"}
-                    </span>
-                    <button type="button" onClick={() => { if (l.customerInvoiceCount) openInvoicePayment(l.id); else setPayStep("ask_type"); }} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  {amountPaid !== null && amountPaid > 0 && (
-                    <div className="text-[10px] font-medium text-slate-600 bg-white/80 p-1.5 rounded border border-amber-200">
-                      Already paid: <b className="text-emerald-700">AUD ${amountPaid.toFixed(2)}</b>
-                      {remainingAmt !== null && (
-                        <span> • Remaining: <b className="text-rose-700">AUD ${remainingAmt.toFixed(2)}</b></span>
-                      )}
-                    </div>
-                  )}
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder={amountPaid && remainingAmt ? remainingAmt.toFixed(2) : halfAmt ? halfAmt.toFixed(2) : "0.00"}
-                    value={partialAmt}
-                    onChange={(e) => setPartialAmt(e.target.value)}
-                    className="w-full text-xs font-bold border border-amber-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white"
-                    autoFocus
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && partialAmt && !isNaN(parseFloat(partialAmt))) {
-                        const entered = parseFloat(partialAmt);
-                        const newTotal = (amountPaid || 0) + entered;
-                        handlePaymentReceived("partial", newTotal);
-                      }
-                    }}
-                  />
-                  {partialAmt && !isNaN(parseFloat(partialAmt)) && (
-                    <div className="text-[10.5px] font-bold text-slate-700 bg-amber-100/60 p-1.5 rounded border border-amber-200/80">
-                      {amountPaid && amountPaid > 0 ? (
-                        <>
-                          New Total Paid: <span className="text-emerald-700 font-black">AUD ${((amountPaid || 0) + parseFloat(partialAmt)).toFixed(2)}</span>
-                          {invoiceTotal && (
-                            <span className="text-slate-500 font-semibold block text-[9.5px]">
-                              Remaining: AUD ${Math.max(0, invoiceTotal - ((amountPaid || 0) + parseFloat(partialAmt))).toFixed(2)}
-                            </span>
-                          )}
-                        </>
-                      ) : (
-                        invoiceTotal && (
-                          <span className="text-slate-500 font-semibold block text-[9.5px]">
-                            Remaining: AUD ${Math.max(0, invoiceTotal - parseFloat(partialAmt)).toFixed(2)}
-                          </span>
-                        )
-                      )}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    disabled={!partialAmt || isNaN(parseFloat(partialAmt))}
-                    onClick={() => {
-                      const entered = parseFloat(partialAmt);
-                      const newTotal = (amountPaid || 0) + entered;
-                      handlePaymentReceived("partial", newTotal);
-                    }}
-                    className="w-full py-1.5 rounded-lg text-[11px] font-black bg-amber-500 hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors cursor-pointer shadow-xs"
+                        ? "bg-blue-600 hover:bg-blue-700 text-white shadow-2xs"
+                        : "border border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                >
+                  {paymentType === "partial"
+                    ? `Part Paid${amountPaid ? ` — AUD $${amountPaid.toFixed(2)}` : ""}`
+                    : paymentType === "full" || isPaymentReceived
+                      ? "Payment Received (Full)"
+                      : "Payment Received"}
+                </button>
+                {paymentType === "partial" && remainingAmt !== null && (
+                  <div
+                    className="px-1.5 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-center text-[10px] font-bold text-rose-700 shadow-2xs flex items-center justify-center gap-1 min-w-0"
+                    title={`Invoice: ${invoiceTotalFmt || ""} | Paid: AUD $${(amountPaid || 0).toFixed(2)} | Remaining: AUD $${remainingAmt.toFixed(2)}`}
                   >
-                    {amountPaid && amountPaid > 0
-                      ? `Confirm Add AUD $${parseFloat(partialAmt || "0").toFixed(2)}`
-                      : `Confirm Partial Payment (AUD $${parseFloat(partialAmt || "0").toFixed(2)})`}
-                  </button>
-                </div>
-              )}
-
+                    <span className="text-slate-600 font-semibold text-[9.5px]">Remaining:</span>
+                    <span className="font-bold text-rose-700">AUD ${remainingAmt.toFixed(2)}</span>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="space-y-1">
               <SendInvoiceToQuickBooksButton lead={l} onChooseInvoice={openInvoiceModal} />

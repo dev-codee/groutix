@@ -234,6 +234,8 @@ export interface SubmissionDoc {
   sourceQuoteId?: string;
   sourceQuoteNumber?: string;
   invoiceSentAt?: string; // ISO time the invoice was emailed to the customer
+  invoiceIssueAttempted?: boolean;
+  invoiceReceivedAt?: string;
   invoiceOpenedAt?: string; // ISO time the customer first opened the invoice email
   invoiceStatus?: string; // "Paid" | "Unpaid"
   // QuickBooks Online sync outcome for the emailed invoice. Sync failures

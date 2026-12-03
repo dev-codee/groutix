@@ -29,7 +29,7 @@ test("equal timestamps have deterministic pagination and invalid dates fall back
   assert.deepEqual(ids(refreshed), ids(first));
 });
 
-const { dashboardLeadsFirst, roleVisitVisibleThroughDay } = loadTs("lib/leadOrder.ts");
+const { dashboardLeadsFirst, hasScheduledInspection, roleVisitVisibleThroughDay } = loadTs("lib/leadOrder.ts");
 
 test("inspection queues keep today's started visits ahead of older visits", () => {
   const leads = [
@@ -60,6 +60,22 @@ test("started field visits stay visible until Melbourne date end", () => {
   const multiDay = { jobAt: "2026-10-27T08:00", jobWorkSegments: [{ date: "2026-10-27" }, { date: "2026-10-28" }] };
   assert.equal(roleVisitVisibleThroughDay(multiDay, "technician", nextDay), true);
   assert.equal(roleVisitVisibleThroughDay(multiDay, "technician", Date.parse("2026-10-29T00:00:00+11:00")), false);
+});
+
+test("inspector queues sort by the active replacement visit and recognise booked statuses without an appointment", () => {
+  const ghost = { id: "unscheduled", status: "Inspection Booked", createdAt: "2026-11-26T23:05:00Z", inspectionAt: "", bookings: [] };
+  const replacement = { id: "replacement", status: "Inspection Booked", inspectionAt: "2026-12-05T11:00", primaryInspectionBookingId: "old",
+    bookings: [{ bookingId: "old", type: "inspection", date: "2026-12-05", time: "11:00", status: "Cancelled" },
+      { bookingId: "new", type: "inspection", date: "2026-12-04", time: "15:00", status: "Inspection Booked" }] };
+  const other = { id: "other", status: "Inspection Booked", inspectionAt: "2026-12-04T16:00" };
+  const now = Date.parse("2026-12-04T10:00:00+11:00");
+  for (const role of ["inspection", "field"]) {
+    assert.deepEqual(ids(dashboardLeadsFirst([ghost, other, replacement], role, now)), ["replacement", "other", "unscheduled"]);
+    assert.equal(roleVisitVisibleThroughDay(replacement, role, now), true);
+    assert.equal(roleVisitVisibleThroughDay(ghost, role, now), false);
+  }
+  assert.equal(hasScheduledInspection(ghost), false);
+  assert.equal(hasScheduledInspection(replacement), true);
 });
 
 test("technician queues use the individual visit time and other dashboards remain newest first", () => {

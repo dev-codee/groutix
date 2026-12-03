@@ -162,6 +162,8 @@ export interface Lead {
   sourceQuoteId?: string;
   sourceQuoteNumber?: string;
   invoiceSentAt?: string;
+  invoiceIssueAttempted?: boolean;
+  invoiceReceivedAt?: string;
   invoiceStatus?: string;
   invoiceOpenedAt?: string;
   qboCustomerId?: string;

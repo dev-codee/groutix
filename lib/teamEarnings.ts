@@ -12,7 +12,7 @@ export interface EarningsMember {
 }
 export interface EarningsShare { memberId: string; name: string; rateBps: number; fixedAmountCents?: number; earnedCents: number; paidCents: number }
 export interface EarningsInvoice { key?: string; number: string; totalCents: number; gstBps: number; baseCents: number; items?: EarningsInvoice[] }
-type InvoiceSource = Pick<Lead, "invoiceNumber" | "invoiceAmount" | "invoiceDraft" | "invoiceStatus" | "invoiceSentAt" | "paymentType" | "amountPaid" | "paymentReceipt">;
+type InvoiceSource = Pick<Lead, "invoiceNumber" | "invoiceAmount" | "invoiceDraft" | "invoiceStatus" | "invoiceSentAt" | "paymentType" | "amountPaid" | "paymentReceipt" | "invoicePayments" | "invoiceReceivedAt">;
 export type EarningsSourceLead = Lead & { earningsInvoices?: (InvoiceSource & { earningsKey?: string })[] };
 export interface EarningsInvoiceAllocation { invoiceKey: string; shares: EarningsShare[]; poolBps?: number }
 export interface EarningsLedger {
@@ -24,7 +24,9 @@ export interface EarningsLedger {
 export interface EarningsJob {
   id: string; jobLabel: string; customer: string; service: string; status: string;
   scheduledAt?: string;
-  receipts?: { number: string; totalCents: number; paidCents: number; remainingCents: number; status: "paid" | "partial" | "pending" | "unsent"; sentAt?: string }[];
+  receipts?: { number: string; totalCents: number; paidCents: number; remainingCents: number; status: "paid" | "partial" | "pending" | "unsent"; sentAt?: string;
+    payments?: { requestId?: string; amountCents: number; receivedAt?: string }[] }[];
+  latestCustomerPaymentAt?: string;
   assignedIds: string[]; assignedNames: string[]; completedVisits: number; totalVisits: number;
   workVisits: { type: "inspection" | "job"; memberId?: string; name: string; date: string; status: string; daysDone: number; daysPlanned: number }[];
   memberWork: { memberId: string; completedVisits: number; totalVisits: number; daysDone: number; daysPlanned: number }[];
@@ -198,8 +200,13 @@ export function earningsJob(lead: EarningsSourceLead, members: EarningsMember[],
     const balanceSource = { ...source, invoiceStatus: source.invoiceStatus || (source.paymentType === "full" ? "Paid" : undefined) };
     const balance = invoiceBalance(balanceSource);
     const status = invoicePaymentStatus(balanceSource);
-    return { number: source.invoiceNumber!, ...balance, status, sentAt: source.invoiceSentAt };
+    const payments = source.invoicePayments?.length
+      ? source.invoicePayments.map(({ requestId, amountCents, receivedAt }) => ({ requestId, amountCents, receivedAt }))
+      : balance.paidCents ? [{ amountCents: balance.paidCents, receivedAt: source.invoiceReceivedAt || source.paymentReceipt?.receivedAt }] : [];
+    return { number: source.invoiceNumber!, ...balance, status, sentAt: source.invoiceSentAt, payments };
   });
+  const latestCustomerPaymentAt = receipts.flatMap(receipt => receipt.payments.flatMap(payment =>
+    payment.receivedAt && Number.isFinite(Date.parse(payment.receivedAt)) ? [new Date(payment.receivedAt).toISOString()] : [])).sort().at(-1);
   const invoicePaid = receipts.length > 0 && receipts.every(receipt => receipt.status === "paid");
   const paymentStatus = !invoice ? "no_invoice" : invoicePaid ? "paid" : receipts.some(receipt => receipt.paidCents > 0) ? "partial" : receipts.some(receipt => receipt.status === "pending") ? "pending" : "unsent";
   const completionDate = ledger?.completionDate || earningsCompletionDate(lead);
@@ -217,7 +224,7 @@ export function earningsJob(lead: EarningsSourceLead, members: EarningsMember[],
     assignedIds: [...new Set(assignments.map(m => m.id))], assignedNames: [...new Set([lead.assigned, lead.technician, ...assignments.map(m => m.name), ...visits.map(b => b.technician)].filter((s): s is string => !!s))],
     workVisits, memberWork: [...memberWork.values()], completedVisits: visits.filter(b => b.status === "Job Done").length, totalVisits: visits.length,
     daysDone: visits.length ? visits.reduce((sum, b) => sum + safeDays(b.jobDaysDone), 0) : safeDays(lead.jobDaysDone), daysPlanned: visits.length ? visits.reduce((sum, b) => sum + safeDays(b.jobTotalDays), 0) : safeDays(lead.jobTotalDays),
-    invoice, invoicePaid, paymentStatus, eligible: !unavailableReason, unavailableReason, ledger,
+    invoice, invoicePaid, paymentStatus, latestCustomerPaymentAt, eligible: !unavailableReason, unavailableReason, ledger,
     completionDate, defaultShares, expenses: [],
     changed: ledger?.status === "approved" && (!sameEarningsInvoice(ledger.invoice, invoice) || !!unavailableReason) || false };
 }

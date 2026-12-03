@@ -1,6 +1,6 @@
 import { invoiceChanges } from "@/lib/invoiceDraft";
 import { NextRequest, NextResponse } from "next/server";
-import { getInvoiceSubmission as getSubmission, updateInvoiceSubmission as updateSubmission, appendInvoiceActivity as appendActivity } from "@/lib/customerInvoices";
+import { getInvoiceSubmission as getSubmission, updateInvoiceSubmission as updateSubmission, appendInvoiceActivity as appendActivity, markCustomerInvoiceIssueAttempt } from "@/lib/customerInvoices";
 import { verifyRequestSession } from "@/lib/adminAuth";
 import { sendEmail, isEmailConfigured, wrapEmailHtml, getEmailLogoUrl, type EmailAttachment } from "@/lib/email";
 import { buildQuotePdfBase64 } from "@/lib/quotePdf";
@@ -182,6 +182,9 @@ export async function POST(req: NextRequest) {
 
   const logoUrl = await getEmailLogoUrl();
   try {
+    if (lead.invoiceParentId && !await markCustomerInvoiceIssueAttempt(body.id)) {
+      return NextResponse.json({ error: "This invoice draft no longer exists. Reopen Manage Invoices." }, { status: 409 });
+    }
     await sendEmail({
       toEmail: lead.email,
       fromName: FROM_NAME,

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Lead } from "./types";
 import { invoiceBalance } from "@/lib/invoiceBalance";
+import { melbournePaymentInput } from "@/lib/invoicePaymentTime";
 import { openPaymentReceipt } from "./PaymentReceiptModal";
 const EVENT = "groutix-record-invoice-payment";
 export function openInvoicePayment(customerId: string, type: "full" | "partial" = "full", invoiceId?: string) {
@@ -14,6 +15,7 @@ export function InvoicePaymentModal({ onChanged }: { onChanged: (parent?: Lead) 
   const [invoiceId, setInvoiceId] = useState("");
   const [type, setType] = useState<"full" | "partial">("full");
   const [amount, setAmount] = useState("");
+  const [receivedAtLocal, setReceivedAtLocal] = useState("");
   const [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
   const [error, setError] = useState(""), [notice, setNotice] = useState("");
   const pending = useRef(false), paymentRequest = useRef<{ signature: string; id: string } | null>(null);
@@ -22,6 +24,7 @@ export function InvoicePaymentModal({ onChanged }: { onChanged: (parent?: Lead) 
       if (pending.current) return;
       const detail = (event as CustomEvent<{ customerId: string; type: "full" | "partial"; invoiceId?: string }>).detail;
       setLoading(true); setRequest(detail); setType(detail.type); setInvoiceId(""); setAmount(""); setInvoices([]); setError(""); setNotice(""); paymentRequest.current = null;
+      setReceivedAtLocal(melbournePaymentInput());
     };
     window.addEventListener(EVENT, open);
     return () => window.removeEventListener(EVENT, open);
@@ -43,10 +46,10 @@ export function InvoicePaymentModal({ onChanged }: { onChanged: (parent?: Lead) 
   const selected = invoices.find(invoice => invoice.id === invoiceId);
   const balance = selected ? invoiceBalance(selected) : null;
   async function save() {
-    if (!selected || !balance || pending.current || !balance.remainingCents) return;
+    if (!selected || !balance || pending.current || !balance.remainingCents || !receivedAtLocal) return;
     const additional = type === "partial" ? Number(amount) : undefined;
     if (type === "partial" && (!Number.isFinite(additional) || !additional || additional <= 0 || Math.round(additional * 100) > balance.remainingCents)) { setError("Enter the amount received, up to the remaining balance."); return; }
-    const body = { id: selected.id, type, ...(additional !== undefined ? { amount: additional } : {}), expectedPaidCents: balance.paidCents };
+    const body = { id: selected.id, type, ...(additional !== undefined ? { amount: additional } : {}), expectedPaidCents: balance.paidCents, receivedAtLocal };
     const signature = JSON.stringify(body);
     if (paymentRequest.current?.signature !== signature) paymentRequest.current = { signature, id: crypto.randomUUID() };
     pending.current = true; setBusy(true); setError(""); setNotice("");
@@ -75,7 +78,8 @@ export function InvoicePaymentModal({ onChanged }: { onChanged: (parent?: Lead) 
           <p className="text-sm">{selected.name} · Total {money(balance.totalCents)} · Received {money(balance.paidCents)} · Remaining <strong>{money(balance.remainingCents)}</strong></p>
           <div className="flex gap-2"><button type="button" disabled={busy} onClick={() => setType("full")} className={`rounded-lg border px-3 py-2 ${type === "full" ? "bg-teal-700 text-white" : ""}`}>Full / pay remaining</button><button type="button" disabled={busy} onClick={() => setType("partial")} className={`rounded-lg border px-3 py-2 ${type === "partial" ? "bg-teal-700 text-white" : ""}`}>Partial payment</button></div>
           {type === "partial" && <label className="block space-y-1 text-sm font-semibold">Amount received now (AUD)<input className="w-full rounded-lg border p-2" type="number" min="0.01" max={balance.remainingCents / 100} step="0.01" value={amount} disabled={busy} onChange={event => setAmount(event.target.value)} /></label>}
-          <button type="button" onClick={() => void save()} disabled={busy || !balance.remainingCents || (type === "partial" && !amount)} className="w-full rounded-lg bg-teal-700 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Recording payment…" : type === "full" ? `Record ${money(balance.remainingCents)} received` : "Record partial payment"}</button>
+          <label className="block space-y-1 text-sm font-semibold">Received date and time (Melbourne)<input type="datetime-local" className="w-full rounded-lg border p-2" value={receivedAtLocal} required disabled={busy} onChange={event => setReceivedAtLocal(event.target.value)} /></label>
+          <button type="button" onClick={() => void save()} disabled={busy || !balance.remainingCents || !receivedAtLocal || (type === "partial" && !amount)} className="w-full rounded-lg bg-teal-700 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy ? "Recording payment…" : type === "full" ? `Record ${money(balance.remainingCents)} received` : "Record partial payment"}</button>
         </>}
       </>}
       {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}

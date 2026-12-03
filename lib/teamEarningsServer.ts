@@ -11,6 +11,7 @@ type PaymentDoc = Omit<EarningsPayment, "id"> & { _id: string; leadId: string };
 type EventDoc = Omit<EarningsEvent, "id"> & { _id: string; leadId: string; requestHash: string; snapshot: LedgerDoc };
 type ExpenseDoc = { _id: string; version: number; items: EarningsExpense[] };
 const leadProjection = { name: 1, jobNo: 1, service: 1, status: 1, type: 1, createdAt: 1, assigned: 1, technician: 1, technicianId: 1, technicianUsername: 1, inspectorId: 1, inspectorUsername: 1, jobAt: 1, inspectionAt: 1, jobTotalDays: 1, jobDaysDone: 1, invoiceAmount: 1, invoiceNumber: 1, "invoiceDraft.gst": 1, invoiceStatus: 1, invoiceSentAt: 1, paymentType: 1, amountPaid: 1, "paymentReceipt.total": 1, primaryJobBookingId: 1, primaryInspectionBookingId: 1, jobEndAt: 1, inspectionEndAt: 1, jobWorkSegments: 1, inspectionWorkSegments: 1 };
+const paymentDateProjection = { "invoicePayments.requestId": 1, "invoicePayments.amountCents": 1, "invoicePayments.receivedAt": 1, invoiceReceivedAt: 1, "paymentReceipt.receivedAt": 1 };
 let indexes: Promise<unknown> | undefined;
 async function collections() {
   const db = await getDb();
@@ -76,7 +77,7 @@ function missingLead(ledger: EarningsLedger): Lead {
 }
 export async function listTeamEarnings(): Promise<EarningsData> {
   const { db, ledgers, payments, expenses } = await collections();
-  const [roster, docs, sources, visits, invoices, settings, paymentDocs, expenseDocs] = await Promise.all([listEarningsMembers(), ledgers.find({}).toArray(), db.collection("submissions").find({}, { projection: leadProjection }).toArray(), db.collection("bookings").find({}).toArray(), db.collection("customer_invoices").find({}).sort({ _id: 1 }).toArray(), getTeamEarningsSettings(), payments.find({}).sort({ createdAt: -1 }).toArray(), expenses.find({}).toArray()]);
+  const [roster, docs, sources, visits, invoices, settings, paymentDocs, expenseDocs] = await Promise.all([listEarningsMembers(), ledgers.find({}).toArray(), db.collection("submissions").find({}, { projection: { ...leadProjection, ...paymentDateProjection } }).toArray(), db.collection("bookings").find({}).toArray(), db.collection("customer_invoices").find({}).sort({ _id: 1 }).toArray(), getTeamEarningsSettings(), payments.find({}).sort({ createdAt: -1 }).toArray(), expenses.find({}).toArray()]);
   const byLead = new Map<string, typeof visits>();
   for (const visit of visits) { const rows = byLead.get(visit.leadId) || []; rows.push(visit); byLead.set(visit.leadId, rows); }
   const invoicesByLead = new Map<string, typeof invoices>();

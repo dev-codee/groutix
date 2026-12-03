@@ -6,6 +6,7 @@ import { listCustomerQuotes } from "./customerQuotes";
 import { invoiceDraftForLead, invoiceChanges } from "./invoiceDraft";
 import { computeQuoteTotals } from "./quotePdf";
 import { receiptFromInvoice } from "./paymentReceipt";
+import { canDeleteInvoiceDraft } from "./invoiceDeletion";
 
 // References keep existing invoice endpoints compatible without confusing a quote
 // reference with an invoice reference. Mongo's unique _id makes creation idempotent.
@@ -19,15 +20,16 @@ interface CustomerInvoice {
   sourceQuoteSnapshot: Record<string, unknown>;
   values: Partial<SubmissionDoc>;
   createdAt: string;
+  issueAttempted?: boolean;
 }
 async function collection() { return (await getDb()).collection<CustomerInvoice>("customer_invoices"); }
-const invoiceFields = ["invoiceDraft", "invoiceAmount", "invoiceNumber", "invoiceSentAt", "invoiceOpenedAt", "invoiceStatus", "qboInvoiceId", "qboSyncedAt", "qboError", "qboErrorAt", "paymentReceipt", "receiptSentAt", "amountPaid", "paymentType", "invoicePayments", "invoicePaymentVersion"] as const;
+const invoiceFields = ["invoiceDraft", "invoiceAmount", "invoiceNumber", "invoiceSentAt", "invoiceOpenedAt", "invoiceStatus", "qboInvoiceId", "qboSyncedAt", "qboError", "qboErrorAt", "paymentReceipt", "receiptSentAt", "amountPaid", "paymentType", "invoicePayments", "invoicePaymentVersion", "invoiceReceivedAt"] as const;
 
 function invoiceView(lead: SubmissionJSON, doc: CustomerInvoice): SubmissionJSON {
   const base = { ...lead };
   for (const field of invoiceFields) delete base[field];
   const invoice = { ...base, ...doc.values, invoiceNumber: invoiceNumberForJob({ ...lead, ...doc.values }), id: doc._id, sourceQuoteId: doc.sourceQuoteId, sourceQuoteNumber: quoteNumberForJob({ ...lead, quoteNumber: doc.sourceQuoteNumber }),
-    invoiceParentId: doc.leadId, createdAt: lead.createdAt, status: invoiceBalance(doc.values).remainingCents === 0 && !!doc.values.invoiceAmount ? "Payment Received"
+    invoiceParentId: doc.leadId, invoiceIssueAttempted: doc.issueAttempted, createdAt: lead.createdAt, status: invoiceBalance(doc.values).remainingCents === 0 && !!doc.values.invoiceAmount ? "Payment Received"
       : Number(doc.values.amountPaid) > 0 ? "Payment Pending" : doc.values.invoiceSentAt ? "Payment Pending" : "Job Done" };
   if (invoice.invoiceDraft) invoice.invoiceDraft = invoiceDraftForLead(invoice);
   return invoice;
@@ -91,6 +93,31 @@ export async function createQuoteInvoice(leadId: string, quoteId: string): Promi
   if (!saved) throw new Error("Could not create the invoice.");
   await refreshInvoiceSummary(leadId);
   return invoiceView(lead, saved);
+}
+
+/** Record the attempt before contacting an external system. A failed local save
+ * can leave a real invoice outside the CRM, so the attempt blocks deletion. */
+export async function markCustomerInvoiceIssueAttempt(id: string): Promise<boolean> {
+  const result = await (await collection()).updateOne({ _id: id, leadId: invoiceLeadId(id) }, { $set: { issueAttempted: true } });
+  return result.matchedCount > 0;
+}
+
+export async function deleteCustomerInvoiceDraft(leadId: string, id: string, actor: string) {
+  if (!id.startsWith(`${leadId}~invoice~`)) return "missing";
+  const col = await collection();
+  const doc = await col.findOne({ _id: id, leadId });
+  if (!doc) return "missing";
+  if (!canDeleteInvoiceDraft({ ...doc.values, invoiceParentId: leadId, invoiceIssueAttempted: doc.issueAttempted })) return "protected";
+
+  const guardedFields = ["invoiceSentAt", "invoiceOpenedAt", "qboInvoiceId", "qboSyncedAt", "qboErrorAt", "invoiceStatus", "amountPaid", "paymentType",
+    "paymentReceipt", "receiptSentAt", "invoicePayments", "invoicePaymentVersion"] as const;
+  const unchanged = Object.fromEntries(guardedFields.map(field => [`values.${field}`, doc.values[field] === undefined ? { $exists: false } : doc.values[field]]));
+  const deleted = await col.deleteOne({ _id: id, leadId, issueAttempted: doc.issueAttempted ?? { $exists: false }, ...unchanged });
+  if (!deleted.deletedCount) return "protected";
+
+  await refreshInvoiceSummary(leadId);
+  await appendInvoiceActivity(id, { time: new Date().toISOString(), actor, action: "Invoice draft deleted", detail: doc.sourceQuoteNumber || doc.sourceQuoteId });
+  return "deleted";
 }
 export async function updateInvoiceSubmission(id: string, updates: Partial<SubmissionDoc>): Promise<boolean> {
   let editSnapshot: SubmissionJSON | null = null;
