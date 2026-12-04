@@ -78,6 +78,23 @@ test("long unbroken text wraps within the description column", async () => {
   assert.ok(lines.every(call => call.font.widthOfTextAtSize(call.text, call.size) <= 298.28 + 0.01));
 });
 
+test("quote PDF keeps work details that share wording with the item title", async () => {
+  const { buildQuotePdfBase64, pages } = fixture();
+  const base64 = await buildQuotePdfBase64({ quoteNumber: "SEALER-TEST", date: "4 Dec 2026", items: [
+    { service: "-PENETRATING SEALER-", scope: "-SEALER-\n• Apply penetrating sealer to grout in shower.\n• This protects against water and oil based stains and can last up to 15 years", price: 100 },
+    { service: "Floor sealing", scope: "  FLOOR  SEALING ", description: "Floor sealing\n• Seal all grout joints.", price: 80 },
+    { service: "Shower and floor preparation", scope: "Floor preparation", price: 20 },
+  ], subtotal: 200, gst: 20, total: 220 });
+
+  const details = pages.flat().filter(call => call.size === 7.5).map(call => call.text).join(" ");
+  assert.match(details, /Apply penetrating sealer to grout in shower\./);
+  assert.match(details, /This protects against water and oil based stains and can last up to 15 years/);
+  assert.match(details, /Seal all grout joints\./);
+  assert.match(details, /Floor preparation/);
+  assert.doesNotMatch(details, /FLOOR SEALING/);
+  if (process.env.QUOTE_PDF_PREVIEW_DIR) fs.writeFileSync(`${process.env.QUOTE_PDF_PREVIEW_DIR}/sealer.pdf`, Buffer.from(base64, "base64"));
+});
+
 for (const docType of ["quote", "scope"]) {
   test(`${docType}: a long row that fits a fresh page uses the current page before continuing`, async () => {
     const { buildQuotePdfBase64, pages } = fixture();

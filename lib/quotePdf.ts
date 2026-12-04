@@ -405,26 +405,17 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
     ? input.items
     : [{ service: "Regrouting & waterproof resealing", price: input.subtotal, qty: 1 }];
 
-  const normText = (s: string) =>
-    s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-
-  const isRedundant = (label: string, candidate: string): boolean => {
-    if (!candidate || candidate === label) return true;
-    const nl = normText(label);
-    const nc = normText(candidate);
-    return !nc || nl.includes(nc) || nc.includes(nl);
-  };
+  const normalizeTitle = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
 
   for (const [itemIndex, it] of items.entries()) {
-    const label = cleanPdfText(it.service || it.description || "").trim() || "Regrouting & waterproof resealing";
+    const title = (it.service || it.description || "").trim();
+    const label = cleanPdfText(title).trim() || "Regrouting & waterproof resealing";
     const descMaxWidth = isScopeDoc ? colQtyRight - colDescX - 35 : colQtyRight - colDescX - 15;
     const descLines = wrapLines(label, bold, 9, descMaxWidth).filter(Boolean);
 
-    const rawScope = !isRedundant(label, it.scope || "")
-      ? it.scope!
-      : !isRedundant(label, it.description || "")
-      ? it.description!
-      : "";
+    const titleKey = normalizeTitle(title);
+    const rawScope = [it.scope?.trim(), it.description?.trim()]
+      .find(text => text && normalizeTitle(text) !== titleKey);
     const scopeLines = rawScope
       ? wrapScopeLines(rawScope, font, 7.5, descMaxWidth)
       : [];
