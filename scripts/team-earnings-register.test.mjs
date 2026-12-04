@@ -41,6 +41,12 @@ test('selected job exposes team shares and direct worker payment form inline', (
   const paidShareInput = html.match(/<input[^>]*aria-label="Share value 1"[^>]*>/)?.[0];
   assert.ok(paidShareInput, 'an approved share with a partial payment is still editable');
   assert.doesNotMatch(paidShareInput, /\b(?:max|disabled|readonly)(?:=|\s|\/)/);
+  const poolInput = html.match(/<input[^>]*aria-label="Total team pool percentage"[^>]*>/)?.[0];
+  assert.ok(poolInput);
+  assert.doesNotMatch(poolInput, /\bmax=/);
+  const remove = html.match(/<button[^>]*aria-label="Remove share 1"[^>]*>/)?.[0];
+  assert.ok(remove);
+  assert.doesNotMatch(remove, /\bdisabled(?:=|\s|>)/);
   assert.match(html, /Save share changes/);
 });
 test('failed refresh hides stale balances and exposes retry', () => {

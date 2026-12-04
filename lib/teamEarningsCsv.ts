@@ -1,6 +1,6 @@
-import { applyDailyEarningsCaps, calculateEarnings, sumInvoiceShares, type EarningsJob } from "./teamEarnings";
+import { applyDailyEarningsCaps, calculateEarnings, earningsPaymentBalance, sumInvoiceShares, type EarningsJob } from "./teamEarnings";
 
-export const earningsStatus = (job: EarningsJob) => job.changed ? "Needs review" : job.ledger?.status === "approved" ? job.ledger.shares.every(share => share.paidCents === share.earnedCents) ? "Settled" : "Approved" : job.ledger ? "Draft" : "Not configured";
+export const earningsStatus = (job: EarningsJob) => job.changed ? "Needs review" : job.ledger?.status === "approved" ? earningsPaymentBalance(job.ledger).due === 0 ? "Settled" : "Approved" : job.ledger ? "Draft" : "Not configured";
 export function estimatedEarningsShares(job: EarningsJob) {
   if (job.ledger?.status === "approved") return job.ledger.shares;
   if (job.ledger?.invoiceShares?.length) {
@@ -35,20 +35,20 @@ export function earningsJobsCsv(jobs: EarningsJob[]): string {
       const paid = approved ? shares.reduce((sum, share) => sum + share.paidCents, 0) : 0;
       return [job.jobLabel, job.customer, job.status, job.service, job.assignedNames.join("; "), job.completedVisits, job.totalVisits,
         job.daysDone, job.daysPlanned, job.invoice?.number || "", job.invoice ? amount(job.invoice.totalCents) : "", job.invoicePaid ? "Yes" : "No",
-        earningsStatus(job), amount(approved ? 0 : total), amount(approved ? total : 0), amount(paid), amount(approved ? total - paid : 0),
-        job.ledger?.invoiceShares?.length ? job.ledger.invoiceShares.map(allocation => `${(job.invoice?.items || [job.invoice]).find(item => item?.key === allocation.invoiceKey)?.number || allocation.invoiceKey}: ${allocation.shares.map(share => `${share.name} ${share.fixedAmountCents !== undefined ? `AUD ${amount(share.fixedAmountCents)} fixed` : `${share.rateBps / 100}%`}`).join(", ")}`).join("; ") : shares.map(share => `${share.name}: ${share.fixedAmountCents !== undefined ? `AUD ${amount(share.fixedAmountCents)} fixed` : `${share.rateBps / 100}%`}`).join("; "), amount((job.receipts || []).reduce((sum, receipt) => sum + receipt.paidCents, 0)), amount((job.receipts || []).reduce((sum, receipt) => sum + receipt.remainingCents, 0)), job.scheduledAt || ""];
+        earningsStatus(job), amount(approved ? 0 : total), amount(approved ? total : 0), amount(paid), amount(earningsPaymentBalance(job.ledger).due),
+        job.ledger?.invoiceShares?.length ? job.ledger.invoiceShares.map(allocation => `${(job.invoice?.items || [job.invoice]).find(item => item?.key === allocation.invoiceKey)?.number || allocation.invoiceKey}: ${allocation.shares.filter(share => !share.paidOnly).map(share => `${share.name} ${share.fixedAmountCents !== undefined ? `AUD ${amount(share.fixedAmountCents)} fixed` : `${share.rateBps / 100}%`}`).join(", ")}`).join("; ") : shares.filter(share => !share.paidOnly).map(share => `${share.name}: ${share.fixedAmountCents !== undefined ? `AUD ${amount(share.fixedAmountCents)} fixed` : `${share.rateBps / 100}%`}`).join("; "), amount((job.receipts || []).reduce((sum, receipt) => sum + receipt.paidCents, 0)), amount((job.receipts || []).reduce((sum, receipt) => sum + receipt.remainingCents, 0)), job.scheduledAt || ""];
     }),
   ]);
 }
 
 interface MemberBalanceRow {
   name: string; role: string; active: boolean; assigned: number; visits: number; days: number;
-  estimated: number; earned: number; paid: number;
+  estimated: number; earned: number; paid: number; due?: number;
 }
 export function earningsMembersCsv(members: MemberBalanceRow[]): string {
   return csv([
     ["Member", "Role", "Active", "Assigned leads", "Completed visits", "Recorded job days", "Draft estimate (AUD)", "Approved earnings (AUD)", "Paid (AUD)", "Outstanding (AUD)"],
     ...members.map(member => [member.name, member.role, member.active ? "Yes" : "No", member.assigned, member.visits, member.days,
-      amount(member.estimated), amount(member.earned), amount(member.paid), amount(member.earned - member.paid)]),
+      amount(member.estimated), amount(member.earned), amount(member.paid), amount(member.due ?? Math.max(0, member.earned - member.paid))]),
   ]);
 }

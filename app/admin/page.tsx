@@ -6441,6 +6441,7 @@ export default function CrmDashboardPage() {
                       );
                       const isEnRoute = Boolean(msg.subject && /on the way/i.test(msg.subject));
                       const isSms = msg.channel === "sms";
+                      const bodyId = !isCustomer && (!msg.channel || msg.channel === "email") ? `conversation-email-body-${msg.id}` : undefined;
 
                       return (
                         <div
@@ -6499,7 +6500,7 @@ export default function CrmDashboardPage() {
                               {isCustomer && msg.fromEmail && <button type="button" className="ml-2 underline font-semibold" onClick={() => { setReplyToEmail(msg.fromEmail!); setMessageChannel("email"); setReplySubject(/^re:/i.test(msg.subject || "") ? msg.subject! : `Re: ${msg.subject || "Your Groutix enquiry"}`); }}>Reply to sender</button>}
                             </div>
                           )}
-                          <MailMessageActions leadId={activeMessageLead.id} message={msg} onUpdated={patch => {
+                          <MailMessageActions leadId={activeMessageLead.id} message={msg} bodyId={bodyId} onUpdated={patch => {
                             const patchLead = (lead: Lead) => {
                               const messages = lead.messages?.map(message => message.id === msg.id ? { ...message, ...patch } : message);
                               return { ...lead, messages, hasCustomerUnread: messages?.some(message => !message.deletedAt && message.from === "customer" && message.read === false) };
@@ -6519,7 +6520,7 @@ export default function CrmDashboardPage() {
                             const cleanText = isCustomerEmail ? stripQuotedReply(msg.text) : msg.text;
                             const hasQuoted = isCustomerEmail && cleanText !== msg.text;
                             return (
-                              <div className="space-y-1">
+                              <div id={bodyId} className="space-y-1">
                                 {isCustomerEmail && msg.channel === "email" ? (
                                   <EmailMessageText text={cleanText} attachments={msg.attachments} />
                                 ) : !isCustomer && msg.channel === "email" ? (

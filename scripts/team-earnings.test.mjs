@@ -332,7 +332,8 @@ test("each invoice can have independent shares, payments, and later allocations"
   assert.equal(approved.invoiceShares.find(a => a.invoiceKey === "invoice-three").shares[0].earnedCents, 2000);
   assert.equal(approved.shares.find(s => s.memberId === memberId).earnedCents, 32000);
   assert.equal((await f.api.listTeamEarnings()).jobs[0].changed, false);
-  await assert.rejects(f.mutate("upsert_invoice", approved.version, { basis: "ex_gst", invoiceKey: "invoice-two", shares: [{ memberId, rateBps: 2000 }], invoice }), /Reverse recorded payments/);
+  approved = await f.mutate("upsert_invoice", approved.version, { basis: "ex_gst", invoiceKey: "invoice-two", shares: [{ memberId, rateBps: 2000 }], invoice });
+  assert.equal(approved.invoiceShares.find(a => a.invoiceKey === "invoice-two").shares.find(share => share.memberId === secondId).paidOnly, true);
   approved = await f.mutate("upsert_invoice", approved.version, { basis: "ex_gst", invoiceKey: "invoice-two", shares: [{ memberId: secondId, rateBps: 2000 }], invoice });
   assert.equal(approved.invoiceShares.find(a => a.invoiceKey === "invoice-two").shares[0].earnedCents, 10000);
   assert.equal(approved.invoiceShares.find(a => a.invoiceKey === "invoice-two").shares[0].paidCents, 2000);
@@ -352,11 +353,45 @@ test("manual percentages and fixed amounts survive save and approval above the t
 
   approved = await f.mutate("pay", approved.version, { ...pay({ memberId, amountCents: 20000 }), invoiceKey: "primary" });
   const update = { basis: "ex_gst", invoiceKey: "primary", manualShares: true, invoice };
-  await assert.rejects(f.mutate("upsert_invoice", approved.version, { ...update, shares: [{ memberId, fixedAmountCents: 10000 }] }), /below the amount already paid/);
+  approved = await f.mutate("upsert_invoice", approved.version, { ...update, shares: [{ memberId, fixedAmountCents: 10000 }] });
+  assert.equal(approved.shares.find(share => share.memberId === memberId).paidCents, 20000);
   const revised = await f.mutate("upsert_invoice", approved.version, { ...update, shares: [{ memberId, fixedAmountCents: 75000 }, { memberId: secondId, rateBps: 0 }] });
   assert.equal(revised.shares.find(share => share.memberId === memberId).earnedCents, 75000);
   assert.equal(revised.shares.find(share => share.memberId === memberId).paidCents, 20000);
   assert.equal(revised.shares.find(share => share.memberId === secondId).earnedCents, 0);
+});
+
+test("a manual 100% pool can be saved and then cleared without changing the recorded payments", async () => {
+  const f = fixture();
+  const invoice = (await f.api.listTeamEarnings()).jobs[0].invoice;
+  const updates = { basis: "ex_gst", invoiceKey: "primary", manualShares: true };
+  const shares = rules.distributeTeamPool(10000, [{ memberId, rateBps: 3500 }, { memberId: secondId, rateBps: 1000 }]);
+  const draft = await f.mutate("save", 0, { ...updates, poolBps: 10000, shares });
+  let approved = await f.mutate("approve", draft.version, { invoice });
+  assert.equal(approved.invoiceShares[0].poolBps, 10000);
+  assert.equal(approved.shares.reduce((sum, share) => sum + share.earnedCents, 0), 100000);
+
+  approved = await f.mutate("pay", approved.version, { ...pay({ memberId, amountCents: 20000 }), invoiceKey: "primary" });
+  const paymentId = f.state.team_earnings_payments[0]._id;
+  approved = await f.mutate("upsert_invoice", approved.version, { ...updates, invoice, shares: [] });
+  const reloaded = (await f.api.listTeamEarnings()).jobs[0].ledger;
+  assert.equal(reloaded.invoiceShares[0].shares.filter(share => !share.paidOnly).length, 0);
+  assert.equal(rules.earningsPaymentBalance(reloaded).due, 0);
+  assert.equal(rules.earningsPaymentBalance(reloaded).aboveShares, 20000);
+  assert.equal(f.state.team_earnings_payments[0].voidedAt, undefined);
+
+  const reversed = await f.mutate("void_payment", approved.version, { paymentId, reason: "Duplicate payment entry" });
+  assert.equal(reversed.invoiceShares[0].shares.length, 0);
+  assert.ok(f.state.team_earnings_payments[0].voidedAt);
+});
+
+test("a new manual allocation can be saved and approved with no members", async () => {
+  const f = fixture();
+  const invoice = (await f.api.listTeamEarnings()).jobs[0].invoice;
+  const draft = await f.mutate("save", 0, { basis: "ex_gst", invoiceKey: "primary", manualShares: true, shares: [] });
+  const approved = await f.mutate("approve", draft.version, { invoice });
+  assert.equal(approved.invoiceShares[0].shares.length, 0);
+  assert.equal(approved.shares.length, 0);
 });
 
 test("member summary payment records every invoice balance atomically and retries safely", async () => {

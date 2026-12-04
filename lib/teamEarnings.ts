@@ -10,7 +10,7 @@ export type EarningsBasis = "ex_gst" | "inclusive";
 export interface EarningsMember {
   id: string; name: string; role: string; active: boolean; aliases: string[]; username?: string;
 }
-export interface EarningsShare { memberId: string; name: string; rateBps: number; fixedAmountCents?: number; earnedCents: number; paidCents: number }
+export interface EarningsShare { memberId: string; name: string; rateBps: number; fixedAmountCents?: number; earnedCents: number; paidCents: number; paidOnly?: true }
 export interface EarningsInvoice { key?: string; number: string; totalCents: number; gstBps: number; baseCents: number; items?: EarningsInvoice[] }
 type InvoiceSource = Pick<Lead, "invoiceNumber" | "invoiceAmount" | "invoiceDraft" | "invoiceStatus" | "invoiceSentAt" | "paymentType" | "amountPaid" | "paymentReceipt" | "invoicePayments" | "invoiceReceivedAt">;
 export type EarningsSourceLead = Lead & { earningsInvoices?: (InvoiceSource & { earningsKey?: string })[] };
@@ -89,7 +89,7 @@ export function sameEarningsInvoice(a: EarningsInvoice | null, b: EarningsInvoic
 export const DEFAULT_TEAM_SHARE_BPS = 3500;
 
 export function parseEarningsShares(value: unknown, members: EarningsMember[], existing: EarningsShare[] = [], maxTeamShareBps: number | null = DEFAULT_TEAM_SHARE_BPS): EarningsShare[] {
-  if (!Array.isArray(value) || !value.length || value.length > 20) throw new EarningsError("Choose between 1 and 20 team members.");
+  if (!Array.isArray(value) || (!value.length && maxTeamShareBps !== null) || value.length > 20) throw new EarningsError("Choose between 1 and 20 team members.");
   const ids = new Set<string>();
   const shares = value.map(row => {
     const body = earningsBody(row);
@@ -119,13 +119,16 @@ export function calculateEarnings(shares: EarningsShare[], baseCents: number): E
   return values;
 }
 export function distributeTeamPool(poolBps: number, weights: { memberId: string; rateBps: number }[]): { memberId: string; rateBps: number }[] {
-  if (!Number.isSafeInteger(poolBps) || poolBps < 1 || poolBps > 10000 || !weights.length || weights.some(weight => !Number.isSafeInteger(weight.rateBps) || weight.rateBps <= 0)) {
+  if (!Number.isSafeInteger(poolBps) || poolBps < 0 || !weights.length || weights.some(weight => !Number.isSafeInteger(weight.rateBps) || weight.rateBps <= 0)) {
     throw new EarningsError("Choose team members with positive default percentages in Settings.");
   }
-  const totalWeight = weights.reduce((sum, weight) => sum + weight.rateBps, 0);
-  const result = weights.map(weight => ({ memberId: weight.memberId, rateBps: Math.floor(poolBps * weight.rateBps / totalWeight), remainder: poolBps * weight.rateBps % totalWeight }));
+  const totalWeight = weights.reduce((sum, weight) => sum + BigInt(weight.rateBps), BigInt(0));
+  const result = weights.map(weight => {
+    const weighted = BigInt(poolBps) * BigInt(weight.rateBps);
+    return { memberId: weight.memberId, rateBps: Number(weighted / totalWeight), remainder: weighted % totalWeight };
+  });
   let remaining = poolBps - result.reduce((sum, weight) => sum + weight.rateBps, 0);
-  for (const weight of [...result].sort((a, b) => b.remainder - a.remainder || a.memberId.localeCompare(b.memberId))) if (remaining-- > 0) weight.rateBps++;
+  for (const weight of [...result].sort((a, b) => a.remainder === b.remainder ? a.memberId.localeCompare(b.memberId) : a.remainder > b.remainder ? -1 : 1)) if (remaining-- > 0) weight.rateBps++;
   return result.map(({ memberId, rateBps }) => ({ memberId, rateBps }));
 }
 export function sumInvoiceShares(allocations: EarningsInvoiceAllocation[]): EarningsShare[] {
@@ -137,6 +140,17 @@ export function sumInvoiceShares(allocations: EarningsInvoiceAllocation[]): Earn
     byMember.set(share.memberId, total);
   }
   return [...byMember.values()];
+}
+export function earningsPaymentBalance(ledger: EarningsLedger | null | undefined, memberId?: string) {
+  const balance = { due: 0, aboveShares: 0 };
+  if (ledger?.status !== "approved") return balance;
+  const shares = ledger.invoiceShares?.length ? ledger.invoiceShares.flatMap(allocation => allocation.shares) : ledger.shares;
+  for (const share of shares) {
+    if (memberId && share.memberId !== memberId) continue;
+    balance.due += Math.max(0, share.earnedCents - share.paidCents);
+    balance.aboveShares += Math.max(0, share.paidCents - share.earnedCents);
+  }
+  return balance;
 }
 export function applyDailyEarningsCaps(
   shares: EarningsShare[],

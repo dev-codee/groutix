@@ -30,7 +30,7 @@ test("emails and SMS can be viewed independently with channel-specific unread co
   assert.equal(getInboxThreads([lead], "inbox", "sms")[0].latest.id, "sms");
 });
 
-test("sent email can be copied with its subject and body, even when clipboard access is blocked", async () => {
+test("sent email can be copied in full or as displayed body text, with a manual fallback", async () => {
   const written = [];
   let blocked = false;
   let hookIndex;
@@ -44,28 +44,36 @@ test("sent email can be copied with its subject and body, even when clipboard ac
       },
     },
   }, {
+    document: { getElementById: id => id === "sent-body" ? { innerText: "First line\nSecond line" } : null },
     navigator: { clipboard: { async writeText(value) {
       if (blocked) throw new Error("Clipboard blocked");
       written.push(value);
     } } },
   });
-  const message = { ...lead.messages[1], subject: "Inspection confirmed", text: "First line\nSecond line" };
-  const render = (value = message) => {
+  const message = { ...lead.messages[1], subject: "Inspection confirmed", text: "**First line**\nSecond line" };
+  const render = (value = message, bodyId = "sent-body") => {
     hookIndex = 0;
-    return MailMessageActions({ leadId: lead.id, message: value, onUpdated() {} });
+    return MailMessageActions({ leadId: lead.id, message: value, bodyId, onUpdated() {} });
   };
   const children = tree => tree.props.children.filter(Boolean);
   const copy = children(render()).find(child => child.props.children === "Copy email");
   assert.ok(copy);
   await copy.props.onClick();
-  assert.deepEqual(written, ["Subject: Inspection confirmed\n\nFirst line\nSecond line"]);
+  assert.deepEqual(written, ["Subject: Inspection confirmed\n\n**First line**\nSecond line"]);
   assert.ok(children(render()).some(child => child.props.children === "Email copied"));
 
+  const copyText = children(render()).find(child => child.props.children === "Copy text");
+  assert.ok(copyText);
+  await copyText.props.onClick();
+  assert.equal(written[1], "First line\nSecond line");
+  assert.ok(children(render()).some(child => child.props.children === "Text copied"));
+
   blocked = true;
-  await copy.props.onClick();
+  await copyText.props.onClick();
   const fallback = children(render()).find(child => child.type === "label");
-  assert.equal(children(fallback).find(child => child.type === "textarea").props.value, written[0]);
-  assert.ok(!children(render(lead.messages[0])).some(child => child.props.children === "Copy email"));
+  assert.equal(children(fallback).find(child => child.type === "textarea").props.value, written[1]);
+  assert.ok(!children(render(lead.messages[0])).some(child => ["Copy email", "Copy text"].includes(child.props.children)));
+  assert.ok(!children(render(message, "")).some(child => child.props.children === "Copy text"));
 });
 
 test("messages display oldest first and new replies append at the bottom without mutating stored order", () => {

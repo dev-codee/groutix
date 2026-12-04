@@ -3,28 +3,32 @@
 import { useState } from "react";
 import type { CustomerMessage } from "@/components/admin/types";
 
-export function MailMessageActions({ leadId, message, onUpdated }: {
+export function MailMessageActions({ leadId, message, bodyId, onUpdated }: {
   leadId: string;
   message: CustomerMessage;
+  bodyId?: string;
   onUpdated: (patch: Partial<CustomerMessage>) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [copyResult, setCopyResult] = useState<{ id: string; status: "copied" | "manual" }>();
+  const [copyResult, setCopyResult] = useState<{ id: string; status: "copied" | "manual"; text: string; bodyOnly: boolean }>();
   if (message.initial || message.deletedAt || (message.channel && message.channel !== "email")) return null;
 
   const copyText = [
     message.subject?.trim() ? `Subject: ${message.subject}` : "",
     message.text,
   ].filter(Boolean).join("\n\n");
-  const copyStatus = copyResult?.id === message.id ? copyResult.status : undefined;
+  const result = copyResult?.id === message.id ? copyResult : undefined;
 
-  async function copyEmail() {
+  async function copyEmail(bodyOnly: boolean) {
+    const text = bodyOnly && bodyId
+      ? document.getElementById(bodyId)?.innerText?.trim() || message.text
+      : copyText;
     try {
-      await navigator.clipboard.writeText(copyText);
-      setCopyResult({ id: message.id, status: "copied" });
+      await navigator.clipboard.writeText(text);
+      setCopyResult({ id: message.id, status: "copied", text, bodyOnly });
     } catch {
-      setCopyResult({ id: message.id, status: "manual" });
+      setCopyResult({ id: message.id, status: "manual", text, bodyOnly });
     }
   }
 
@@ -48,13 +52,16 @@ export function MailMessageActions({ leadId, message, onUpdated }: {
 
   return <div className="flex flex-wrap items-center gap-2 text-[11px]" onClick={event => event.stopPropagation()}>
     {message.from === "groutix" && copyText.trim() && (
-      <button type="button" onClick={copyEmail} className="rounded border border-current/20 px-2 py-1 font-semibold hover:opacity-75">Copy email</button>
+      <button type="button" onClick={() => copyEmail(false)} className="rounded border border-current/20 px-2 py-1 font-semibold hover:opacity-75">Copy email</button>
     )}
-    {copyStatus === "copied" && <span role="status">Email copied</span>}
-    {copyStatus === "manual" && (
+    {message.from === "groutix" && bodyId && message.text?.trim() && (
+      <button type="button" onClick={() => copyEmail(true)} className="rounded border border-current/20 px-2 py-1 font-semibold hover:opacity-75">Copy text</button>
+    )}
+    {result?.status === "copied" && <span role="status">{result.bodyOnly ? "Text copied" : "Email copied"}</span>}
+    {result?.status === "manual" && (
       <label className="basis-full">
         Copy the selected email text manually.
-        <textarea readOnly autoFocus rows={4} value={copyText} onFocus={event => event.currentTarget.select()}
+        <textarea readOnly autoFocus rows={4} value={result.text} onFocus={event => event.currentTarget.select()}
           className="mt-1 block w-full rounded border border-current/20 bg-white p-2 text-slate-900" />
       </label>
     )}

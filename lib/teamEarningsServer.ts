@@ -151,9 +151,9 @@ function validMoneyDate(value: unknown, label: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date || date > today) throw new EarningsError(`Enter a valid ${label.toLowerCase()}, today or earlier.`);
   return date;
 }
-function poolForShares(value: unknown, shares: EarningsLedger["shares"], maxTeamShareBps: number): number | undefined {
+function poolForShares(value: unknown, shares: EarningsLedger["shares"], maxTeamShareBps: number | null): number | undefined {
   if (value === undefined) return undefined;
-  const poolBps = earningsInteger(value, "team share pool", 1, maxTeamShareBps);
+  const poolBps = earningsInteger(value, "team share pool", maxTeamShareBps === null ? 0 : 1, maxTeamShareBps ?? undefined);
   if (shares.some(share => share.fixedAmountCents !== undefined) || shares.reduce((sum, share) => sum + share.rateBps, 0) !== poolBps) {
     throw new EarningsError("The team pool must equal the selected members' combined percentage shares.");
   }
@@ -319,7 +319,6 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
       const maxTeamShareBps = Number.isSafeInteger(settingsDoc?.maxTeamShareBps) && settingsDoc!.maxTeamShareBps >= 1 && settingsDoc!.maxTeamShareBps <= 10000 ? settingsDoc!.maxTeamShareBps : defaultTeamEarningsSettings.maxTeamShareBps;
       const manualShares = body.manualShares === true;
       const shareLimit = manualShares ? null : maxTeamShareBps;
-      if (manualShares && body.poolBps !== undefined) throw new EarningsError("Clear the team pool before setting manual shares.");
       let detail = "";
       if (action === "save") {
         if (record.status === "approved") throw new EarningsError("Reopen the approval before changing shares.", 409);
@@ -331,7 +330,7 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
           const item = (draftInvoice?.items || (draftInvoice ? [{ ...draftInvoice, key: "primary" }] : [])).find(invoice => invoice.key === invoiceKey);
           if (!item) throw new EarningsError("Choose a saved invoice before setting its shares.", 409);
           const shares = parseEarningsShares(body.shares, roster, record.invoiceShares?.find(allocation => allocation.invoiceKey === invoiceKey)?.shares, shareLimit);
-          const poolBps = poolForShares(body.poolBps, shares, maxTeamShareBps);
+          const poolBps = poolForShares(body.poolBps, shares, shareLimit);
           validateEarningsTotal(shares, item.baseCents, shareLimit);
           record.invoiceShares = [...(record.invoiceShares || []).filter(allocation => allocation.invoiceKey !== invoiceKey), { invoiceKey, shares, ...(manualShares && { manualShares }), ...(poolBps === undefined ? {} : { poolBps }) }];
           record.shares = sumInvoiceShares(record.invoiceShares);
@@ -340,7 +339,7 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
         } else {
           if (record.invoiceShares?.length) throw new EarningsError("Choose an invoice to change its shares.", 409);
           record.shares = parseEarningsShares(body.shares, roster, current?.shares, shareLimit);
-          record.poolBps = poolForShares(body.poolBps, record.shares, maxTeamShareBps);
+          record.poolBps = poolForShares(body.poolBps, record.shares, shareLimit);
           if (manualShares) record.manualShares = true; else delete record.manualShares;
           if (draftInvoice) validateEarningsTotal(record.shares, draftInvoice.baseCents, shareLimit);
         }
@@ -367,7 +366,7 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
         const job = earningsJob(lead!, [], serialize(record), { ...defaultTeamEarningsSettings, gstRateBps: gstRate });
         if (!job.eligible) throw new EarningsError(job.unavailableReason, 409);
         const shares = parseEarningsShares(body.shares, roster, previousShares, shareLimit);
-        const poolBps = poolForShares(body.poolBps, shares, maxTeamShareBps);
+        const poolBps = poolForShares(body.poolBps, shares, shareLimit);
         validateEarningsTotal(shares, item.baseCents, shareLimit);
         const completionDate = job.completionDate;
         if (completionDate) await dailyCaps.updateOne({ _id: completionDate }, { $inc: { version: 1 } }, { upsert: true, session });
@@ -381,8 +380,8 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
         for (const paid of previousShares || []) {
           if (!paid.paidCents) continue;
           const updated = calculated.find(share => share.memberId === paid.memberId);
-          if (!updated || updated.earnedCents < paid.paidCents) throw new EarningsError(`Reverse recorded payments for ${paid.name} before removing their share or reducing it below the amount already paid.`, 409);
-          updated.paidCents = paid.paidCents;
+          if (updated) updated.paidCents = paid.paidCents;
+          else calculated.push({ memberId: paid.memberId, name: paid.name, rateBps: 0, earnedCents: 0, paidCents: paid.paidCents, paidOnly: true });
         }
         if (invoiceKey) {
           record.invoiceShares = [...allocations.filter(allocation => allocation.invoiceKey !== invoiceKey), { invoiceKey, shares: calculated, ...(manualShares && { manualShares }), ...(poolBps === undefined ? {} : { poolBps }) }];
@@ -394,9 +393,12 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
         }
         record.invoice = invoice;
         record.notes = earningsText(body.notes, "Notes", 2000);
-        detail = `Approved shares for ${item.number}: ${calculated.map(share => `${share.name} AUD ${(share.earnedCents / 100).toFixed(2)}`).join(", ")}.`;
+        const activeShares = calculated.filter(share => !share.paidOnly);
+        detail = activeShares.length
+          ? `Updated shares for ${item.number}: ${activeShares.map(share => `${share.name} AUD ${(share.earnedCents / 100).toFixed(2)}`).join(", ")}.`
+          : `Cleared team shares for ${item.number}.`;
       } else if (action === "approve") {
-        if (record.status !== "draft" || !record.shares.length) throw new EarningsError("Save draft shares before approving.", 409);
+        if (record.status !== "draft" || (!record.shares.length && !record.invoiceShares?.length && !record.manualShares)) throw new EarningsError("Save draft shares before approving.", 409);
         const settings: TeamEarningsSettings = {
           ...defaultTeamEarningsSettings,
           ...(settingsDoc || {}),
@@ -490,7 +492,10 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
         if (!share || share.paidCents < payment.amountCents) throw new EarningsError("Payment balance needs review.", 409);
         await payments.updateOne({ _id: paymentId, leadId: id }, { $set: { voidedAt: now, voidedBy: actor, voidReason: reason } }, { session });
         share.paidCents -= payment.amountCents;
-        if (allocation) record.shares.find(s => s.memberId === share.memberId)!.paidCents -= payment.amountCents;
+        if (allocation) {
+          if (share.paidOnly && share.paidCents === 0) allocation.shares = allocation.shares.filter(item => item !== share);
+          record.shares = sumInvoiceShares(record.invoiceShares!);
+        } else if (share.paidOnly && share.paidCents === 0) record.shares = record.shares.filter(item => item !== share);
         detail = `Reversed payment ${payment.reference}, AUD ${(payment.amountCents / 100).toFixed(2)} to ${payment.memberName}: ${reason}`;
       }
       record = { ...record, version: version + 1, updatedAt: now };
