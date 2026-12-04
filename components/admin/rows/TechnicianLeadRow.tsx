@@ -266,6 +266,7 @@ export function TechnicianLeadRow({ l }: { l: Lead }) {
           <ScopeOfWorkPanel
             lead={l}
             readOnly={true}
+            scopeOnly
             onSaveNotes={(id, notes) => updateLeadField(id, { technicianNotes: notes, scopeNotes: notes })}
           />
 

@@ -8,7 +8,7 @@ function nodes(tree) {
   return [tree, ...nodes(tree.props?.children)];
 }
 
-function fixture(onSave = async () => true, initial = {}) {
+function fixture(onSave = async () => true, initial = {}, notesOnly = false) {
   const hooks = [];
   let index = 0;
   const lead = { id: "lead-1", notes: "Call first", message: "Loose tiles", enquiry: "Shower base repair", ...initial };
@@ -26,14 +26,14 @@ function fixture(onSave = async () => true, initial = {}) {
       },
     },
   });
-  const render = () => { index = 0; return LeadRequestDetails({ lead, onSave }); };
+  const render = () => { index = 0; return LeadRequestDetails({ lead, onSave, notesOnly }); };
   return {
     lead,
     render,
     button(label) {
       return nodes(render()).find(node => node.type === "button" && (node.props["aria-label"] === label || node.props.children === label));
     },
-    edit() { this.button("Edit lead notes and customer request").props.onClick(); },
+    edit() { this.button(notesOnly ? "Edit lead notes" : "Edit lead notes and customer request").props.onClick(); },
     change(fieldIndex, value) {
       nodes(render()).filter(node => node.type === "textarea")[fieldIndex].props.onChange({ target: { value } });
     },
@@ -97,4 +97,22 @@ test("empty leads can add notes and customer requests from the card", async () =
   f.change(1, "New customer request");
   await f.button("Save").props.onClick();
   assert.deepEqual(writes, [{ notes: "New note", message: "New customer request" }]);
+});
+
+test("Intake can add or clear lead notes through a Notes-only editor", async () => {
+  const writes = [];
+  const f = fixture(async (_id, changes) => {
+    writes.push(JSON.parse(JSON.stringify(changes)));
+    Object.assign(f.lead, changes);
+    return true;
+  }, { notes: "" }, true);
+  f.edit();
+  assert.deepEqual(f.values(), [""]);
+  f.change(0, "Confirm gate access");
+  await f.button("Save").props.onClick();
+  f.edit();
+  assert.deepEqual(f.values(), ["Confirm gate access"]);
+  f.change(0, "");
+  await f.button("Save").props.onClick();
+  assert.deepEqual(writes, [{ notes: "Confirm gate access" }, { notes: "" }]);
 });

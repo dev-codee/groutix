@@ -7,9 +7,10 @@ import type { Lead } from "./types";
 const fields = ["notes", "message", "enquiry"] as const;
 const labels = { notes: "Lead Notes", message: "Customer Request Detail", enquiry: "Additional Customer Request Detail" };
 
-export function LeadRequestDetails({ lead, onSave }: {
+export function LeadRequestDetails({ lead, onSave, notesOnly = false }: {
   lead: Lead;
   onSave: (id: string, changes: Partial<Lead>) => Promise<void | boolean>;
+  notesOnly?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<Pick<Lead, typeof fields[number]> | null>(null);
@@ -17,6 +18,7 @@ export function LeadRequestDetails({ lead, onSave }: {
   const pending = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const editableFields = notesOnly ? fields.slice(0, 1) : fields;
 
   function edit() {
     original.current = { notes: lead.notes || "", message: lead.message || "", enquiry: lead.enquiry || "" };
@@ -28,7 +30,7 @@ export function LeadRequestDetails({ lead, onSave }: {
   async function save() {
     if (!draft || pending.current) return;
     const changes: Partial<Lead> = {};
-    for (const field of fields) {
+    for (const field of editableFields) {
       if (draft[field] !== original.current[field]) changes[field] = draft[field];
     }
     if (!Object.keys(changes).length) { setDraft(null); return; }
@@ -52,22 +54,27 @@ export function LeadRequestDetails({ lead, onSave }: {
   return (
     <div className="space-y-1.5">
       <div className="flex items-start justify-between gap-2">
-        <button type="button" aria-expanded={expanded} disabled={Boolean(draft)}
+        {notesOnly ? (
+          <div className="flex min-w-0 items-center gap-1.5 text-xs text-slate-700">
+            <StickyNote className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <span className="whitespace-pre-wrap break-words"><span className="font-semibold">Notes:</span> {lead.notes || "None"}</span>
+          </div>
+        ) : <button type="button" aria-expanded={expanded} disabled={Boolean(draft)}
           onClick={() => setExpanded(!expanded)}
           className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 hover:text-blue-900 cursor-pointer">
           <MessageSquare className="w-3.5 h-3.5 shrink-0" />
           {expanded ? "Hide request" : "View request"}
           <ChevronRight className={`w-3.5 h-3.5 shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`} />
-        </button>
-        {!draft && <button type="button" onClick={edit} aria-label="Edit lead notes and customer request"
+        </button>}
+        {!draft && <button type="button" onClick={edit} aria-label={notesOnly ? "Edit lead notes" : "Edit lead notes and customer request"}
           className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-900 cursor-pointer shrink-0">
-          <Pencil className="w-3 h-3" /> Edit
+          <Pencil className="w-3 h-3" /> {notesOnly ? "Edit Notes" : "Edit"}
         </button>}
       </div>
       {draft && (
         <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2">
           <fieldset disabled={saving} className="space-y-2">
-            {fields.map(field => (
+            {editableFields.map(field => (
               <label key={field} className="block text-xs font-bold text-slate-700">
                 {labels[field]}
                 <textarea rows={3} value={draft[field] || ""}
@@ -83,7 +90,7 @@ export function LeadRequestDetails({ lead, onSave }: {
           {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
         </div>
       )}
-      {expanded && !draft && (
+      {!notesOnly && expanded && !draft && (
         <div className="space-y-1.5">
           {fields.filter(field => lead[field]?.trim() && !(field === "enquiry" && lead.enquiry === lead.message)).map(field => (
             <div key={field} className="flex items-start gap-1.5 text-xs text-slate-700 min-w-0">

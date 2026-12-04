@@ -7,6 +7,7 @@ import { InspectionCompletionOptions } from "../InspectionCompletionControls";
 import { inspectionStatusValue } from "@/lib/inspectionCompletion";
 
 import { LeadServiceAreas } from "@/components/admin/LeadServiceAreas";
+import { LeadRequestDetails } from "@/components/admin/LeadRequestDetails";
 import { formatLeadBookingTime } from "@/lib/bookingPresentation";
 
 import { QuoteDeliveryHistory } from "@/components/admin/QuoteDeliveryHistory";
@@ -75,7 +76,6 @@ export function IntakeLeadRow({ l }: { l: Lead }) {
   const serviceDisplay = l.service && (l.notes || l.message)
     ? `${l.service} | ${l.notes || l.message}`
     : l.service || l.notes || l.message || "3 Bathrooms | Silicone Replacement";
-  const notesDisplay = l.notes || l.message;
 
 
 
@@ -174,18 +174,7 @@ export function IntakeLeadRow({ l }: { l: Lead }) {
           </div>
           <LeadServiceAreas areas={l.areas} />
 
-          {/* Row 5: Notes */}
-          {notesDisplay ? (
-            <div className="flex items-center gap-1.5 text-xs text-slate-700 font-medium truncate">
-              <MessageSquare className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate" title={`Notes: ${notesDisplay}`}>Notes: {notesDisplay}</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 text-xs text-slate-400 font-normal truncate">
-              <MessageSquare className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">Notes: None</span>
-            </div>
-          )}
+          <LeadRequestDetails lead={l} onSave={updateLeadField} notesOnly />
 
           {/* Row 6: 5 Action Buttons */}
           <div className="grid grid-cols-5 gap-1 pt-1">

@@ -13,6 +13,7 @@ interface Props {
   notesField?: "technicianNotes" | "inspectionNotes";
   defaultOpen?: boolean;
   preferCustomerQuote?: boolean;
+  scopeOnly?: boolean;
 }
 
 interface ScopeSection {
@@ -94,7 +95,7 @@ function getInitialDraft(l: Lead): string {
   return l.service || l.notes || l.message || "";
 }
 
-export function ScopeOfWorkPanel({ lead, onSave, onSaveNotes, readOnly = true, notesField = "technicianNotes", defaultOpen = false, preferCustomerQuote = false }: Props) {
+export function ScopeOfWorkPanel({ lead, onSave, onSaveNotes, readOnly = true, notesField = "technicianNotes", defaultOpen = false, preferCustomerQuote = false, scopeOnly = false }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const source = `${lead.id}:${lead.quoteUpdated || ""}:${lead.quoteReference || ""}:${lead.hasCustomerQuotes || false}`;
   const needsDetails = Boolean(lead.dashboardSummary || preferCustomerQuote);
@@ -137,7 +138,7 @@ export function ScopeOfWorkPanel({ lead, onSave, onSaveNotes, readOnly = true, n
 
   const hasItems = Array.isArray(l.quoteItems) && l.quoteItems.length > 0;
   const activeScopeText = savedScopeOverride ?? l.quoteScope;
-  const fallback = activeScopeText || (hasItems ? null : (l.service || l.notes || l.message || null));
+  const fallback = activeScopeText || (hasItems || scopeOnly ? null : (l.service || l.notes || l.message || null));
 
   if (!hasItems && !fallback && !extraNotes && !onSaveNotes) return null;
 
@@ -201,7 +202,7 @@ export function ScopeOfWorkPanel({ lead, onSave, onSaveNotes, readOnly = true, n
   } else if (!sections.length && fallback) {
     sections = parseScopeText(fallback);
   }
-  if (l.quoteTerms?.trim()) {
+  if (!scopeOnly && l.quoteTerms?.trim()) {
     sections.push({ title: "Quote Notes / Terms", bullets: [l.quoteTerms] });
   }
 

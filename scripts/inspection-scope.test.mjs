@@ -29,3 +29,19 @@ test("inspection can add notes even before a scope or quote exists", () => {
   assert.ok(html.includes("No scope details specified."));
   assert.ok(html.includes("Add Extra Note"));
 });
+
+test("Technician scope shows saved work and never substitutes the customer request", () => {
+  const renderTechnician = value => renderToStaticMarkup(createElement(ScopeOfWorkPanel, {
+    lead: value, scopeOnly: true, defaultOpen: true, onSaveNotes: () => {},
+  }));
+  const saved = renderTechnician(lead);
+  assert.ok(saved.includes(lead.quoteScope));
+  assert.ok(saved.includes("Apply new grout"));
+  assert.ok(saved.includes(lead.technicianNotes));
+  assert.ok(!saved.includes(lead.quoteTerms));
+
+  const request = "Checklist: cracked floor tiles";
+  const empty = renderTechnician({ ...lead, quoteScope: "", quoteItems: [], service: request });
+  assert.ok(empty.includes("No scope details specified."));
+  assert.ok(!empty.includes(request));
+});

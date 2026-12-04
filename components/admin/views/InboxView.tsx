@@ -19,7 +19,7 @@ const folders = [
 ] as const;
 
 export function InboxView() {
-  const { inboxLeads: scopedLeads, openMessagesModal, globalSearch, setGlobalSearch, upsertLead } = useAdminPageCtx();
+  const { scopedLeads, openMessagesModal, globalSearch, setGlobalSearch, upsertLead } = useAdminPageCtx();
   const [folder, setFolder] = useState<InboxFolder>("inbox");
   const [channel, setChannel] = useState<InboxChannel>("email");
   const [page, setPage] = useState(1);

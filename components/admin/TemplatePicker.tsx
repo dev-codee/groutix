@@ -40,6 +40,7 @@ interface TemplatePickerProps {
   emptyLabel?: string;
   triggerClassName?: string;
   modalTitle?: string;
+  showItemCodeChecklist?: boolean;
 }
 
 export function TemplatePicker({
@@ -49,7 +50,8 @@ export function TemplatePicker({
   buttonLabel,
   emptyLabel = "Select item",
   triggerClassName,
-  modalTitle = "Groutix Template & Item Library"
+  modalTitle = "Groutix Template & Item Library",
+  showItemCodeChecklist = true,
 }: TemplatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -438,13 +440,13 @@ export function TemplatePicker({
 
             {/* Search Controls */}
             <div className="p-4 space-y-3 border-b border-slate-100 bg-white">
-              <ItemCodeChecklist selection={itemCodeSelection} otherCodes={otherItemCodes} onChange={(selection) => {
+              {showItemCodeChecklist && <ItemCodeChecklist selection={itemCodeSelection} otherCodes={otherItemCodes} onChange={(selection) => {
                 setItemCodeSelection(selection);
                 if (selection.standalone) {
                   setSearchQuery("");
                   setSelectedCategory("All");
                 }
-              }} />
+              }} />}
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -594,7 +596,7 @@ export function TemplatePicker({
                   </div>
                   <div className="font-bold text-slate-700 text-sm">No templates matched your search</div>
                   <div className="text-xs text-slate-400 max-w-sm mx-auto">
-                    Try clearing checklist options, search text, or category filters, or click "+ Add to Library" to create one.
+                    Try clearing {showItemCodeChecklist ? "checklist options, search text, or category filters" : "search text or category filters"}, or click "+ Add to Library" to create one.
                   </div>
                 </div>
               ) : (

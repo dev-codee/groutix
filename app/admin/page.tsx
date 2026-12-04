@@ -125,7 +125,7 @@ import { InboxView } from "@/components/admin/views/InboxView";
 import ApplicationsPanel from "@/components/admin/ApplicationsPanel";
 import { VisitNotificationDialog } from "@/components/admin/VisitNotificationDialog";
 import type { VisitNotificationReport } from "@/lib/visitNotification";
-import { getLeadConversation as getConversation, mergeConversationLead, getInboxLeads } from "@/lib/customerInbox";
+import { getLeadConversation as getConversation, mergeConversationLead } from "@/lib/customerInbox";
 import { leadEditChanges } from "@/lib/leadEdit";
 import { canView as roleCanView, ROLE_DEFAULT_VIEW, ROLE_LABELS, isRole, type Role } from "@/lib/roles";
 import { STATUS_KEYS, STAGES, type StageGroup, inRoleQueue, stageOwner, statusAfterBooking, JOB_STATUSES, INTAKE_STATUSES, INSPECTION_STATUSES, TECHNICIAN_STATUSES, FIELD_STATUSES, FINANCE_STATUSES, isFlowCompleted, isFlowInProgress } from "@/lib/pipeline";
@@ -517,10 +517,10 @@ export default function CrmDashboardPage() {
     () => activeQuoteLead ? getQuoteMatchesForLead(activeQuoteLead, quoteMatchTemplates) : { items: [], unmatched: [] },
     [activeQuoteLead, quoteMatchTemplates],
   );
-  const writtenQuoteChecklist = activeQuoteLead && jobChecklistText(
+  const writtenQuoteChecklist = !isTechnician && activeQuoteLead && jobChecklistText(
     activeQuoteLead.quoteChecklist, activeQuoteLead.leaking, activeQuoteLead.additionalBalconies, activeQuoteLead.additionalShowers, activeQuoteLead.jobChecklistCustomAnswers,
   );
-  const detailedQuoteChecklist = activeQuoteLead?.checklist?.answers?.pages?.length
+  const detailedQuoteChecklist = !isTechnician && activeQuoteLead?.checklist?.answers?.pages?.length
     ? checklistRequestText(activeQuoteLead.checklist.answers)
     : "";
   const [customerQuotes, setCustomerQuotes] = useState<CustomerQuote[]>([]);
@@ -3924,18 +3924,13 @@ export default function CrmDashboardPage() {
     return dashboardLeadsFirst(list, role);
   }, [jobWorkflowLeads, globalSearch, statusFilter, priorityFilter, onlyUnread, role, financeCompletionHolds]);
 
-  const inboxLeads = useMemo(
-    () => getInboxLeads(scopedLeads, role, viewAs ? viewAs.name : username, staff),
-    [scopedLeads, role, viewAs, username, staff]
-  );
-
   // Leads with at least one unread customer reply — drives the header bell badge.
   const unreadReplyCount = useMemo(
     () =>
-      inboxLeads.filter((l) =>
+      scopedLeads.filter((l) =>
         (l.hasCustomerUnread ?? l.messages?.some((m) => m.from === "customer" && m.read === false))
       ).length,
-    [inboxLeads]
+    [scopedLeads]
   );
 
   // When the unread-reply count rises, alert in-app: a desktop notification
@@ -4125,7 +4120,7 @@ export default function CrmDashboardPage() {
     // Identity
     role, username,
     // Core data
-    staff, assignableTechnicians, inspectionStaff, scopedLeads, inboxLeads, jobWorkflowLeads, counts,
+    staff, assignableTechnicians, inspectionStaff, scopedLeads, jobWorkflowLeads, counts,
     // Row UI state
     onTheWayLoading, openDetails, setOpenDetails, unreadReplyCount,
     locationTrackingActive, liveGpsCoords,
@@ -5227,6 +5222,7 @@ export default function CrmDashboardPage() {
                     <fieldset disabled={customerQuotesLoading || customerQuoteBusy || !activeCustomerQuote || activeCustomerQuote.state !== "draft"} className="space-y-4 min-w-0">
                     {/* Customer Request & Selected Services Details Card */}
                     <div className="p-3.5 rounded-xl border border-blue-200 bg-gradient-to-br from-blue-50/90 via-slate-50 to-indigo-50/50 space-y-2.5">
+                      {!isTechnician && <>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5 font-bold text-slate-900 text-xs">
                           <Sparkles className="w-3.5 h-3.5 text-blue-600" />
@@ -5273,6 +5269,7 @@ export default function CrmDashboardPage() {
                           </>
                         )}
                       </section>
+                      </>}
 
                       {/* Field Inspection Report Summary */}
                       <div className="flex items-center justify-between p-2 rounded-lg bg-white border border-teal-200 text-xs">
@@ -5424,6 +5421,7 @@ export default function CrmDashboardPage() {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <TemplatePicker
+                            showItemCodeChecklist={!isTechnician}
                             onSelectTemplate={(t) => {
                               if (t) {
                                 setQuoteItems([
@@ -5560,6 +5558,7 @@ export default function CrmDashboardPage() {
                                 {/* Item Code — template picker */}
                                 <td className="py-2 px-2">
                                   <TemplatePicker
+                                    showItemCodeChecklist={!isTechnician}
                                     selectedTemplateNo={item.templateNo}
                                     selectedTemplateCode={item.code}
                                     emptyLabel={item.service && item.service !== "Custom Service Item" ? "Manual item" : undefined}
