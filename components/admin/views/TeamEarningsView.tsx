@@ -522,7 +522,7 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
   const legacyApproval = activeJob?.ledger?.status === "approved" && !activeJob.ledger.invoiceShares?.length;
   const selectedInvoiceKey = legacyApproval && !activeInvoiceKey ? undefined : activeItems.some(({ item }) => item.key === activeInvoiceKey) ? activeInvoiceKey : activeItems[0]?.item.key;
   const expenseTotal = filtered.reduce((sum, job) => sum + (job.expenses || []).filter(expense => !expense.voidedAt).reduce((value, expense) => value + expense.amountCents, 0), 0);
-  const managerGross = totals.value - totals.outstandingAboveShares;
+  const managerGross = totals.value - totals.earned - totals.paidAboveShares;
   const managerFinal = managerGross - expenseTotal;
   const memberRows = data.members.filter(m => !memberId || m.id === memberId).map(member => {
     const jobs = filtered.filter(job => related(job, member.id));
