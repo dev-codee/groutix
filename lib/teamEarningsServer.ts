@@ -317,6 +317,9 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
       let record: LedgerDoc = current ? { ...current, shares: current.shares.map(s => ({ ...s })), invoiceShares: current.invoiceShares?.map(allocation => ({ ...allocation, shares: allocation.shares.map(share => ({ ...share })) })) } : { _id: id, version: 0, status: "draft", basis: "ex_gst", shares: [], invoice: null, notes: "", updatedAt: now, jobLabel: lead?.jobNo || `Lead-${id.slice(-6)}`, customer: lead?.name || "Customer" };
       const settingsDoc = ["save", "approve", "upsert_invoice"].includes(action) ? await db.collection("settings").findOne({ _id: "team-earnings" } as never, { session }) : null;
       const maxTeamShareBps = Number.isSafeInteger(settingsDoc?.maxTeamShareBps) && settingsDoc!.maxTeamShareBps >= 1 && settingsDoc!.maxTeamShareBps <= 10000 ? settingsDoc!.maxTeamShareBps : defaultTeamEarningsSettings.maxTeamShareBps;
+      const manualShares = body.manualShares === true;
+      const shareLimit = manualShares ? null : maxTeamShareBps;
+      if (manualShares && body.poolBps !== undefined) throw new EarningsError("Clear the team pool before setting manual shares.");
       let detail = "";
       if (action === "save") {
         if (record.status === "approved") throw new EarningsError("Reopen the approval before changing shares.", 409);
@@ -327,53 +330,68 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
         if (invoiceKey) {
           const item = (draftInvoice?.items || (draftInvoice ? [{ ...draftInvoice, key: "primary" }] : [])).find(invoice => invoice.key === invoiceKey);
           if (!item) throw new EarningsError("Choose a saved invoice before setting its shares.", 409);
-          const shares = parseEarningsShares(body.shares, roster, record.invoiceShares?.find(allocation => allocation.invoiceKey === invoiceKey)?.shares, maxTeamShareBps);
+          const shares = parseEarningsShares(body.shares, roster, record.invoiceShares?.find(allocation => allocation.invoiceKey === invoiceKey)?.shares, shareLimit);
           const poolBps = poolForShares(body.poolBps, shares, maxTeamShareBps);
-          validateEarningsTotal(shares, item.baseCents, maxTeamShareBps);
-          record.invoiceShares = [...(record.invoiceShares || []).filter(allocation => allocation.invoiceKey !== invoiceKey), { invoiceKey, shares, ...(poolBps === undefined ? {} : { poolBps }) }];
+          validateEarningsTotal(shares, item.baseCents, shareLimit);
+          record.invoiceShares = [...(record.invoiceShares || []).filter(allocation => allocation.invoiceKey !== invoiceKey), { invoiceKey, shares, ...(manualShares && { manualShares }), ...(poolBps === undefined ? {} : { poolBps }) }];
           record.shares = sumInvoiceShares(record.invoiceShares);
           delete record.poolBps;
+          delete record.manualShares;
         } else {
           if (record.invoiceShares?.length) throw new EarningsError("Choose an invoice to change its shares.", 409);
-          record.shares = parseEarningsShares(body.shares, roster, current?.shares, maxTeamShareBps);
+          record.shares = parseEarningsShares(body.shares, roster, current?.shares, shareLimit);
           record.poolBps = poolForShares(body.poolBps, record.shares, maxTeamShareBps);
-          if (draftInvoice) validateEarningsTotal(record.shares, draftInvoice.baseCents, maxTeamShareBps);
+          if (manualShares) record.manualShares = true; else delete record.manualShares;
+          if (draftInvoice) validateEarningsTotal(record.shares, draftInvoice.baseCents, shareLimit);
         }
         record.notes = earningsText(body.notes, "Notes", 2000);
         record.invoice = null;
         detail = `Saved ${record.shares.length} shares, ${(record.shares.reduce((sum, s) => sum + s.rateBps, 0) / 100).toFixed(2)}% total plus AUD ${(record.shares.reduce((sum, s) => sum + (s.fixedAmountCents || 0), 0) / 100).toFixed(2)} fixed; basis ${record.basis}. ${record.notes}`;
       } else if (action === "upsert_invoice") {
-        if (record.status !== "approved" || !record.invoiceShares?.length) throw new EarningsError("Save and approve invoice shares first.", 409);
+        const invoiceKey = earningsText(body.invoiceKey, "Invoice", 160);
+        const allocations = record.invoiceShares || [];
+        if (record.status !== "approved" || Boolean(invoiceKey) !== Boolean(allocations.length)) throw new EarningsError("Save and approve these shares first.", 409);
         if (body.basis !== record.basis) throw new EarningsError("The invoice basis is fixed after approval. Reopen the job to change it.", 409);
-        const invoiceKey = earningsText(body.invoiceKey, "Invoice", 160, true);
-        const invoice = invoiceForEarnings(lead!, record.basis, Number.isSafeInteger(settingsDoc?.gstRateBps) ? settingsDoc!.gstRateBps : defaultTeamEarningsSettings.gstRateBps);
-        const item = (invoice?.items || (invoice ? [{ ...invoice, key: "primary" }] : [])).find(candidate => candidate.key === invoiceKey);
+        const gstRate = Number.isSafeInteger(settingsDoc?.gstRateBps) ? settingsDoc!.gstRateBps : defaultTeamEarningsSettings.gstRateBps;
+        const invoice = invoiceForEarnings(lead!, record.basis, gstRate);
+        const item = invoiceKey ? (invoice?.items || (invoice ? [{ ...invoice, key: "primary" }] : [])).find(candidate => candidate.key === invoiceKey) : invoice;
         if (!invoice || !item || !sameEarningsInvoice(body.invoice as typeof invoice, invoice)) throw new EarningsError("The invoice changed. Refresh before approving.", 409);
         const previousItems = record.invoice?.items || (record.invoice ? [{ ...record.invoice, key: "primary" }] : []);
-        for (const allocation of record.invoiceShares) {
+        for (const allocation of allocations) {
           if (allocation.invoiceKey === invoiceKey) continue;
           const before = previousItems.find(candidate => candidate.key === allocation.invoiceKey);
           const after = (invoice.items || [{ ...invoice, key: "primary" }]).find(candidate => candidate.key === allocation.invoiceKey);
           if (!sameEarningsInvoice(before || null, after || null)) throw new EarningsError("Another allocated invoice changed. Review the existing approval first.", 409);
         }
-        const existing = record.invoiceShares.find(allocation => allocation.invoiceKey === invoiceKey);
-        if (existing?.shares.some(share => share.paidCents)) throw new EarningsError("Reverse this invoice's recorded payments before changing its shares.", 409);
-        const job = earningsJob(lead!, [], serialize(record));
+        const previousShares = invoiceKey ? allocations.find(allocation => allocation.invoiceKey === invoiceKey)?.shares : record.shares;
+        const job = earningsJob(lead!, [], serialize(record), { ...defaultTeamEarningsSettings, gstRateBps: gstRate });
         if (!job.eligible) throw new EarningsError(job.unavailableReason, 409);
-        const shares = parseEarningsShares(body.shares, roster, existing?.shares, maxTeamShareBps);
+        const shares = parseEarningsShares(body.shares, roster, previousShares, shareLimit);
         const poolBps = poolForShares(body.poolBps, shares, maxTeamShareBps);
-        validateEarningsTotal(shares, item.baseCents, maxTeamShareBps);
+        validateEarningsTotal(shares, item.baseCents, shareLimit);
         const completionDate = job.completionDate;
         if (completionDate) await dailyCaps.updateOne({ _id: completionDate }, { $inc: { version: 1 } }, { upsert: true, session });
         const usedByMember = new Map<string, number>();
         const earlierApproved = completionDate ? await ledgers.find({ status: "approved" }, { session }).toArray() : [];
         for (const prior of earlierApproved) if (prior._id !== id && prior.completionDate === completionDate) for (const share of prior.shares) usedByMember.set(share.memberId, (usedByMember.get(share.memberId) || 0) + share.earnedCents);
-        for (const allocation of record.invoiceShares) if (allocation.invoiceKey !== invoiceKey) for (const share of allocation.shares) usedByMember.set(share.memberId, (usedByMember.get(share.memberId) || 0) + share.earnedCents);
+        for (const allocation of allocations) if (allocation.invoiceKey !== invoiceKey) for (const share of allocation.shares) usedByMember.set(share.memberId, (usedByMember.get(share.memberId) || 0) + share.earnedCents);
         const caps = Array.isArray(settingsDoc?.employeeSettings) ? settingsDoc.employeeSettings as TeamEarningsSettings["employeeSettings"] : [];
         const capUsage = caps.flatMap(setting => setting.dailyCapCents === null ? [] : [{ memberId: setting.memberId, capCents: setting.dailyCapCents, usedCents: usedByMember.get(setting.memberId) || 0 }]);
-        const calculated = applyDailyEarningsCaps(calculateEarnings(shares, item.baseCents), capUsage);
-        record.invoiceShares = [...record.invoiceShares.filter(allocation => allocation.invoiceKey !== invoiceKey), { invoiceKey, shares: calculated, ...(poolBps === undefined ? {} : { poolBps }) }];
-        record.shares = sumInvoiceShares(record.invoiceShares);
+        const calculated = applyDailyEarningsCaps(calculateEarnings(shares, item.baseCents), manualShares ? [] : capUsage);
+        for (const paid of previousShares || []) {
+          if (!paid.paidCents) continue;
+          const updated = calculated.find(share => share.memberId === paid.memberId);
+          if (!updated || updated.earnedCents < paid.paidCents) throw new EarningsError(`Reverse recorded payments for ${paid.name} before removing their share or reducing it below the amount already paid.`, 409);
+          updated.paidCents = paid.paidCents;
+        }
+        if (invoiceKey) {
+          record.invoiceShares = [...allocations.filter(allocation => allocation.invoiceKey !== invoiceKey), { invoiceKey, shares: calculated, ...(manualShares && { manualShares }), ...(poolBps === undefined ? {} : { poolBps }) }];
+          record.shares = sumInvoiceShares(record.invoiceShares);
+        } else {
+          record.shares = calculated;
+          record.poolBps = poolBps;
+          if (manualShares) record.manualShares = true; else delete record.manualShares;
+        }
         record.invoice = invoice;
         record.notes = earningsText(body.notes, "Notes", 2000);
         detail = `Approved shares for ${item.number}: ${calculated.map(share => `${share.name} AUD ${(share.earnedCents / 100).toFixed(2)}`).join(", ")}.`;
@@ -398,9 +416,9 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
           for (const allocation of record.invoiceShares) {
             const item = items.find(candidate => candidate.key === allocation.invoiceKey);
             if (!item) throw new EarningsError("An invoice with team shares changed or was removed. Refresh and review the shares.", 409);
-            validateEarningsTotal(allocation.shares, item.baseCents, maxTeamShareBps);
+            validateEarningsTotal(allocation.shares, item.baseCents, allocation.manualShares ? null : maxTeamShareBps);
           }
-        } else validateEarningsTotal(record.shares, invoice.baseCents, maxTeamShareBps);
+        } else validateEarningsTotal(record.shares, invoice.baseCents, record.manualShares ? null : maxTeamShareBps);
         const completionDate = job.completionDate;
         if (completionDate) await dailyCaps.updateOne({ _id: completionDate }, { $inc: { version: 1 } }, { upsert: true, session });
         const usedByMember = new Map<string, number>();
@@ -424,14 +442,14 @@ export async function mutateTeamEarnings(id: string, value: unknown, actor: stri
           record.invoiceShares = record.invoiceShares.map(allocation => {
             const item = items.find(candidate => candidate.key === allocation.invoiceKey)!;
             const calculated = calculateEarnings(allocation.shares, item.baseCents);
-            const capped = applyDailyEarningsCaps(calculated, capUsage.map(cap => ({ ...cap, usedCents: used.get(cap.memberId) || 0 })));
+            const capped = allocation.manualShares ? calculated : applyDailyEarningsCaps(calculated, capUsage.map(cap => ({ ...cap, usedCents: used.get(cap.memberId) || 0 })));
             for (const share of capped) used.set(share.memberId, (used.get(share.memberId) || 0) + share.earnedCents);
             return { ...allocation, shares: capped };
           });
           record.shares = sumInvoiceShares(record.invoiceShares);
-        } else record.shares = applyDailyEarningsCaps(calculateEarnings(record.shares, invoice.baseCents), capUsage);
+        } else record.shares = applyDailyEarningsCaps(calculateEarnings(record.shares, invoice.baseCents), record.manualShares ? [] : capUsage);
         record.status = "approved"; record.approvedAt = now; record.approvedBy = actor;
-        detail = `Approved ${invoice.number}: base AUD ${(invoice.baseCents / 100).toFixed(2)}; ${record.shares.map(s => `${s.name} ${s.fixedAmountCents !== undefined ? "fixed amount" : `${s.rateBps / 100}%`} = AUD ${(s.earnedCents / 100).toFixed(2)}`).join(", ")}. Daily caps are applied across approved jobs for ${completionDate || "the completion date"}.`;
+        detail = `Approved ${invoice.number}: base AUD ${(invoice.baseCents / 100).toFixed(2)}; ${record.shares.map(s => `${s.name} ${s.fixedAmountCents !== undefined ? "fixed amount" : `${s.rateBps / 100}%`} = AUD ${(s.earnedCents / 100).toFixed(2)}`).join(", ")}.`;
       } else if (action === "reopen") {
         if (record.status !== "approved") throw new EarningsError("Only approved earnings can be reopened.", 409);
         if (record.shares.some(s => s.paidCents !== 0)) throw new EarningsError("Reverse recorded payments before reopening earnings.", 409);

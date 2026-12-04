@@ -38,6 +38,10 @@ test('selected job exposes team shares and direct worker payment form inline', (
   for (const text of ['INV-TEST', 'Remaining', '$600', 'Invoices', 'Team Shares', 'Record Payment', 'Payments &amp; audit log']) assert.ok(html.includes(text), text);
   assert.ok(html.includes('aria-expanded="true"'));
   assert.ok(!html.includes('<dialog'));
+  const paidShareInput = html.match(/<input[^>]*aria-label="Share value 1"[^>]*>/)?.[0];
+  assert.ok(paidShareInput, 'an approved share with a partial payment is still editable');
+  assert.doesNotMatch(paidShareInput, /\b(?:max|disabled|readonly)(?:=|\s|\/)/);
+  assert.match(html, /Save share changes/);
 });
 test('failed refresh hides stale balances and exposes retry', () => {
   const html = render({ failed: true });

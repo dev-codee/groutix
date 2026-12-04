@@ -8,12 +8,12 @@ export function estimatedEarningsShares(job: EarningsJob) {
     const used = new Map(job.dailyCapUsage?.map(cap => [cap.memberId, cap.usedCents]) || []);
     return sumInvoiceShares(job.ledger.invoiceShares.map(allocation => {
       const item = items.find(invoice => invoice.key === allocation.invoiceKey);
-      const calculated = applyDailyEarningsCaps(calculateEarnings(allocation.shares, item?.baseCents || 0), job.dailyCapUsage?.map(cap => ({ ...cap, usedCents: used.get(cap.memberId) || 0 })));
+      const calculated = applyDailyEarningsCaps(calculateEarnings(allocation.shares, item?.baseCents || 0), allocation.manualShares ? [] : job.dailyCapUsage?.map(cap => ({ ...cap, usedCents: used.get(cap.memberId) || 0 })));
       for (const share of calculated) used.set(share.memberId, (used.get(share.memberId) || 0) + share.earnedCents);
       return { ...allocation, shares: calculated };
     }));
   }
-  return applyDailyEarningsCaps(calculateEarnings(job.ledger?.shares || job.defaultShares || [], job.invoice?.baseCents || 0), job.dailyCapUsage);
+  return applyDailyEarningsCaps(calculateEarnings(job.ledger?.shares || job.defaultShares || [], job.invoice?.baseCents || 0), job.ledger?.manualShares ? [] : job.dailyCapUsage);
 }
 
 function cell(value: string | number): string {

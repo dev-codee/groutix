@@ -14,10 +14,10 @@ export interface EarningsShare { memberId: string; name: string; rateBps: number
 export interface EarningsInvoice { key?: string; number: string; totalCents: number; gstBps: number; baseCents: number; items?: EarningsInvoice[] }
 type InvoiceSource = Pick<Lead, "invoiceNumber" | "invoiceAmount" | "invoiceDraft" | "invoiceStatus" | "invoiceSentAt" | "paymentType" | "amountPaid" | "paymentReceipt" | "invoicePayments" | "invoiceReceivedAt">;
 export type EarningsSourceLead = Lead & { earningsInvoices?: (InvoiceSource & { earningsKey?: string })[] };
-export interface EarningsInvoiceAllocation { invoiceKey: string; shares: EarningsShare[]; poolBps?: number }
+export interface EarningsInvoiceAllocation { invoiceKey: string; shares: EarningsShare[]; poolBps?: number; manualShares?: boolean }
 export interface EarningsLedger {
   id: string; version: number; status: "draft" | "approved"; basis: EarningsBasis;
-  shares: EarningsShare[]; invoiceShares?: EarningsInvoiceAllocation[]; poolBps?: number; invoice: EarningsInvoice | null; notes: string;
+  shares: EarningsShare[]; invoiceShares?: EarningsInvoiceAllocation[]; poolBps?: number; manualShares?: boolean; invoice: EarningsInvoice | null; notes: string;
   approvedAt?: string; approvedBy?: string; updatedAt: string;
   jobLabel: string; customer: string; completionDate?: string;
 }
@@ -88,22 +88,24 @@ export function sameEarningsInvoice(a: EarningsInvoice | null, b: EarningsInvoic
 }
 export const DEFAULT_TEAM_SHARE_BPS = 3500;
 
-export function parseEarningsShares(value: unknown, members: EarningsMember[], existing: EarningsShare[] = [], maxTeamShareBps = DEFAULT_TEAM_SHARE_BPS): EarningsShare[] {
+export function parseEarningsShares(value: unknown, members: EarningsMember[], existing: EarningsShare[] = [], maxTeamShareBps: number | null = DEFAULT_TEAM_SHARE_BPS): EarningsShare[] {
   if (!Array.isArray(value) || !value.length || value.length > 20) throw new EarningsError("Choose between 1 and 20 team members.");
   const ids = new Set<string>();
   const shares = value.map(row => {
     const body = earningsBody(row);
     const member = members.find(m => m.id === body.memberId);
-    if (!member || (!member.active && !existing.some(s => s.memberId === member.id))) throw new EarningsError("Choose an active team member for new shares.");
-    if (ids.has(member.id)) throw new EarningsError("A team member can appear only once per job.");
-    ids.add(member.id);
+    const previous = existing.find(s => s.memberId === body.memberId);
+    if ((!member || !member.active) && !previous) throw new EarningsError("Choose an active team member for new shares.");
+    const { memberId, name } = member ? { memberId: member.id, name: member.name } : previous!;
+    if (ids.has(memberId)) throw new EarningsError("A team member can appear only once in these shares.");
+    ids.add(memberId);
     if (body.fixedAmountCents !== undefined) {
       if (body.rateBps !== undefined && body.rateBps !== 0) throw new EarningsError("Choose either a percentage or a fixed amount.");
-      return { memberId: member.id, name: member.name, rateBps: 0, fixedAmountCents: earningsInteger(body.fixedAmountCents, "fixed amount", 1), earnedCents: 0, paidCents: 0 };
+      return { memberId, name, rateBps: 0, fixedAmountCents: earningsInteger(body.fixedAmountCents, "fixed amount", maxTeamShareBps === null ? 0 : 1), earnedCents: 0, paidCents: 0 };
     }
-    return { memberId: member.id, name: member.name, rateBps: earningsInteger(body.rateBps, "percentage", 1, maxTeamShareBps), earnedCents: 0, paidCents: 0 };
+    return { memberId, name, rateBps: earningsInteger(body.rateBps, "percentage", maxTeamShareBps === null ? 0 : 1, maxTeamShareBps ?? undefined), earnedCents: 0, paidCents: 0 };
   });
-  if (shares.reduce((sum, row) => sum + row.rateBps, 0) > maxTeamShareBps) throw new EarningsError(`Combined team shares cannot exceed ${maxTeamShareBps / 100}% of the invoice basis.`);
+  if (maxTeamShareBps !== null && shares.reduce((sum, row) => sum + row.rateBps, 0) > maxTeamShareBps) throw new EarningsError(`Combined team shares cannot exceed ${maxTeamShareBps / 100}% of the invoice basis.`);
   return shares;
 }
 // Allocate whole cents using the largest-remainder method, with a stable ID
@@ -229,7 +231,12 @@ export function earningsJob(lead: EarningsSourceLead, members: EarningsMember[],
     changed: ledger?.status === "approved" && (!sameEarningsInvoice(ledger.invoice, invoice) || !!unavailableReason) || false };
 }
 
-export function validateEarningsTotal(shares: EarningsShare[], baseCents: number, maxTeamShareBps = DEFAULT_TEAM_SHARE_BPS) {
+export function validateEarningsTotal(shares: EarningsShare[], baseCents: number, maxTeamShareBps: number | null = DEFAULT_TEAM_SHARE_BPS) {
+  if (maxTeamShareBps === null) {
+    const totalRateBps = shares.reduce((sum, share) => sum + share.rateBps, 0);
+    if (!Number.isSafeInteger(baseCents * totalRateBps)) throw new EarningsError("The share total is too large to calculate accurately.");
+    return;
+  }
   if (calculateEarnings(shares, baseCents).reduce((sum, share) => sum + share.earnedCents, 0) > Math.round(baseCents * maxTeamShareBps / 10000)) {
     throw new EarningsError(`Combined team amounts and shares cannot exceed ${maxTeamShareBps / 100}% of the invoice basis.`);
   }

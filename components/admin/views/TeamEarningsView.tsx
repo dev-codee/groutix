@@ -16,10 +16,9 @@ const input = "w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text
 const button = "inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
 const primary = "inline-flex items-center justify-center gap-1 rounded-lg bg-blue-600 px-2 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed";
 type ShareRow = { memberId: string; mode: "percent" | "amount"; value: string };
-const shareRow = (share: EarningsShare): ShareRow => ({ memberId: share.memberId, mode: share.fixedAmountCents !== undefined ? "amount" : "percent", value: share.fixedAmountCents === undefined && share.rateBps === 0 ? "" : String(share.fixedAmountCents !== undefined ? share.fixedAmountCents / 100 : share.rateBps / 100) });
+const shareRow = (share: EarningsShare): ShareRow => ({ memberId: share.memberId, mode: share.fixedAmountCents !== undefined ? "amount" : "percent", value: String((share.fixedAmountCents ?? share.rateBps) / 100) });
 const emptyRow = (memberId = ""): ShareRow => ({ memberId, mode: "percent", value: "" });
 const sharePayload = (row: ShareRow) => row.mode === "amount" ? { memberId: row.memberId, rateBps: 0, fixedAmountCents: Math.round(Number(row.value) * 100) } : { memberId: row.memberId, rateBps: Math.round(Number(row.value) * 100) };
-const shareLabel = (share: EarningsShare): string => share.fixedAmountCents !== undefined ? "Fixed amount" : `${share.rateBps / 100}%`;
 const wholeMoney = (cents: number) => cents !== 0 && Math.abs(cents) < 100 ? `${cents < 0 ? "−" : ""}<$1` : new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 }).format(Math.trunc(cents / 100));
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
@@ -114,6 +113,8 @@ interface HistoryData { events: EarningsEvent[]; payments: EarningsPayment[]; ha
 function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseChanged, initialMember, invoiceKey }: { job: EarningsJob; members: EarningsMember[]; settings?: TeamEarningsSettings; onClose: () => void; onChanged: (ledger: EarningsLedger) => void; onExpenseChanged: () => void; initialMember?: string; invoiceKey?: string }) {
   const allocation = job.ledger?.invoiceShares?.find(item => item.invoiceKey === invoiceKey);
   const selectedShares = invoiceKey ? allocation?.shares : job.ledger?.shares;
+  const savedManualShares = (invoiceKey ? allocation?.manualShares : job.ledger?.manualShares) === true;
+  const [manualShares, setManualShares] = useState(savedManualShares);
   const [basis, setBasis] = useState<EarningsBasis>(job.ledger?.basis || settings?.basis || "ex_gst");
   const [rows, setRows] = useState<ShareRow[]>(() => selectedShares?.map(shareRow) || (job.defaultShares?.some(s => s.rateBps > 0 || (s.fixedAmountCents || 0) > 0) ? job.defaultShares.filter(s => s.rateBps > 0 || (s.fixedAmountCents || 0) > 0).slice(0, 20).map(shareRow) : job.assignedIds.length ? job.assignedIds.slice(0, 20).map(emptyRow) : [emptyRow()]));
   const [poolPercent, setPoolPercent] = useState(() => { const saved = invoiceKey ? allocation?.poolBps : job.ledger?.poolBps; return saved ? String(saved / 100) : ""; });
@@ -137,6 +138,9 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
   const totalRate = rows.reduce((sum, row) => sum + (row.mode === "percent" ? Number(row.value || 0) : 0), 0);
   const maxTeamShareBps = settings?.maxTeamShareBps ?? defaultTeamEarningsSettings.maxTeamShareBps;
   const maxTeamSharePercent = maxTeamShareBps / 100;
+  const validRows = rows.length > 0 && rows.every(row => row.memberId && /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(row.value) &&
+    Number(row.value) >= (manualShares ? 0 : 0.01) && Math.round(Number(row.value) * 100) <= 1_000_000_000_000) &&
+    new Set(rows.map(row => row.memberId)).size === rows.length;
   const poolBps = poolPercent.trim() ? Math.round(Number(poolPercent) * 100) : undefined;
   const poolWeights = rows.map(row => settings?.employeeSettings.find(setting => setting.memberId === row.memberId));
   const poolWeightsValid = rows.length > 0 && poolWeights.every(setting => !!setting && setting.mode === "percent" && setting.rateBps > 0);
@@ -149,6 +153,7 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
         ? "The pool is too small to give every selected member at least 0.01%."
       : "";
   function changePool(value: string) {
+    setManualShares(false);
     setPoolPercent(value);
     if (!value.trim()) {
       setRows(current => current.map(row => {
@@ -165,15 +170,28 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
     if (distributed.some(share => share.rateBps === 0)) return;
     setRows(current => current.map((row, index) => ({ ...row, mode: "percent", value: String(distributed[index].rateBps / 100) })));
   }
-  const invoice = invoiceKey ? (job.invoice?.items || (job.invoice ? [{ ...job.invoice, key: "primary" }] : [])).find(item => item.key === invoiceKey) : job.invoice;
-  const previewBase = invoice ? basis === "inclusive" ? invoice.totalCents : (invoice.items || [invoice]).reduce((sum, item) => sum + Math.round(item.totalCents * 10000 / (10000 + item.gstBps)), 0) : 0;
+  function editRows(update: (current: ShareRow[]) => ShareRow[]) {
+    setPoolPercent("");
+    setManualShares(true);
+    setRows(update);
+  }
+  const baseFor = (item: NonNullable<EarningsJob["invoice"]>) => basis === "inclusive" ? item.totalCents : Math.round(item.totalCents * 10000 / (10000 + item.gstBps));
+  const reviewedItems = job.invoice?.items?.map(item => ({ ...item, baseCents: baseFor(item) }));
+  const reviewedInvoice = job.invoice ? {
+    ...job.invoice,
+    baseCents: reviewedItems ? reviewedItems.reduce((sum, item) => sum + item.baseCents, 0) : baseFor(job.invoice),
+    ...(reviewedItems && { items: reviewedItems }),
+  } : null;
+  const invoice = invoiceKey ? (reviewedInvoice?.items || (reviewedInvoice ? [{ ...reviewedInvoice, key: "primary" }] : [])).find(item => item.key === invoiceKey) : reviewedInvoice;
+  const previewBase = invoice?.baseCents || 0;
   const rawPreview = calculateEarnings(rows.map(row => ({ ...sharePayload(row), name: "", earnedCents: 0, paidCents: 0 })), previewBase);
-  const preview = applyDailyEarningsCaps(rawPreview, job.dailyCapUsage);
-  const exceedsBase = !!invoice && rawPreview.reduce((sum, share) => sum + share.earnedCents, 0) > Math.round(previewBase * maxTeamShareBps / 10000);
-  const dirty = basis !== (ledger?.basis || settings?.basis || "ex_gst") || notes !== (ledger?.notes || "") || poolBps !== (invoiceKey ? allocation?.poolBps : ledger?.poolBps) || JSON.stringify(rows) !== JSON.stringify(selectedShares?.map(shareRow) || []);
+  const preview = applyDailyEarningsCaps(rawPreview, manualShares ? [] : job.dailyCapUsage);
+  const exceedsLimit = !manualShares && (totalRate > maxTeamSharePercent || !!invoice && rawPreview.reduce((sum, share) => sum + share.earnedCents, 0) > Math.round(previewBase * maxTeamShareBps / 10000));
+  const dirty = manualShares !== savedManualShares || basis !== (ledger?.basis || settings?.basis || "ex_gst") || notes !== (ledger?.notes || "") || poolBps !== (invoiceKey ? allocation?.poolBps : ledger?.poolBps) || JSON.stringify(rows) !== JSON.stringify(selectedShares?.map(shareRow) || []);
   const shares = approved && !dirty ? selectedShares! : preview;
   const totalEarned = shares.reduce((sum, s) => sum + s.earnedCents, 0);
-  const totalPaid = approved ? shares.reduce((sum, s) => sum + s.paidCents, 0) : 0;
+  const totalPaid = approved ? selectedShares!.reduce((sum, s) => sum + s.paidCents, 0) : 0;
+  const shareChanges = { basis, notes, invoiceKey, poolBps, manualShares, shares: rows.map(sharePayload) };
   const receiptIndex = (job.invoice?.items || (job.invoice ? [{ ...job.invoice, key: "primary" }] : [])).findIndex(item => item.key === invoiceKey);
   const jobReceived = invoiceKey ? job.receipts?.[receiptIndex]?.paidCents || 0 : registerTotals([job]).received;
   const managerBalance = jobReceived - totalEarned;
@@ -196,21 +214,17 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (poolError) return;
-    await mutate({ action: "save", basis, notes, invoiceKey, poolBps, shares: rows.map(sharePayload) });
+    if (poolError || exceedsLimit || !validRows) return;
+    await mutate({ action: "save", ...shareChanges });
   }
   async function createDues() {
-    if (busy || !job.eligible || !invoice || poolError || exceedsBase || totalRate > maxTeamSharePercent) return;
+    if (busy || !job.eligible || !invoice || poolError || exceedsLimit || !validRows) return;
+    if (ledger?.status === "approved" && basis === ledger.basis && Boolean(invoiceKey) === Boolean(ledger.invoiceShares?.length)) {
+      await mutate({ action: "upsert_invoice", ...shareChanges, invoice: reviewedInvoice });
+      return;
+    }
     setBusy(true); setError("");
     try {
-      if (ledger?.status === "approved" && invoiceKey && ledger.invoiceShares?.length) {
-        const updated = await api<{ ledger: EarningsLedger }>(`/api/admin/team-earnings/${job.id}`, {
-          method: "POST",
-          body: JSON.stringify({ action: "upsert_invoice", basis, notes, invoiceKey, poolBps, shares: rows.map(sharePayload), invoice: job.invoice, version: ledger.version, requestId: crypto.randomUUID() }),
-        });
-        onChanged(updated.ledger);
-        return;
-      }
       let draft = ledger;
       if (draft?.status === "approved") {
         const reopened = await api<{ ledger: EarningsLedger }>(`/api/admin/team-earnings/${job.id}`, {
@@ -222,20 +236,20 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
       if (!draft || dirty || ledger?.status === "approved") {
         const saved = await api<{ ledger: EarningsLedger }>(`/api/admin/team-earnings/${job.id}`, {
           method: "POST",
-          body: JSON.stringify({ action: "save", basis, notes, invoiceKey, poolBps, shares: rows.map(sharePayload), version: draft?.version || 0, requestId: crypto.randomUUID() }),
+          body: JSON.stringify({ action: "save", ...shareChanges, version: draft?.version || 0, requestId: crypto.randomUUID() }),
         });
         draft = saved.ledger;
       }
       const approved = await api<{ ledger: EarningsLedger }>(`/api/admin/team-earnings/${job.id}`, {
         method: "POST",
-        body: JSON.stringify({ action: "approve", invoice: job.invoice, version: draft!.version, requestId: crypto.randomUUID() }),
+        body: JSON.stringify({ action: "approve", invoice: reviewedInvoice, version: draft!.version, requestId: crypto.randomUUID() }),
       });
       onChanged(approved.ledger);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function recordPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!paymentMember || !paymentAmount) return;
+    if (dirty || !paymentMember || !paymentAmount) return;
     await mutate({ action: "pay", invoiceKey, memberId: paymentMember, amountCents: Math.round(Number(paymentAmount) * 100), date: paymentDate, method: paymentMethod, reference: `Payment ${today()}`, note: paymentNote });
     setPaymentAmount(""); setPaymentNote("");
   }
@@ -244,11 +258,11 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
     <ErrorBox error={error} />
     {job.changed && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-800">The invoice, completion status or source lead changed after approval. Approved amounts are preserved. Review the history, reverse any recorded payments if correcting the approval, then reopen and approve the updated earnings.</p>}
     {/* Team Shares table */}
-    {!approved || totalPaid === 0 ? <form onSubmit={save} className="space-y-2">
+    <form onSubmit={save} className="space-y-2">
       <fieldset disabled={busy} className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <h3 className="text-sm font-bold text-slate-900">Team Shares <span className="text-xs font-normal text-slate-500">({invoiceKey ? `Invoice ${invoice?.number || ""}` : "This Job"})</span></h3>
-          <Field name="Basis"><select className={`${input} w-auto`} value={basis} onChange={e => setBasis(e.target.value as EarningsBasis)}><option value="ex_gst">Excluding GST</option><option value="inclusive">Including GST</option></select></Field>
+          <Field name="Basis"><select className={`${input} w-auto`} value={basis} disabled={ledger?.status === "approved" && (!!ledger.invoiceShares?.length || totalPaid > 0)} onChange={e => setBasis(e.target.value as EarningsBasis)}><option value="ex_gst">Excluding GST</option><option value="inclusive">Including GST</option></select></Field>
         </div>
         <div className="flex flex-wrap items-end gap-2 rounded-lg border border-blue-100 bg-blue-50/60 p-2">
           <label className="w-36 space-y-1 text-xs font-semibold text-slate-700"><span className="block">Total team pool (%)</span><input className={input} aria-label="Total team pool percentage" type="number" min="0.01" max={maxTeamSharePercent} step="0.01" placeholder="Use settings" value={poolPercent} onChange={e => changePool(e.target.value)} /></label>
@@ -263,16 +277,21 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
             <tbody>{rows.map((row, index) => {
               const member = members.find(m => m.id === row.memberId);
               const earned = shares[index]?.earnedCents || 0;
+              const paid = approved ? selectedShares!.find(share => share.memberId === row.memberId)?.paidCents || 0 : 0;
+              const remaining = earned - paid;
               const cap = job.dailyCapUsage?.find(usage => usage.memberId === row.memberId);
               return <tr key={index} className="border-t border-slate-100">
-                <td className="min-w-28 p-1"><select required aria-label={`Employee ${index + 1}`} className={input} value={row.memberId} onChange={e => { setPoolPercent(""); setRows(old => old.map((r, i) => i === index ? { ...r, memberId: e.target.value } : r)); }}><option value="">Select</option>{members.filter(m => m.active || ledger?.shares.some(s => s.memberId === m.id)).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></td>
+                <td className="min-w-28 p-1"><select required aria-label={`Employee ${index + 1}`} className={input} value={row.memberId} onChange={e => editRows(old => old.map((r, i) => i === index ? { ...r, memberId: e.target.value } : r))}><option value="">Select</option>{members.filter(m => m.active || selectedShares?.some(s => s.memberId === m.id)).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></td>
                 <td className="p-1.5 text-xs capitalize text-slate-600">{member?.role || "—"}</td>
-                <td className="min-w-24 p-1"><select aria-label={`Share type ${index + 1}`} className={input} value={row.mode} onChange={e => { setPoolPercent(""); setRows(old => old.map((r, i) => i === index ? { ...r, mode: e.target.value as ShareRow["mode"], value: "" } : r)); }}><option value="percent">%</option><option value="amount">$</option></select></td>
-                <td className="min-w-20 p-1"><input required aria-label={`Share value ${index + 1}`} className={input} type="number" min="0.01" max={row.mode === "percent" ? maxTeamSharePercent : undefined} step="0.01" value={row.value} onChange={e => { setPoolPercent(""); setRows(old => old.map((r, i) => i === index ? { ...r, value: e.target.value } : r)); }} placeholder={row.mode === "percent" ? "30" : "100"} /></td>
+                <td className="min-w-24 p-1"><select aria-label={`Share type ${index + 1}`} className={input} value={row.mode} onChange={e => editRows(old => old.map((r, i) => i === index ? { ...r, mode: e.target.value as ShareRow["mode"], value: "" } : r))}><option value="percent">%</option><option value="amount">$</option></select></td>
+                <td className="min-w-20 p-1"><input required aria-label={`Share value ${index + 1}`} className={input} type="number" min="0" step="0.01" value={row.value} onChange={e => editRows(old => old.map((r, i) => i === index ? { ...r, value: e.target.value } : r))} placeholder={row.mode === "percent" ? "30" : "100"} /></td>
                 <td className="whitespace-nowrap p-1.5 font-semibold text-slate-800">{invoice ? money(earned) : "—"}{invoice && preview[index]?.earnedCents < rawPreview[index]?.earnedCents && earned === preview[index].earnedCents && <span className="block text-[10px] font-normal text-amber-700" title="The worker's daily maximum limits this amount">Daily max: {money(Math.max(0, (cap?.capCents || 0) - (cap?.usedCents || 0)))}<br />Before cap: {money(rawPreview[index].earnedCents)}</span>}</td>
-                <td className="whitespace-nowrap p-1.5 text-slate-500">{money(0)}</td>
-                <td className="whitespace-nowrap p-1.5 font-semibold text-rose-600">{invoice ? money(earned) : "—"}</td>
-                <td className="p-1"><button type="button" aria-label={`Remove share ${index + 1}`} disabled={rows.length === 1} onClick={() => { setPoolPercent(""); setRows(old => old.filter((_, i) => i !== index)); }} className="rounded-md p-1 text-rose-500 hover:bg-rose-50 disabled:opacity-30"><X className="h-4 w-4" /></button></td>
+                <td className="whitespace-nowrap p-1.5 text-slate-500">{money(paid)}</td>
+                <td className="whitespace-nowrap p-1.5 font-semibold text-rose-600">{invoice ? money(remaining) : "—"}</td>
+                <td className="p-1"><div className="flex items-center gap-1">
+                  {approved && !dirty && remaining > 0 && <button type="button" className="rounded-md bg-blue-600 px-2 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50" disabled={job.changed} onClick={() => { setPaymentMember(row.memberId); setPaymentAmount(String(remaining / 100)); setPaymentDate(today()); }}>Pay</button>}
+                  <button type="button" aria-label={`Remove share ${index + 1}`} disabled={rows.length === 1} onClick={() => editRows(old => old.filter((_, i) => i !== index))} className="rounded-md p-1 text-rose-500 hover:bg-rose-50 disabled:opacity-30"><X className="h-4 w-4" /></button>
+                </div></td>
               </tr>;
             })}</tbody>
             <tfoot className="border-t-2 border-slate-200 bg-slate-50">
@@ -282,51 +301,19 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
         </div>
         {invoice && <p className="text-xs text-slate-500">Based on {money(previewBase)} {basis === "ex_gst" ? "excluding GST" : "including GST"} for {invoiceKey ? `invoice ${invoice.number}` : "the job"}. Customer payment status does not change the team share.</p>}
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <button className={button} type="button" disabled={rows.length >= 20} onClick={() => { setPoolPercent(""); setRows(old => [...old, emptyRow()]); }}><Plus className="h-3.5 w-3.5" />Add Employee</button>
-          <p className={`text-xs font-semibold ${totalRate > maxTeamSharePercent || exceedsBase ? "text-rose-600" : "text-slate-500"}`}>{totalRate > 0 ? `${totalRate.toLocaleString("en-AU", { maximumFractionDigits: 2 })}% total` : ""} · {maxTeamSharePercent}% maximum for the whole team · company keeps at least {100 - maxTeamSharePercent}% {exceedsBase ? "· exceeds team limit" : ""}</p>
+          <button className={button} type="button" disabled={rows.length >= 20} onClick={() => editRows(old => [...old, emptyRow()])}><Plus className="h-3.5 w-3.5" />Add Employee</button>
+          <p className="text-xs text-slate-500">{manualShares ? "Manual shares use the amounts entered here." : `Settings limit: ${maxTeamSharePercent}%. Edit a member’s share to set a manual amount.`}</p>
         </div>
-        {exceedsBase && <ErrorBox error={`Combined team shares cannot exceed ${maxTeamSharePercent}% of the invoice basis.`} />}
+        {exceedsLimit && <ErrorBox error={`These default shares exceed the ${maxTeamSharePercent}% settings limit. Edit the member shares to save your own split.`} />}
         <Field name="Manager notes"><textarea className={input} maxLength={2000} rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Agreed rate, shared work or other context" /></Field>
       </fieldset>
       <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-3">
-        {!approved && ledger?.status !== "approved" && <button className={button} disabled={busy || !!poolError || totalRate > maxTeamSharePercent || exceedsBase} type="submit">{busy && <Loader2 className="h-4 w-4 animate-spin" />}Save draft shares</button>}
-        <button type="button" className={primary} disabled={busy || !job.eligible || !invoice || !!poolError || (approved && !dirty) || !rows.length || rows.some(row => !row.memberId || !Number.isFinite(Number(row.value)) || Number(row.value) <= 0) || totalRate > maxTeamSharePercent || exceedsBase} title={job.unavailableReason} onClick={() => void createDues()}><CheckCircle2 className="h-4 w-4" />{approved ? "Save share changes" : "Add to pending dues"}</button>
+        {!approved && ledger?.status !== "approved" && <button className={button} disabled={busy || !!poolError || exceedsLimit || !validRows} type="submit">{busy && <Loader2 className="h-4 w-4 animate-spin" />}Save draft shares</button>}
+        <button type="button" className={primary} disabled={busy || !job.eligible || !invoice || !!poolError || (approved && !dirty) || !validRows || exceedsLimit} title={job.unavailableReason} onClick={() => void createDues()}><CheckCircle2 className="h-4 w-4" />{approved ? "Save share changes" : "Add to pending dues"}</button>
       </div>
       {!job.eligible && <p className="text-xs text-amber-700">{job.unavailableReason}</p>}
       {job.eligible && <p className="text-xs text-slate-500">Calculated from the job invoice and the share settings above. Saving updates Team Summary and pending dues; use Pay after money is sent.</p>}
-    </form> : <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <h3 className="text-sm font-bold text-slate-900">Team Shares <span className="text-xs font-normal text-slate-500">({invoiceKey ? `Invoice ${invoice?.number || ""}` : "This Job"}) · {ledger!.basis === "ex_gst" ? "ex GST" : "incl GST"}{(invoiceKey ? allocation?.poolBps : ledger?.poolBps) ? ` · Team pool ${((invoiceKey ? allocation?.poolBps : ledger?.poolBps) || 0) / 100}%` : ""}</span></h3>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full min-w-[640px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500">
-            <tr>{["Employee", "Role", "Share Type", "Share", "Amount", "Paid", "Remaining", ""].map(t => <th key={t} className="p-1.5 font-semibold">{t}</th>)}</tr>
-          </thead>
-          <tbody>{selectedShares!.map(s => {
-            const member = members.find(m => m.id === s.memberId);
-            const remaining = s.earnedCents - s.paidCents;
-            return <tr key={s.memberId} className="border-t border-slate-100">
-              <td className="p-1.5 font-semibold text-slate-800">{s.name}</td>
-              <td className="p-1.5 text-xs capitalize text-slate-600">{member?.role || "—"}</td>
-              <td className="p-1.5 text-slate-600">{s.fixedAmountCents !== undefined ? "$ Fixed" : "%"}</td>
-              <td className="p-1.5 text-slate-700">{s.fixedAmountCents !== undefined ? money(s.fixedAmountCents) : `${s.rateBps / 100}%`}</td>
-              <td className="whitespace-nowrap p-1.5 font-semibold">{money(s.earnedCents)}</td>
-              <td className="whitespace-nowrap p-1.5 text-emerald-700">{money(s.paidCents)}</td>
-              <td className={`whitespace-nowrap p-1.5 font-semibold ${remaining > 0 ? "text-rose-600" : "text-emerald-600"}`}>{money(remaining)}</td>
-              <td className="p-1">
-                {remaining > 0 ? <button type="button" className="rounded-md bg-blue-600 px-2 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50" disabled={busy || job.changed} onClick={() => { setPaymentMember(s.memberId); setPaymentAmount(String(remaining / 100)); setPaymentDate(today()); }}>Pay</button>
-                  : <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">Paid</span>}
-              </td>
-            </tr>;
-          })}</tbody>
-          <tfoot className="border-t-2 border-slate-200 bg-slate-50">
-            <tr><td colSpan={4} className="p-1.5 text-right text-sm font-bold">Total Team Share:</td><td className="p-1.5 font-bold">{money(totalEarned)}</td><td className="p-1.5 font-bold text-emerald-700">{money(totalPaid)}</td><td className="p-1.5 font-bold text-rose-600">{money(totalEarned - totalPaid)}</td><td /></tr>
-          </tfoot>
-        </table>
-      </div>
-      {ledger.notes && <p className="whitespace-pre-wrap text-xs text-slate-500">{ledger.notes}</p>}
-    </div>}
+    </form>
     {/* Manager balance + Job Expenses side by side, Record Payment below */}
     <div className="grid gap-2 md:grid-cols-2">
       <div className="rounded-lg border border-slate-200 bg-amber-50/40 p-2">
@@ -342,7 +329,7 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
     {approved ? <form onSubmit={recordPayment} className="rounded-lg border border-blue-200 bg-blue-50/50 p-2">
       <h4 className="flex items-center gap-1.5 text-sm font-bold text-slate-800"><Wallet className="h-4 w-4 text-blue-600" />Record Payment</h4>
       <p className="mb-1 text-xs text-slate-500">Log money already paid to a team member. Select a row&apos;s <b>Pay</b> button to prefill the amount, or enter it manually.</p>
-      <fieldset disabled={busy} className="grid gap-1.5 sm:grid-cols-4">
+      <fieldset disabled={busy || dirty} className="grid gap-1.5 sm:grid-cols-4">
         <label className="text-xs font-semibold text-slate-600">Employee<select className={input} required value={paymentMember} onChange={e => { setPaymentMember(e.target.value); const s = selectedShares?.find(x => x.memberId === e.target.value); if (s) setPaymentAmount(String((s.earnedCents - s.paidCents) / 100)); }}><option value="">Select</option>{selectedShares?.filter(s => s.earnedCents > s.paidCents).map(s => <option key={s.memberId} value={s.memberId}>{s.name} · {money(s.earnedCents - s.paidCents)} due</option>)}</select></label>
         <label className="text-xs font-semibold text-slate-600">Amount ($)<input className={input} type="number" required min="0.01" max={paymentShare ? (paymentShare.earnedCents - paymentShare.paidCents) / 100 : undefined} step="0.01" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} /></label>
         <label className="text-xs font-semibold text-slate-600">Date<input className={input} type="date" required max={today()} value={paymentDate} onChange={e => setPaymentDate(e.target.value)} /></label>
@@ -414,9 +401,9 @@ function EarningsSettingsDialog({ members, current, onClose, onSaved, onManageTe
           <Field name="Invoice entry mode"><select className={input} value={basis} onChange={e => setBasis(e.target.value as EarningsBasis)}><option value="ex_gst">Excluding GST</option><option value="inclusive">Including GST</option></select></Field>
           <Field name="GST rate (%)"><input className={input} type="number" min="0" max="100" step="0.01" required value={gstRate} onChange={e => setGstRate(e.target.value)} /></Field>
         </section>
-        <section className="rounded-xl border border-slate-200 p-2.5"><h3 className="font-bold">Team payout limit</h3><p className="mt-1 text-xs text-slate-500">Maximum combined share for all people on each invoice. The remainder stays with the company. Existing approved earnings stay unchanged.</p><div className="mt-2 max-w-48"><Field name="Maximum team share (%)"><input className={input} type="number" min="0.01" max="100" step="0.01" required value={maxTeamShare} onChange={e => setMaxTeamShare(e.target.value)} /></Field></div></section>
+        <section className="rounded-xl border border-slate-200 p-2.5"><h3 className="font-bold">Default team payout limit</h3><p className="mt-1 text-xs text-slate-500">Applies to shares and team pools calculated from Settings. Managers can set manual shares on each invoice.</p><div className="mt-2 max-w-48"><Field name="Maximum team share (%)"><input className={input} type="number" min="0.01" max="100" step="0.01" required value={maxTeamShare} onChange={e => setMaxTeamShare(e.target.value)} /></Field></div></section>
         <section className="space-y-2 rounded-xl border border-slate-200 p-2.5">
-          <div><h3 className="font-bold">Default Share, Daily Maximum & Role</h3><p className="mt-1 text-xs text-slate-500">Defaults prefill new invoice shares and provide the ratio for the optional team pool. Daily maximum caps one worker&apos;s combined approved earnings across all jobs on the same completion date. Roles are managed in the CRM team roster.</p></div>
+          <div><h3 className="font-bold">Default Share, Daily Maximum & Role</h3><p className="mt-1 text-xs text-slate-500">Defaults prefill new invoice shares and provide the ratio for the optional team pool. The daily maximum caps settings-based shares using the worker&apos;s earnings on the same completion date. Roles are managed in the CRM team roster.</p></div>
           <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{["Employee", "Share type", "Default share / amount", "Daily max (AUD)", "Role"].map(title => <th key={title} className="p-1.5">{title}</th>)}</tr></thead><tbody>{employeeRows.map((row, index) => {
             const member = members.find(item => item.id === row.memberId);
             return <tr key={row.memberId} className="border-b border-slate-100">
