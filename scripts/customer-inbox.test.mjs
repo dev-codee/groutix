@@ -30,6 +30,44 @@ test("emails and SMS can be viewed independently with channel-specific unread co
   assert.equal(getInboxThreads([lead], "inbox", "sms")[0].latest.id, "sms");
 });
 
+test("sent email can be copied with its subject and body, even when clipboard access is blocked", async () => {
+  const written = [];
+  let blocked = false;
+  let hookIndex;
+  const hooks = [];
+  const { MailMessageActions } = loadTs("components/admin/MailMessageActions.tsx", {
+    react: {
+      useState(initial) {
+        const slot = hookIndex++;
+        if (!(slot in hooks)) hooks[slot] = initial;
+        return [hooks[slot], value => { hooks[slot] = value; }];
+      },
+    },
+  }, {
+    navigator: { clipboard: { async writeText(value) {
+      if (blocked) throw new Error("Clipboard blocked");
+      written.push(value);
+    } } },
+  });
+  const message = { ...lead.messages[1], subject: "Inspection confirmed", text: "First line\nSecond line" };
+  const render = (value = message) => {
+    hookIndex = 0;
+    return MailMessageActions({ leadId: lead.id, message: value, onUpdated() {} });
+  };
+  const children = tree => tree.props.children.filter(Boolean);
+  const copy = children(render()).find(child => child.props.children === "Copy email");
+  assert.ok(copy);
+  await copy.props.onClick();
+  assert.deepEqual(written, ["Subject: Inspection confirmed\n\nFirst line\nSecond line"]);
+  assert.ok(children(render()).some(child => child.props.children === "Email copied"));
+
+  blocked = true;
+  await copy.props.onClick();
+  const fallback = children(render()).find(child => child.type === "label");
+  assert.equal(children(fallback).find(child => child.type === "textarea").props.value, written[0]);
+  assert.ok(!children(render(lead.messages[0])).some(child => child.props.children === "Copy email"));
+});
+
 test("messages display oldest first and new replies append at the bottom without mutating stored order", () => {
   assert.equal(getLeadConversation(lead).map(message => message.id).join(","), "old,new,sms");
   assert.equal(lead.messages[0].id, "new");
