@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { verifyRequestSession } from "@/lib/adminAuth";
+import { canAccessApi } from "@/lib/roles";
 import type { CustomerMessage, SubmissionDoc } from "@/lib/submissions";
 
 export const runtime = "nodejs";
@@ -25,8 +27,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     typeof message.time === "string" && Number.isFinite(Date.parse(message.time));
   if ([hasReadIds, hasUnreadIds, hasDeleteIds, hasMessage].filter(Boolean).length !== 1 || ["readIds", "unreadIds", "deleteIds", "message"].filter(key => key in body).length !== 1) return NextResponse.json({ error: "Provide readIds, unreadIds, deleteIds or a message." }, { status: 400 });
 
+  const deletedLead = body.deletedLead === true;
+  if (deletedLead) {
+    const session = await verifyRequestSession(req);
+    if (!session || !canAccessApi(session.role, "/api/admin/recycle-bin")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (hasMessage) return NextResponse.json({ error: "Restore the lead to add a message." }, { status: 400 });
+  }
+
   try {
-    const col = (await getDb()).collection<SubmissionDoc>("submissions");
+    const col = (await getDb()).collection<SubmissionDoc>(deletedLead ? "recycle_bin" : "submissions");
     const _id = new ObjectId(id);
     if (!await col.findOne({ _id }, { projection: { _id: 1 } })) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
     if (hasDeleteIds) {

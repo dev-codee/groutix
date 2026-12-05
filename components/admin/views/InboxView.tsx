@@ -18,7 +18,7 @@ const folders = [
   { id: "all", label: "All Mail", Icon: MailOpen },
 ] as const;
 
-export function InboxView() {
+export function InboxView({ includeDeleted, onDeletedMailChanged }: { includeDeleted: boolean; onDeletedMailChanged: () => void }) {
   const { scopedLeads, openMessagesModal, globalSearch, setGlobalSearch, upsertLead } = useAdminPageCtx();
   const [folder, setFolder] = useState<InboxFolder>("inbox");
   const [channel, setChannel] = useState<InboxChannel>("email");
@@ -31,8 +31,18 @@ export function InboxView() {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 20_000);
     let disposed = false;
-    void loadCrmLeads(controller.signal, "inbox").then(items => {
-      if (!disposed) { setMailbox(items); setError(""); }
+    void Promise.allSettled([
+      loadCrmLeads(controller.signal, "inbox"),
+      includeDeleted ? loadCrmLeads(controller.signal, "deleted-inbox") : Promise.resolve([] as Lead[]),
+    ]).then(([active, deleted]) => {
+      if (disposed) return;
+      setMailbox(current => [
+        ...(active.status === "fulfilled" ? active.value : current.filter(lead => !lead.deletedAt)),
+        ...(deleted.status === "fulfilled" ? deleted.value : current.filter(lead => lead.deletedAt)),
+      ]);
+      if (active.status === "rejected") throw active.reason;
+      if (deleted.status === "rejected") throw new Error("Could not load deleted-lead conversations. Please retry.");
+      setError("");
     }).catch(error => {
       if (!disposed) setError(error instanceof Error && error.name !== "AbortError" ? error.message : "Loading the inbox took too long. Please retry.");
     }).finally(() => {
@@ -40,16 +50,18 @@ export function InboxView() {
       if (!disposed) setLoading(false);
     });
     return () => { disposed = true; clearTimeout(timeout); controller.abort(); };
-  }, [scopedLeads, retry]);
+  }, [scopedLeads, includeDeleted, retry]);
   const mailLeads = useMemo(() => {
-    const byId = new Map(mailbox.map(lead => [lead.id, lead]));
+    const byId = new Map(mailbox.filter(lead => !lead.deletedAt).map(lead => [lead.id, lead]));
     // Keep the same role/legacy scope as the dashboard and reflect read markers
     // immediately when a conversation was opened, before the next poll.
-    return scopedLeads.map(lead => {
+    const active = scopedLeads.map(lead => {
       const mail = byId.get(lead.id);
       return mail ? { ...lead, ...mail, messages: !lead.dashboardSummary && lead.messages ? lead.messages : mail.messages } : lead;
     });
-  }, [scopedLeads, mailbox]);
+    if (!includeDeleted) return active;
+    return [...active, ...mailbox.filter(lead => lead.deletedAt && !byId.has(lead.id))];
+  }, [scopedLeads, mailbox, includeDeleted]);
   const threads = useMemo(() => getInboxThreads(mailLeads, folder, channel, globalSearch), [mailLeads, folder, channel, globalSearch]);
   const counts = useMemo(() => Object.fromEntries(folders.map(item => [item.id, getInboxThreads(mailLeads, item.id, channel).length])), [mailLeads, channel]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(threads.length / PAGE_SIZE)));
@@ -68,12 +80,14 @@ export function InboxView() {
           {threads.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(({ lead, latest, unreadCount, messageCount }) => <div key={lead.id}><button type="button" onClick={() => { void openMessagesModal(lead, latest.channel === "sms" ? "sms" : "email"); }} className={`flex w-full items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-blue-50/50 ${unreadCount ? "bg-blue-50/30" : "bg-white"}`}>
             <span className={`mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${unreadCount ? "bg-blue-100 text-blue-600" : "bg-slate-100 text-slate-400"}`}>{unreadCount ? <Mail className="h-4 w-4" /> : <MailOpen className="h-4 w-4" />}</span>
             <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><span className={`truncate text-sm text-slate-900 ${unreadCount ? "font-bold" : "font-medium"}`}>{lead.name || lead.email || lead.phone || "Customer"}<span className="ml-2 text-[10px] font-normal text-slate-400">{messageCount} messages</span></span><time dateTime={latest.time} className="shrink-0 text-[10px] text-slate-500">{formatApptDate(latest.time)} {formatApptTime(latest.time)}</time></div><div className="mt-1 flex items-center gap-2"><span className={`truncate text-xs text-slate-700 ${unreadCount ? "font-semibold" : ""}`}>{latest.subject || (latest.channel === "sms" ? "SMS conversation" : "Customer enquiry")}</span>{latest.attachments?.length ? <Paperclip className="h-3 w-3 shrink-0 text-slate-400" /> : null}{unreadCount > 0 && <span className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold text-white">{unreadCount} unread</span>}</div><p className="mt-1 truncate text-xs text-slate-500">{latest.from === "groutix" ? "You: " : ""}{latest.text.replace(/\s+/g, " ")}</p><p className="mt-1 truncate text-[10px] text-slate-400">{[lead.jobNo, lead.email, lead.phone].filter(Boolean).join(" · ")}</p></div>
+            {lead.deletedAt && <span className="shrink-0 rounded bg-rose-50 px-2 py-1 text-[10px] font-medium text-rose-700">Deleted lead</span>}
           </button>
-            {(!latest.channel || latest.channel === "email") && <div className="px-4 pb-3 text-slate-600"><span className="mb-1 block text-[10px] text-slate-400">Latest email</span><MailMessageActions leadId={lead.id} message={latest} onUpdated={patch => {
+            {(!latest.channel || latest.channel === "email") && <div className="px-4 pb-3 text-slate-600"><span className="mb-1 block text-[10px] text-slate-400">Latest email</span><MailMessageActions leadId={lead.id} deletedLead={Boolean(lead.deletedAt)} message={latest} onUpdated={patch => {
               const messages = lead.messages?.map(message => message.id === latest.id ? { ...message, ...patch } : message);
               const updated = { ...lead, messages, hasCustomerUnread: messages?.some(message => !message.deletedAt && message.from === "customer" && message.read === false) };
               setMailbox(items => items.map(item => item.id === lead.id ? updated : item));
-              upsertLead(updated);
+              if (lead.deletedAt) onDeletedMailChanged();
+              else upsertLead(updated);
             }} /></div>}
           </div>)}
           {!loading && !error && threads.length === 0 && <div className="px-4 py-16 text-center text-sm text-slate-400">{globalSearch.trim() ? "No conversations match your search." : folder === "unread" ? "No unread conversations. Your read mail is still in Inbox and All Mail." : "No conversations in this folder."}</div>}

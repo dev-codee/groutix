@@ -16,7 +16,7 @@ import type { QuoteBalcony } from "./quoteBalconies";
 // flow. Reads are only ever called from authenticated admin routes.
 
 import { ObjectId, type Collection, type Filter } from "mongodb";
-import { getDb, isMongoConfigured } from "@/lib/mongodb";
+import { getDb, getMongoClient, isMongoConfigured } from "@/lib/mongodb";
 import { getActiveUsersByRole } from "@/lib/users";
 import type { InspectionReportDoc } from "@/lib/inspection";
 import { normalizeApptString } from "@/lib/scheduling";
@@ -1081,21 +1081,22 @@ export async function updateSubmission(
 
 export async function deleteSubmission(id: string, deletedBy?: string): Promise<boolean> {
   if (!ObjectId.isValid(id)) return false;
-  const col = await collection();
-  const doc = await col.findOne({ _id: new ObjectId(id) });
-  if (!doc) return false;
-
-  // Move to recycle bin instead of permanently deleting
+  const col = await collection(false);
   const bin = await recycleBinCollection();
-  const recycleBinDoc: RecycleBinDoc = {
-    ...doc,
-    deletedAt: new Date(),
-    deletedBy: deletedBy || "system",
-    originalStatus: doc.status,
-  };
-  await bin.insertOne(recycleBinDoc);
-  await col.deleteOne({ _id: new ObjectId(id) });
-  return true;
+  const session = (await getMongoClient()).startSession();
+  // Move the latest document atomically so email sync cannot write to a stale copy.
+  try {
+    return await session.withTransaction(async () => {
+      const doc = await col.findOneAndDelete({ _id: new ObjectId(id) }, { session });
+      if (!doc) return false;
+      await bin.insertOne({
+        ...doc, deletedAt: new Date(), deletedBy: deletedBy || "system", originalStatus: doc.status,
+      }, { session });
+      return true;
+    });
+  } finally {
+    await session.endSession();
+  }
 }
 
 export async function updateEmailDelivered(
@@ -1310,6 +1311,28 @@ function buildTimeline(
 
 // ── Recycle Bin Operations ─────────────────────────────────────────────────────
 
+const deletedEmailReply = {
+  from: "customer", initial: { $ne: true }, deletedAt: { $exists: false },
+  $or: [{ channel: "email" }, { channel: { $exists: false } }],
+};
+
+export async function listDeletedLeadConversations(page: number, pageSize: number) {
+  const bin = await recycleBinCollection();
+  const filter = { messages: { $elemMatch: deletedEmailReply } };
+  const [docs, total] = await Promise.all([
+    bin.find(filter, {
+      projection: { createdAt: 1, deletedAt: 1, name: 1, email: 1, phone: 1, jobNo: 1, messages: 1 },
+    }).sort({ deletedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).toArray(),
+    bin.countDocuments(filter),
+  ]);
+  return { items: docs.map(recycleBinToJSON), total };
+}
+
+export async function getDeletedLeadUnreadCount(): Promise<number> {
+  const bin = await recycleBinCollection();
+  return bin.countDocuments({ messages: { $elemMatch: { ...deletedEmailReply, read: false } } });
+}
+
 /** List all soft-deleted leads, newest deletions first. */
 export async function listRecycleBin(
   params?: { search?: string; page?: number; pageSize?: number }
@@ -1351,18 +1374,20 @@ export async function listRecycleBin(
 export async function restoreFromRecycleBin(id: string): Promise<boolean> {
   if (!ObjectId.isValid(id)) return false;
   const bin = await recycleBinCollection();
-  const doc = await bin.findOne({ _id: new ObjectId(id) });
-  if (!doc) return false;
-
-  // Remove recycle-bin metadata and restore the original document
-  const { deletedAt, deletedBy, originalStatus, ...original } = doc;
-  // Restore the status to what it was before deletion
-  if (originalStatus) original.status = originalStatus;
-
-  const col = await collection();
-  await col.insertOne(original as SubmissionDoc);
-  await bin.deleteOne({ _id: new ObjectId(id) });
-  return true;
+  const col = await collection(false);
+  const session = (await getMongoClient()).startSession();
+  try {
+    return await session.withTransaction(async () => {
+      const doc = await bin.findOneAndDelete({ _id: new ObjectId(id) }, { session });
+      if (!doc) return false;
+      const { deletedAt, deletedBy, originalStatus, ...original } = doc;
+      if (originalStatus) original.status = originalStatus;
+      await col.insertOne(original, { session });
+      return true;
+    });
+  } finally {
+    await session.endSession();
+  }
 }
 
 /** Permanently delete a single lead from the recycle bin. */

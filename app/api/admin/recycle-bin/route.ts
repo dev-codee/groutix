@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isMongoConfigured } from "@/lib/mongodb";
-import { listRecycleBin, emptyRecycleBin, getRecycleBinCount } from "@/lib/submissions";
+import { listRecycleBin, emptyRecycleBin, getRecycleBinCount, listDeletedLeadConversations, getDeletedLeadUnreadCount } from "@/lib/submissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +16,14 @@ export async function GET(req: NextRequest) {
   const pageSize = Math.min(200, Math.max(1, Number(sp.get("pageSize")) || 50));
 
   try {
+    if (sp.get("view") === "summary") {
+      const [total, unread] = await Promise.all([getRecycleBinCount(), getDeletedLeadUnreadCount()]);
+      return NextResponse.json({ total, unread });
+    }
+    if (sp.get("view") === "inbox") {
+      const { items, total } = await listDeletedLeadConversations(page, pageSize);
+      return NextResponse.json({ items, total, page, pageSize });
+    }
     const { items, total } = await listRecycleBin({ search, page, pageSize });
     return NextResponse.json({ items, total, page, pageSize });
   } catch (err: any) {

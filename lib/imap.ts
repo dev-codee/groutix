@@ -56,11 +56,11 @@ async function syncEmails(): Promise<EmailSyncResult> {
     try {
       const db = await getDb();
       const col = db.collection<SubmissionDoc>("submissions");
+      const bin = db.collection<SubmissionDoc>("recycle_bin");
       const states = db.collection<SyncState>("email_sync_state");
-      // A new cursor rechecks the recent mailbox once to recover inline photos
-      // discarded by the previous importer. Existing messages are enriched only.
+      // Recheck recent mail once to pick up replies skipped for deleted leads.
       const key = `${user.toLowerCase()}:${mailbox}`;
-      const cursorKey = `${key}:media-v3-original-pdf`;
+      const cursorKey = `${key}:deleted-leads-v1`;
       const uidValidity = client.mailbox ? String(client.mailbox.uidValidity) : "";
       const state = await states.findOne({ key: cursorKey, uidValidity });
       const lastUid = state?.lastUid || 0;
@@ -82,8 +82,12 @@ async function syncEmails(): Promise<EmailSyncResult> {
         const fromEmail = envelope && envelope.envelope?.from?.[0]?.address?.trim().toLowerCase();
         if (fromEmail && !staffEmails.has(fromEmail)) {
           const emailMatch = { $regex: `^${escapeRegex(fromEmail)}$`, $options: "i" };
-          const leads = await col.find({ $or: [{ email: emailMatch }, { "tenants.email": emailMatch }, { "messages.toEmail": emailMatch }] })
-            .sort({ createdAt: -1 }).toArray();
+          const filter = { $or: [{ email: emailMatch }, { "tenants.email": emailMatch }, { "messages.toEmail": emailMatch }] };
+          const [activeLeads, deletedLeads] = await Promise.all([
+            col.find(filter).sort({ createdAt: -1 }).toArray(),
+            bin.find(filter).sort({ createdAt: -1 }).toArray(),
+          ]);
+          const leads = [...activeLeads, ...deletedLeads];
           const subject = envelope && envelope.envelope?.subject || "";
           const inReplyTo = envelope && envelope.envelope?.inReplyTo;
           const threadLead = inReplyTo ? leads.find(item => item.messages?.some(m => m.emailMessageId === inReplyTo || m.id === inReplyTo)) : undefined;
@@ -91,9 +95,11 @@ async function syncEmails(): Promise<EmailSyncResult> {
             .some(ref => ref && new RegExp(`(?:^|[^a-z0-9])${escapeRegex(ref)}(?:$|[^a-z0-9])`, "i").test(subject)));
           // A manager may handle several properties. Never attach an ambiguous,
           // unthreaded external reply to an arbitrary customer's conversation.
-          const lead = threadLead || referencedLead || leads.find(item => item.email?.toLowerCase() === fromEmail
-            || item.tenants?.some(tenant => tenant.email?.toLowerCase() === fromEmail)) || (leads.length === 1 ? leads[0] : undefined);
+          const candidates = activeLeads.length ? activeLeads : deletedLeads;
+          const lead = threadLead || referencedLead || candidates.find(item => item.email?.toLowerCase() === fromEmail
+            || item.tenants?.some(tenant => tenant.email?.toLowerCase() === fromEmail)) || (candidates.length === 1 ? candidates[0] : undefined);
           if (lead) {
+            const destination = deletedLeads.includes(lead) ? bin : col;
             step = `source_${uid}`;
             // No size filter: customer replies with photos still need importing.
             // Fetch bodies only for known customers, skipping unrelated mail.
@@ -101,7 +107,7 @@ async function syncEmails(): Promise<EmailSyncResult> {
             if (!message || !message.source) throw new Error(`Missing source for UID ${uid}`);
             const parsed = await simpleParser(message.source, { skipImageLinks: true });
             const messageId = parsed.messageId || `imap:${key}:${uidValidity}:${uid}`;
-            const existing = await col.findOne({ "messages.id": messageId });
+            const existing = await col.findOne({ "messages.id": messageId }) || await bin.findOne({ "messages.id": messageId });
             const existingMessage = existing?.messages?.find(item => item.id === messageId);
             if (!existing || (existing._id.toString() === lead._id.toString() && parsed.attachments?.length)) {
               step = `attachments_${uid}`;
@@ -128,9 +134,10 @@ async function syncEmails(): Promise<EmailSyncResult> {
                 else attachments.push(imported);
               }
               if (existing) {
-                await col.updateOne({ _id: lead._id, "messages.id": messageId }, {
+                const updated = await destination.updateOne({ _id: lead._id, "messages.id": messageId }, {
                   $set: { "messages.$.attachments": attachments },
                 });
+                if (!updated.matchedCount) throw new Error("Lead moved during email sync");
               } else {
                 const body = parsed.text || (typeof parsed.html === "string" ? parsed.html.replace(/<br\s*\/?\s*>|<\/p>/gi, "\n").replace(/<[^>]*>/g, " ") : "");
                 const text = stripQuotedReply(body) || body || "No text content.";
@@ -145,17 +152,20 @@ async function syncEmails(): Promise<EmailSyncResult> {
                   // Legacy documents can have null conversation/activity fields.
                   // Normalize against the current DB value, preserving messages
                   // another sync may have appended since this lead was fetched.
-                  await col.updateOne({ _id: lead._id }, [{ $set: {
+                  await destination.updateOne({ _id: lead._id }, [{ $set: {
                     messages: { $ifNull: ["$messages", []] }, activity: { $ifNull: ["$activity", []] },
                   } }]);
                 }
                 // Atomic conditional push also prevents duplicate activity when
                 // cron and the dashboard import the same message concurrently.
-                const saved = await col.updateOne({ _id: lead._id, "messages.id": { $ne: messageId } }, {
+                const saved = await destination.updateOne({ _id: lead._id, "messages.id": { $ne: messageId } }, {
                   $push: { messages: crmMessage, activity: {
                     time: new Date().toISOString(), actor: "system", action: "Customer replied via Email", detail: parsed.subject,
                   } },
                 });
+                if (!saved.matchedCount && !await destination.findOne({ _id: lead._id, "messages.id": messageId })) {
+                  throw new Error("Lead moved during email sync");
+                }
                 if (saved.modifiedCount) {
                   syncedCount++;
                   // A reply is conversation activity, not a job-start action.

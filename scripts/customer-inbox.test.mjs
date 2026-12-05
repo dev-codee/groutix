@@ -30,6 +30,38 @@ test("emails and SMS can be viewed independently with channel-specific unread co
   assert.equal(getInboxThreads([lead], "inbox", "sms")[0].latest.id, "sms");
 });
 
+test("deleted-lead email replies still appear in Inbox and Unread", () => {
+  const deleted = { ...lead, deletedAt: "2026-10-09T10:00:00Z" };
+  for (const folder of ["inbox", "unread"]) {
+    const [thread] = getInboxThreads([deleted], folder, "all");
+    assert.equal(thread.latest.id, "new");
+    assert.equal(thread.unreadCount, 1);
+    assert.equal(thread.lead.deletedAt, deleted.deletedAt);
+  }
+  assert.equal(getInboxThreads([deleted], "inbox", "sms").length, 0);
+});
+
+test("deleted-lead read markers only update the recycle bin with manager access", async () => {
+  const collections = [];
+  let role = "intake";
+  const { PATCH } = loadTs("app/api/admin/lead/[id]/messages/route.ts", {
+    "@/lib/adminAuth": { verifyRequestSession: async () => ({ role }) },
+    "@/lib/mongodb": { getDb: async () => ({ collection: name => {
+      collections.push(name);
+      return { findOne: async () => ({}), updateOne: async (_query, change) => {
+        assert.equal(change.$set["messages.$[message].read"], true);
+      } };
+    } }) },
+  });
+  const request = { json: async () => ({ readIds: ["new"], deletedLead: true }) };
+  const context = { params: Promise.resolve({ id: "507f1f77bcf86cd799439011" }) };
+  assert.equal((await PATCH(request, context)).status, 403);
+  assert.equal(collections.length, 0);
+  role = "manager";
+  assert.equal((await PATCH(request, context)).status, 200);
+  assert.deepEqual(collections, ["recycle_bin"]);
+});
+
 test("sent email can be copied in full or as displayed body text, with a manual fallback", async () => {
   const written = [];
   let blocked = false;

@@ -63,6 +63,7 @@ export interface ActivityEntry {
 }
 
 export interface Lead {
+  deletedAt?: string;
   /** Lightweight read model; fetch full details before editing quote content. */
   dashboardSummary?: boolean;
   hasQuoteSignature?: boolean;

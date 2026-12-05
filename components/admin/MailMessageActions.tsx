@@ -3,8 +3,9 @@
 import { useState } from "react";
 import type { CustomerMessage } from "@/components/admin/types";
 
-export function MailMessageActions({ leadId, message, bodyId, onUpdated }: {
+export function MailMessageActions({ leadId, deletedLead, message, bodyId, onUpdated }: {
   leadId: string;
+  deletedLead?: boolean;
   message: CustomerMessage;
   bodyId?: string;
   onUpdated: (patch: Partial<CustomerMessage>) => void;
@@ -38,7 +39,7 @@ export function MailMessageActions({ leadId, message, bodyId, onUpdated }: {
     try {
       const response = await fetch(`/api/admin/lead/${leadId}/messages`, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [action === "delete" ? "deleteIds" : "unreadIds"]: [message.id] }),
+        body: JSON.stringify({ [action === "delete" ? "deleteIds" : "unreadIds"]: [message.id], ...(deletedLead ? { deletedLead } : {}) }),
       });
       if (!response.ok) {
         const data = await response.json();

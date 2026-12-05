@@ -5,38 +5,41 @@ import { loadTs } from "./test-ts-loader.mjs";
 const customer = (id = "lead-1", extra = {}) => ({ _id: { toString: () => id }, name: "Customer", email: "customer@example.com", status: "Quote Sent", quoteNumber: "QT-1482", createdAt: "2026-10-01", messages: [], activity: [], ...extra });
 const mail = (uid, extra = {}) => ({ uid, seen: false, from: "customer@example.com", subject: "Re: Quote QT-1482", messageId: `<reply-${uid}@example.com>`, text: `Reply ${uid}`, ...extra });
 
-function fixture({ messages = [mail(1)], leads = [customer()], failUid, state: initialState, failNotification = false, allMail = true, uploads = false } = {}) {
+function fixture({ messages = [mail(1)], leads = [customer()], deletedLeads = [], failUid, state: initialState, failNotification = false, allMail = true, uploads = false } = {}) {
   let state = initialState;
   let failure = failUid;
   const calls = { searches: [], fetches: [], locks: [], connections: 0, notifications: 0, flags: 0, uploads: [] };
-  const col = {
+  const leadCollection = entries => ({
     find(query) {
       const match = query.$or[0].email;
       const regex = new RegExp(match.$regex, match.$options);
-      const result = leads.filter(lead => regex.test(lead.email || "") || lead.tenants?.some(tenant => regex.test(tenant.email || "")) || lead.messages?.some(message => regex.test(message.toEmail || "")));
+      const result = entries.filter(lead => regex.test(lead.email || "") || lead.tenants?.some(tenant => regex.test(tenant.email || "")) || lead.messages?.some(message => regex.test(message.toEmail || "")));
       const cursor = { sort: () => cursor, limit: () => cursor, toArray: async () => result };
       return cursor;
     },
-    findOne: async query => leads.find(lead => lead.messages?.some(message => message.id === query["messages.id"])),
+    findOne: async query => entries.find(lead => (!query._id || lead._id === query._id) && lead.messages?.some(message => message.id === query["messages.id"])),
     async updateOne(query, update) {
-      const lead = leads.find(lead => lead._id === query._id);
+      const lead = entries.find(lead => lead._id === query._id);
+      if (!lead) return { matchedCount: 0, modifiedCount: 0 };
       if (Array.isArray(update)) {
         lead.messages ??= [];
         lead.activity ??= [];
-        return { modifiedCount: 1 };
+        return { matchedCount: 1, modifiedCount: 1 };
       }
       if (update.$push) {
         const message = update.$push.messages;
         if (failure && message.id === `<reply-${failure}@example.com>`) throw new Error("Database unavailable");
-        if (lead.messages.some(existing => existing.id === message.id)) return { modifiedCount: 0 };
+        if (lead.messages.some(existing => existing.id === message.id)) return { matchedCount: 0, modifiedCount: 0 };
         lead.messages.push(message);
         lead.activity.push(update.$push.activity);
       } else if (update.$set?.["messages.$.attachments"]) {
         lead.messages.find(message => message.id === query["messages.id"]).attachments = update.$set["messages.$.attachments"];
       } else if (update.$set && lead.status === query.status) Object.assign(lead, update.$set);
-      return { modifiedCount: 1 };
+      return { matchedCount: 1, modifiedCount: 1 };
     },
-  };
+  });
+  const col = leadCollection(leads);
+  const bin = leadCollection(deletedLeads);
   class Imap {
     mailbox = { uidValidity: 7n };
     async connect() { calls.connections++; }
@@ -58,8 +61,8 @@ function fixture({ messages = [mail(1)], leads = [customer()], failUid, state: i
   }
   const { syncUnreadEmails } = loadTs("lib/imap.ts", {
     imapflow: { ImapFlow: Imap }, mailparser: { simpleParser: async source => ({ ...source, date: new Date("2026-10-12T10:00:00Z") }) },
-    "@/lib/mongodb": { getDb: async () => ({ collection: name => name === "submissions" ? col : {
-      findOne: async query => state?.uidValidity === query.uidValidity ? state : null,
+    "@/lib/mongodb": { getDb: async () => ({ collection: name => name === "submissions" ? col : name === "recycle_bin" ? bin : {
+      findOne: async query => state?.uidValidity === query.uidValidity && state?.key === query.key ? state : null,
       updateOne: async (query, update) => { state = { ...query, lastUid: Math.max(state?.uidValidity === query.uidValidity ? state.lastUid : 0, update.$max.lastUid) }; },
     } }) },
     "@/lib/submissions": {},
@@ -74,6 +77,29 @@ function fixture({ messages = [mail(1)], leads = [customer()], failUid, state: i
   }, { process: { env: { SMTP_USER: "info@groutix.com", SMTP_PASS: "fixture-only" } }, console: { error() {}, log() {} } });
   return { sync: syncUnreadEmails, calls, leads, cursor: () => state, clearFailure: () => { failure = undefined; } };
 }
+
+test("recent replies skipped by the old cursor import into the recycle bin and survive restoration without duplicates", async () => {
+  const deleted = customer("deleted", { deletedAt: new Date(), messages: [{ id: "<deleted-quote@example.com>", from: "groutix" }] });
+  const active = customer("active", { quoteNumber: "QT-9999" });
+  const leads = [active];
+  const deletedLeads = [deleted];
+  const messages = [mail(1, { subject: "Re: Hello", inReplyTo: "<deleted-quote@example.com>" }), mail(2, { subject: "Hello again" })];
+  const f = fixture({
+    leads, deletedLeads, messages,
+    state: { key: "info@groutix.com:[Gmail]/All Mail:media-v3-original-pdf", uidValidity: "7", lastUid: 2 },
+  });
+  assert.equal((await f.sync()).syncedCount, 2);
+  assert.equal(deleted.messages[1].read, false);
+  assert.equal(deleted.messages[1].text, "Reply 1");
+  assert.equal(active.messages[0].text, "Reply 2");
+  assert.ok(deleted.deletedAt);
+  leads.push(deletedLeads.pop());
+  delete deleted.deletedAt;
+  messages.push({ ...messages[0], uid: 3 });
+  assert.equal((await f.sync()).syncedCount, 0);
+  assert.equal(deleted.messages.length, 2);
+  assert.equal(f.calls.notifications, 2);
+});
 
 test("read and archived replies with large attachments are imported using UIDs without changing Gmail flags", async () => {
   const f = fixture({ messages: [mail(40, { seen: true, attachments: [{ filename: "photo.jpg", size: 6000000, contentType: "image/jpeg" }] })] });
@@ -219,7 +245,7 @@ test("recent previously imported messages recover photos without duplicate messa
   assert.match(lead.messages[0].attachments[1].secureUrl, /new.jpg$/);
   assert.equal(lead.activity.length, 0);
   assert.equal(f.calls.notifications, 0);
-  assert.match(f.cursor().key, /:media-v3-original-pdf$/);
+  assert.match(f.cursor().key, /:deleted-leads-v1$/);
 });
 
 test("media recovery keeps legacy fallback IDs and adds CIDs to existing uploads without reuploading", async () => {

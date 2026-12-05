@@ -9,6 +9,7 @@ export function getInboxThreads(leads: Lead[], folder: InboxFolder, channel: Inb
     const messages = getLeadConversation(lead).filter(message => {
       // Original enquiries belong in the lead timeline, not the email mailbox.
       if (message.initial || message.channel === "lead" || message.channel === "internal") return false;
+      if (lead.deletedAt && message.channel === "sms") return false;
       // Older stored emails have no channel; keep those alongside explicit emails.
       const matchesChannel = channel === "all" || (channel === "sms" ? message.channel === "sms" : message.channel === "email" || !message.channel);
       if (!matchesChannel) return false;

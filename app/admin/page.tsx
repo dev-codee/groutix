@@ -740,6 +740,8 @@ export default function CrmDashboardPage() {
   const [qboStatusError, setQboStatusError] = useState("");
   const [qboDisconnecting, setQboDisconnecting] = useState(false);
   const [recycleBinCount, setRecycleBinCount] = useState(0);
+  const [deletedUnreadReplyCount, setDeletedUnreadReplyCount] = useState(0);
+  const includeDeletedMail = role === "manager" || role === "super_admin";
 
   useEffect(() => {
     fetch("/api/settings")
@@ -768,13 +770,18 @@ export default function CrmDashboardPage() {
   }, [currentView, settingsTab, loadQboStatus]);
 
   useEffect(() => {
-    fetch("/api/admin/recycle-bin?page=1&pageSize=1", { cache: "no-store" })
+    if (!includeDeletedMail) return;
+    const controller = new AbortController();
+    fetch("/api/admin/recycle-bin?view=summary", { cache: "no-store", signal: controller.signal })
       .then((r) => r.json())
       .then((d) => {
+        if (controller.signal.aborted) return;
         if (typeof d.total === "number") setRecycleBinCount(d.total);
+        if (typeof d.unread === "number") setDeletedUnreadReplyCount(d.unread);
       })
       .catch(() => { });
-  }, []);
+    return () => controller.abort();
+  }, [includeDeletedMail, leads]);
 
   // Return OAuth results to QuickBooks inside the consolidated Settings view.
   useEffect(() => {
@@ -2552,7 +2559,7 @@ export default function CrmDashboardPage() {
   }
 
   // Conversation Management
-  async function updateConversation(id: string, update: { readIds: string[] } | { message: CustomerMessage }) {
+  async function updateConversation(id: string, update: { readIds: string[]; deletedLead?: boolean } | { message: CustomerMessage }) {
     const response = await fetch(`/api/admin/lead/${id}/messages`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(update),
     });
@@ -2565,18 +2572,30 @@ export default function CrmDashboardPage() {
     let currentLead = lead;
 
     // If there are any unread messages from customer, mark them read instantly
-    if (lead.messages?.some(m => m.from === "customer" && m.read === false)) {
-      const updatedMessages = lead.messages.map(m =>
-        (m.from === "customer" && m.read === false) ? { ...m, read: true } : m
+    const unreadIds = new Set(lead.messages?.filter(m => m.from === "customer" && m.read === false && !m.deletedAt &&
+      (!lead.deletedAt || (!m.initial && (!m.channel || m.channel === "email")))).map(m => m.id));
+    if (unreadIds.size) {
+      const updatedMessages = lead.messages?.map(m =>
+        unreadIds.has(m.id) ? { ...m, read: true } : m
       );
 
       currentLead = { ...lead, messages: updatedMessages, hasCustomerUnread: false };
 
       // Update backend silently
-      updateConversation(lead.id, { readIds: lead.messages.filter(m => m.from === "customer" && m.read === false).map(m => m.id) }).catch(console.error);
+      if (lead.deletedAt) {
+        try {
+          await updateConversation(lead.id, { readIds: [...unreadIds], deletedLead: true });
+          void loadData({ silent: true });
+        } catch (error) {
+          setError(error instanceof Error ? error.message : "Could not mark the conversation as read.");
+          currentLead = lead;
+        }
+      } else {
+        updateConversation(lead.id, { readIds: [...unreadIds] }).catch(console.error);
+      }
     }
 
-    setLeads(prev => prev.map(item => item.id === currentLead.id ? currentLead : item));
+    if (!lead.deletedAt) setLeads(prev => prev.map(item => item.id === currentLead.id ? currentLead : item));
     setActiveMessageLead(currentLead);
     setIsConvScrolledUp(false);
     setConvFilter("all");
@@ -3929,8 +3948,8 @@ export default function CrmDashboardPage() {
     () =>
       scopedLeads.filter((l) =>
         (l.hasCustomerUnread ?? l.messages?.some((m) => m.from === "customer" && m.read === false))
-      ).length,
-    [scopedLeads]
+      ).length + (includeDeletedMail ? deletedUnreadReplyCount : 0),
+    [scopedLeads, includeDeletedMail, deletedUnreadReplyCount]
   );
 
   // When the unread-reply count rises, alert in-app: a desktop notification
@@ -4786,7 +4805,7 @@ export default function CrmDashboardPage() {
               VIEW: LEADS
              ========================================================================= */}
             {currentView === "leads" && <LeadsView />}
-            {currentView === "inbox" && <InboxView />}
+            {currentView === "inbox" && <InboxView includeDeleted={includeDeletedMail} onDeletedMailChanged={() => { void loadData({ silent: true }); }} />}
 
             {/* =========================================================================
               VIEW: QUOTES
@@ -6497,18 +6516,22 @@ export default function CrmDashboardPage() {
                           {msg.channel === "email" && (msg.toEmail || msg.fromEmail) && (
                             <div className="text-[10px] break-all opacity-80">
                               {isCustomer ? `From: ${msg.fromEmail || "Customer"}` : `To: ${msg.toEmail}`}
-                              {isCustomer && msg.fromEmail && <button type="button" className="ml-2 underline font-semibold" onClick={() => { setReplyToEmail(msg.fromEmail!); setMessageChannel("email"); setReplySubject(/^re:/i.test(msg.subject || "") ? msg.subject! : `Re: ${msg.subject || "Your Groutix enquiry"}`); }}>Reply to sender</button>}
+                              {isCustomer && msg.fromEmail && !activeMessageLead.deletedAt && <button type="button" className="ml-2 underline font-semibold" onClick={() => { setReplyToEmail(msg.fromEmail!); setMessageChannel("email"); setReplySubject(/^re:/i.test(msg.subject || "") ? msg.subject! : `Re: ${msg.subject || "Your Groutix enquiry"}`); }}>Reply to sender</button>}
                             </div>
                           )}
-                          <MailMessageActions leadId={activeMessageLead.id} message={msg} bodyId={bodyId} onUpdated={patch => {
+                          <MailMessageActions leadId={activeMessageLead.id} deletedLead={Boolean(activeMessageLead.deletedAt)} message={msg} bodyId={bodyId} onUpdated={patch => {
                             const patchLead = (lead: Lead) => {
                               const messages = lead.messages?.map(message => message.id === msg.id ? { ...message, ...patch } : message);
                               return { ...lead, messages, hasCustomerUnread: messages?.some(message => !message.deletedAt && message.from === "customer" && message.read === false) };
                             };
-                            ++leadReadVersion.current;
-                            setLeads(items => items.map(lead => lead.id === activeMessageLead.id ? patchLead(lead) : lead));
                             setActiveMessageLead(lead => lead ? patchLead(lead) : lead);
-                            publishCrmChange(patchLead(activeMessageLeadLive || activeMessageLead));
+                            if (activeMessageLead.deletedAt) {
+                              void loadData({ silent: true });
+                            } else {
+                              ++leadReadVersion.current;
+                              setLeads(items => items.map(lead => lead.id === activeMessageLead.id ? patchLead(lead) : lead));
+                              publishCrmChange(patchLead(activeMessageLeadLive || activeMessageLead));
+                            }
                           }} />
                           {msg.subject && (
                             <div className={`font-bold ${isOtw ? "text-sm text-white font-black" : ""}`}>
@@ -6729,7 +6752,11 @@ export default function CrmDashboardPage() {
               </div>
 
               {/* Reply Composer */}
-              <div className="space-y-3 pt-2 border-t border-slate-200 flex-1 min-h-0 overflow-y-auto">
+              {activeMessageLead.deletedAt ? (
+                <p className="border-t border-slate-200 pt-3 text-xs text-slate-600">
+                  Deleted lead. Restore it from the Recycle Bin to send a reply.
+                </p>
+              ) : <div className="space-y-3 pt-2 border-t border-slate-200 flex-1 min-h-0 overflow-y-auto">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 p-0.5 bg-slate-100 rounded-xl border border-slate-200">
                     <button
@@ -7240,7 +7267,7 @@ export default function CrmDashboardPage() {
                     </div>
                   </>
                 )}
-              </div>
+              </div>}
             </div>
           </div>
         )}
