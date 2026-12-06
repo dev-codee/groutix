@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
 import { initialChecklistRevision, verifyJobChecklistLink } from "@/lib/quoteChecklistLink";
-import { normalizeJobChecklist } from "@/lib/quoteJobChecklist";
+import { jobChecklistText, normalizeJobChecklist, prefillSmartQuoteAreas } from "@/lib/quoteJobChecklist";
 import { getSubmission } from "@/lib/submissions";
 import { getChecklistForm } from "@/lib/checklistFormServer";
 
@@ -17,7 +17,8 @@ export default async function JobChecklistPage({ params, searchParams }: {
   const lead = typeof token === "string" && typeof revision === "string" && verifyJobChecklistLink(id, revision, token)
     ? await getSubmission(id)
     : null;
-  const settings = lead && (lead.quoteChecklistRevision ?? initialChecklistRevision) === revision ? (await getChecklistForm()).job : undefined;
+  const completed = Boolean(lead?.checklistSubmittedAt && lead.quoteChecklist);
+  const settings = lead && !completed && (lead.quoteChecklistRevision ?? initialChecklistRevision) === revision ? (await getChecklistForm()).job : undefined;
 
   return (
     <main className="public-page min-h-screen bg-slate-100 px-3 py-6 sm:px-6 sm:py-10">
@@ -29,15 +30,19 @@ export default async function JobChecklistPage({ params, searchParams }: {
             <h1 className="text-lg font-bold">Checklist received</h1>
             <p className="mt-1 text-sm">Groutix already received this checklist.</p>
           </div>
+        ) : completed ? (
+          <section className="rounded-lg bg-white p-5 text-slate-800">
+            <h1 className="text-lg font-bold">Your completed checklist</h1>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm">{jobChecklistText(lead.quoteChecklist, lead.leaking, lead.additionalBalconies, lead.additionalShowers, lead.jobChecklistCustomAnswers)}</p>
+          </section>
         ) : (
           <QuoteFormV2 idPrefix="emailed-checklist" checklistRequest={{
             leadId: id,
             token,
             revision,
-            checklist: { ...initialAnswers(lead.quoteChecklist, lead.leaking), customAnswers: lead.jobChecklistCustomAnswers ?? [] },
-            leaking: lead.quoteChecklist && lead.quoteChecklist.location !== "Balcony" && (lead.leaking === "Yes" || lead.leaking === "No") ? lead.leaking : "",
-            additionalBalconies: lead.additionalBalconies ?? [],
-            additionalShowers: lead.additionalShowers,
+            areas: prefillSmartQuoteAreas(lead),
+            summaryNotes: initialNotes(lead.quoteChecklist),
+            customAnswers: lead.jobChecklistCustomAnswers ?? [],
             photoCount: lead.photos?.length ?? lead.photosCount ?? 0,
             settings,
           }} />
@@ -47,13 +52,7 @@ export default async function JobChecklistPage({ params, searchParams }: {
   );
 }
 
-function initialAnswers(answers: unknown, leaking?: string) {
+function initialNotes(answers: unknown) {
   const checklist = normalizeJobChecklist(answers);
-  if (checklist.location === "Balcony") {
-    checklist.location = "";
-    if (!checklist.balconyLeakage && (leaking === "Yes" || leaking === "No")) checklist.balconyLeakage = leaking;
-  } else if (checklist.location === "Other shower") {
-    checklist.location = "";
-  }
-  return checklist;
+  return [checklist.summaryNotes, checklist.workDetails, checklist.notes].filter(Boolean).join("\n").slice(0, 1000);
 }

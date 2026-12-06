@@ -1,5 +1,6 @@
 import { balconyAreaSquareMetres, type QuoteBalcony } from "./quoteBalconies";
 import { readJobChecklistAnswers, validateJobChecklistAnswers, type JobChecklistAnswer, type JobChecklistSettings } from "./jobChecklistSettings";
+import { describeSmartQuote, OTHER_QUOTE_LOCATIONS, parseSmartQuoteAreas, SMART_QUOTE_KEY, type SmartQuoteArea } from "./smartQuoteChecklist";
 
 export type Checklist = {
   customAnswers: JobChecklistAnswer[];
@@ -84,6 +85,58 @@ export function hasSubmittedQuoteChecklist(lead: {
   return Object.keys(jobChecklistErrors(checklist, lead.leaking ?? "", lead.additionalBalconies ?? [], lead.additionalShowers)).length === 0;
 }
 
+export function prefillSmartQuoteAreas(lead: {
+  quoteChecklist?: Record<string, string | string[]>;
+  leaking?: string;
+  additionalBalconies?: QuoteBalcony[];
+  additionalShowers?: AdditionalShower[];
+}): SmartQuoteArea[] {
+  const saved = parseSmartQuoteAreas(lead.quoteChecklist?.[SMART_QUOTE_KEY]);
+  if (saved.length) return saved;
+  if (!lead.quoteChecklist) return [];
+
+  const primary = normalizeJobChecklist(lead.quoteChecklist);
+  const entries = [{ checklist: primary, leaking: lead.leaking ?? "" }, ...(lead.additionalShowers ?? [])];
+  const areas: SmartQuoteArea[] = [];
+  const balcony = (area: string, leaking: string, notes = "") => {
+    const dimensions = /^(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)$/i.exec(area);
+    const details = [!dimensions && area ? `Previously supplied area: ${area} m²` : "", notes].filter(Boolean).join("\n");
+    areas.push({ type: "Balcony", answers: {
+      leaking, details, ...(dimensions ? { length: dimensions[1], width: dimensions[2] } : {}),
+    } });
+  };
+  for (const { checklist, leaking } of entries) {
+    const type = checklist.location === "Ensuite shower" ? "Ensuite" : checklist.location === "Main bathroom shower" ? "Main Bathroom" : "";
+    if (type) {
+      const showerTypes: Record<string, string> = { Single: "Single Shower", Extended: "Extended Shower", Double: "Double Shower" };
+      const heights: Record<string, string> = { "To screen (~2.1 m)": "Up to shower screen height", "To ceiling": "To ceiling", "Above screen": "Above shower height but not to ceiling" };
+      const scopes: Record<string, string> = { "Walls and floor": "Walls & Floor", "Walls only": "Walls Only", "Floor only": "Floor Only" };
+      const joint = (sides: string[]) => sides.length === 2 ? "Both (Inside & Outside)" : sides[0] || "";
+      areas.push({ type, answers: {
+        walls: checklist.wallCount, showerType: showerTypes[checklist.showerType] || "",
+        wallHeight: heights[checklist.wallHeight] ? [heights[checklist.wallHeight]] : [],
+        work: checklist.work === "Grout and silicone" ? "Both" : checklist.work,
+        scope: scopes[checklist.showerScope] || "", vertical: joint(checklist.verticalJoints),
+        horizontal: joint(checklist.horizontalJoints), leaking, leakDetails: checklist.leakNotes,
+      } });
+    }
+    if (includesJobBalcony(checklist, [])) {
+      balcony(checklist.balconyArea, checklist.balconyLeakage || (checklist.location === "Balcony" ? leaking : ""), checklist.location === "Balcony" ? checklist.workDetails : "");
+    }
+    const otherAreas = checklist.additional.filter(area => !/^bathroom floor\b/i.test(area)).map(area => area === "Vanity" ? "Vanity / Basin" : area);
+    if (otherAreas.length || (!type && checklist.location && checklist.location !== "Balcony")) {
+      const locations = otherAreas.filter(area => OTHER_QUOTE_LOCATIONS.includes(area));
+      const unmapped = otherAreas.filter(area => !OTHER_QUOTE_LOCATIONS.includes(area));
+      areas.push({ type: "Others", answers: { locations, details: [!type && checklist.location !== "Balcony" ? checklist.location : "", unmapped.join(", "), checklist.notes].filter(Boolean).join("\n") } });
+    }
+    if (checklist.additional.some(area => /^bathroom floor\b/i.test(area))) {
+      areas.push({ type: "Bathroom Floor", answers: { details: checklist.notes } });
+    }
+  }
+  for (const item of lead.additionalBalconies ?? []) balcony(item.area, item.leakage, item.tileSizes.join(", "));
+  return areas;
+}
+
 export function additionalShowerErrors(additionalShowers: AdditionalShower[], settings?: JobChecklistSettings) {
   const errors: Record<string, string> = {};
   additionalShowers.forEach((shower, index) => {
@@ -120,6 +173,12 @@ export function additionalAreaLabel(area: AdditionalShower, index: number) {
 }
 
 export function jobChecklistText(answers: Record<string, string | string[]> | undefined, leaking = "", additionalBalconies: QuoteBalcony[] = [], additionalShowers: AdditionalShower[] = [], customAnswers: JobChecklistAnswer[] = []) {
+  const smartAreas = parseSmartQuoteAreas(answers?.[SMART_QUOTE_KEY]);
+  if (smartAreas.length) {
+    const message = describeSmartQuote(smartAreas, typeof answers?.summaryNotes === "string" ? answers.summaryNotes : "", customAnswers).message;
+    const photos = answers?.photoLabels;
+    return [message, photos?.length ? `Photos: ${Array.isArray(photos) ? photos.join(", ") : photos}` : ""].filter(Boolean).join("\n\n");
+  }
   const first = answers ? checklistText({ ...normalizeJobChecklist(answers), customAnswers }, leaking, additionalBalconies, answers.photoLabels ?? []) : "";
   return [first, ...additionalShowers.map((area, index) => {
     const checklist = normalizeJobChecklist(area.checklist);

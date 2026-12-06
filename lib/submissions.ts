@@ -7,6 +7,7 @@ import { bookingReminderCandidates } from "./bookingReminders";
 import { randomUUID } from "node:crypto";
 import { initialChecklistRevision } from "./quoteChecklistLink";
 import type { AdditionalShower, describeJobChecklist } from "./quoteJobChecklist";
+import type { describeSmartQuote } from "./smartQuoteChecklist";
 import type { QuoteBalcony } from "./quoteBalconies";
 // Data-access layer for form submissions (quotes + support tickets).
 //
@@ -959,7 +960,7 @@ export async function appendSubmissionPhotos(id: string, photos: SubmissionPhoto
 export async function saveResentJobChecklist(
   id: string,
   revision: string,
-  job: ReturnType<typeof describeJobChecklist>,
+  job: ReturnType<typeof describeJobChecklist> | ReturnType<typeof describeSmartQuote>,
   additionalBalconies: QuoteBalcony[],
   photos: SubmissionPhoto[],
   additionalShowers: AdditionalShower[] = [],

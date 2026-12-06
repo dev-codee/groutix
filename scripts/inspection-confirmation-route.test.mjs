@@ -105,6 +105,27 @@ for (const booked of [true, false]) {
     else assert.match(texts[0].body, /has not been confirmed/);
     assert.equal(texts[0].body.includes("https://groutix.com/b"), !booked);
     const quoteOnly = { ...fields, quoteRequestMode: "quote", inspectionDate: "", inspectionTime: "" };
+    if (booked) {
+      quoteOnly.checklist = "";
+      quoteOnly.additionalShowers = "";
+      quoteOnly.smartQuoteAreas = JSON.stringify([
+        { type: "Ensuite", answers: {
+          walls: "3", showerType: "Single Shower", wallHeight: ["To ceiling"], work: "Both", scope: "Walls & Floor",
+          vertical: "Inside", horizontal: "Outside", cracked: "Yes", "cracked-wall": "2", "cracked-wall-action": ["Replace"],
+          loose: "No", leaking: "No", leakDetails: "Hidden text should be discarded",
+        } },
+        { type: "Balcony", answers: { level: "1st Floor", length: "2.5", width: "4", leaking: "No", loose: "No", cracked: "No", details: "Tiles intact" } },
+        { type: "Others", answers: { locations: ["Kitchen"], details: "Replace the seal behind the sink." } },
+      ]);
+      quoteOnly.smartQuoteNotes = "Call before arriving.";
+      const invalid = await POST({
+        headers: { get: () => null },
+        formData: async () => ({ get: key => key === "smartQuoteAreas" ? '[{"type":"Others","answers":{}}]' : quoteOnly[key] ?? null, getAll: () => [] }),
+      });
+      assert.equal(invalid.status, 400);
+      assert.ok(invalid.body.errors["smart-0-details"]);
+      assert.equal(submissions.length, 1);
+    }
     const quote = await POST({
       headers: { get: () => null },
       formData: async () => ({ get: key => quoteOnly[key] ?? null, getAll: () => [] }),
@@ -114,6 +135,22 @@ for (const booked of [true, false]) {
     assert.match(emails[1].html, /Thanks, Sam\. We’ve received your request and completed checklist/);
     assertCompletedChecklistButton(emails[1].html, "lead-2");
     assert.doesNotMatch(emails[1].html, /Complete My Quote Form/i);
+    if (booked) {
+      const saved = submissions[1][0];
+      assert.equal(saved.areas, "Ensuite, Balcony, Others");
+      assert.match(saved.message, /Total area: 10\.00 m²/);
+      assert.match(saved.message, /Replace the seal behind the sink\.[\s\S]*Call before arriving\./);
+      assert.doesNotMatch(saved.message, /Hidden text/);
+      const { getMatchedQuoteItemsForLead } = loadTs("lib/serviceMatching.ts");
+      const items = getMatchedQuoteItemsForLead(saved);
+      for (const code of ["EN-SS-WF-TC-EG", "C-V-I", "C-H-O", "BALCONY"]) {
+        assert.ok(items.some(item => item.code === code), code);
+      }
+      assert.equal(items.find(item => item.code === "CT - GROUTIX TO SUPPLY & INSTALL")?.qty, 2);
+      const kitchen = items.find(item => item.service === "Kitchen");
+      assert.equal(kitchen?.code, "");
+      assert.equal(kitchen?.scope, "Replace the seal behind the sink.");
+    }
     const coverage = { ...fields, address: "", city: "Melbourne", enquiryType: "coverage", inspectionDate: "", inspectionTime: "", checklist: "", additionalShowers: "" };
     const callback = await POST({
       headers: { get: () => null },

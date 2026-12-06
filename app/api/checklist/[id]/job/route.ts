@@ -7,6 +7,7 @@ import { readQuotePhotos } from "@/lib/quotePhotoUpload";
 import { getSubmission, saveResentJobChecklist } from "@/lib/submissions";
 import { getChecklistForm } from "@/lib/checklistFormServer";
 import { parseJobChecklistAnswers, validateJobChecklistAnswers } from "@/lib/jobChecklistSettings";
+import { describeSmartQuote, parseSmartQuoteAreas, SMART_QUOTE_KEY, smartQuoteErrors } from "@/lib/smartQuoteChecklist";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,40 +28,53 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const lead = await getSubmission(id);
   if (!lead) return NextResponse.json({ error: "Checklist not found." }, { status: 404 });
   if ((lead.quoteChecklistRevision ?? initialChecklistRevision) !== revision) return NextResponse.json({ ok: true });
+  if (lead.checklistSubmittedAt && lead.quoteChecklist) return NextResponse.json({ ok: true });
   if (!rateLimit(`job-checklist:${id}`, 12, 10 * 60 * 1000)) {
     return NextResponse.json({ error: "Too many attempts. Please try again shortly." }, { status: 429 });
   }
 
-  const raw = field("checklist");
-  const balconiesRaw = field("additionalBalconies");
-  let checklist;
-  let additionalBalconies: QuoteBalcony[];
-  let additionalShowers: AdditionalShower[];
-  try {
-    checklist = normalizeJobChecklist(JSON.parse(raw));
-    checklist.customAnswers = parseJobChecklistAnswers(field("checklistCustomAnswers"));
-    additionalBalconies = balconiesRaw ? parseAdditionalBalconies(balconiesRaw) : [];
-    additionalShowers = parseAdditionalShowers(field("additionalShowers"));
-  } catch {
-    return NextResponse.json({ error: "Check the shower and balcony details and try again." }, { status: 400 });
-  }
-  const leaking = checklist.location === "Balcony" ? "" : field("leaking");
   const { job: settings } = await getChecklistForm();
-  const errors = jobChecklistErrors(checklist, leaking, additionalBalconies, additionalShowers, settings);
-  if (Object.keys(errors).length) {
-    return NextResponse.json({ error: "Complete the highlighted checklist fields.", errors, settings }, { status: 400 });
+  let job: ReturnType<typeof describeJobChecklist> | ReturnType<typeof describeSmartQuote>;
+  let additionalBalconies: QuoteBalcony[] = [];
+  let additionalShowers: AdditionalShower[] = [];
+  try {
+    const customInput = parseJobChecklistAnswers(field("checklistCustomAnswers"));
+    const custom = validateJobChecklistAnswers(customInput, settings);
+    const currentQuestions = new Set(settings.questions.map(question => question.id));
+    const customAnswers = [
+      ...(lead.jobChecklistCustomAnswers ?? []).filter(answer => !currentQuestions.has(answer.id)),
+      ...custom.answers,
+    ];
+    const rawSmartAreas = form.get(SMART_QUOTE_KEY);
+    let errors: Record<string, string>;
+    if (rawSmartAreas != null) {
+      const areas = parseSmartQuoteAreas(rawSmartAreas, settings.hiddenSections);
+      errors = { ...smartQuoteErrors(areas, settings.hiddenSections), ...custom.errors };
+      const notes = settings.hiddenSections.includes("summaryNotes") ? "" : field("smartQuoteNotes").trim().slice(0, 1000);
+      job = describeSmartQuote(areas, notes, customAnswers);
+    } else {
+      // Accept the previous payload for customers who already had the form open.
+      const checklist = normalizeJobChecklist(JSON.parse(field("checklist")));
+      checklist.customAnswers = customInput;
+      const balconiesRaw = field("additionalBalconies");
+      additionalBalconies = balconiesRaw ? parseAdditionalBalconies(balconiesRaw) : [];
+      additionalShowers = parseAdditionalShowers(field("additionalShowers"));
+      const leaking = checklist.location === "Balcony" ? "" : field("leaking");
+      errors = jobChecklistErrors(checklist, leaking, additionalBalconies, additionalShowers, settings);
+      checklist.customAnswers = customAnswers;
+      for (const { checklist } of additionalShowers) checklist.customAnswers = validateJobChecklistAnswers(checklist.customAnswers, settings).answers;
+      job = describeJobChecklist(checklist, leaking, additionalBalconies);
+    }
+    if (Object.keys(errors).length) {
+      return NextResponse.json({ error: "Complete the highlighted checklist fields.", errors, settings }, { status: 400 });
+    }
+  } catch {
+    return NextResponse.json({ error: "Check the area details and try again." }, { status: 400 });
   }
 
   const uploaded = await readQuotePhotos(form, { cloudinaryOnly: true, categories: settings.photoCategories });
   if (!uploaded) return NextResponse.json({ error: "Please upload smaller images." }, { status: 400 });
 
-  const currentQuestions = new Set(settings.questions.map(question => question.id));
-  checklist.customAnswers = [
-    ...(lead.jobChecklistCustomAnswers ?? []).filter(answer => !currentQuestions.has(answer.id)),
-    ...validateJobChecklistAnswers(checklist.customAnswers, settings).answers,
-  ];
-  for (const { checklist } of additionalShowers) checklist.customAnswers = validateJobChecklistAnswers(checklist.customAnswers, settings).answers;
-  const job = describeJobChecklist(checklist, leaking, additionalBalconies);
   const saved = await saveResentJobChecklist(id, revision, job, additionalBalconies, uploaded.submissionPhotos, additionalShowers);
   if (!saved) {
     const current = await getSubmission(id);

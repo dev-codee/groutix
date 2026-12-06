@@ -466,19 +466,28 @@ function recordedStatus(lead: Lead, status: string, type?: "inspection" | "job")
   const rawBooking = booking && lead.bookings?.find(item => booking.bookingId
     ? item.bookingId === booking.bookingId : item.type === type && item.date === booking.date && item.time === booking.time);
   const primary = !booking || isPrimaryBooking(lead, booking);
-  const current = type && rawBooking?.status ? rawBooking.status : getEffectiveWorkflowStatus(lead);
-  if (normalizeStatus(current) === status && (primary || Boolean(rawBooking?.status) || Boolean(lead.activeBooking))) return true;
+  const current = normalizeStatus(type && rawBooking?.status ? rawBooking.status : getEffectiveWorkflowStatus(lead));
+  if (current === status && (primary || Boolean(rawBooking?.status) || Boolean(lead.activeBooking))) return true;
+  if (type === "job" && (current === "Cancelled" || STATUS_LIST.indexOf(current) < STATUS_LIST.indexOf(status))) return false;
   const start = booking ? `${booking.date}T${booking.time}` : type === "inspection" ? lead.inspectionAt?.slice(0, 16) : undefined;
-  return [...(lead.activity || []), ...(lead.recordedWorkflowSteps || [])].some(entry => {
+  const history = type === "job" && lead.activity?.length
+    ? lead.activity
+    : [...(lead.activity || []), ...(lead.recordedWorkflowSteps || [])];
+  for (let index = history.length - 1; index >= 0; index--) {
+    const entry = history[index];
     const detail = entry.detail || "";
-    if (entry.action === "Status changed" && primary) return normalizeStatus(detail.split(" → ")[1]?.trim()) === status;
-    if (entry.action !== "Booking status changed") return false;
-    // Scope booking history by identity; ambiguous legacy same-time visits cannot prove an action.
-    if (type && entry.bookingId && entry.bookingId !== booking?.bookingId) return false;
-    if (type && !entry.bookingId && (lead.bookings || []).filter(item => item.type === type && `${item.date}T${item.time}` === start).length > 1) return false;
-    if (type && (!start || !detail.startsWith(`${type} ${start}: `))) return false;
-    return normalizeStatus(detail.split(" → ")[1]?.replace(/ \(day .*$/, "").trim()) === status;
-  });
+    if (entry.action === "Booking status changed") {
+      // Scope booking history by identity; ambiguous legacy same-time visits cannot prove an action.
+      if (type && entry.bookingId && entry.bookingId !== booking?.bookingId) continue;
+      if (type && !entry.bookingId && (lead.bookings || []).filter(item => item.type === type && `${item.date}T${item.time}` === start).length > 1) continue;
+      if (type && (!start || !detail.startsWith(`${type} ${start}: `))) continue;
+    } else if (entry.action !== "Status changed" || !primary) continue;
+    const destination = normalizeStatus(detail.split(" → ")[1]?.replace(/ \(day .*$/, "").trim());
+    if (destination === status) return true;
+    // A job reset starts a fresh visit workflow, even at the same appointment time.
+    if (type === "job" && destination === "Job Booked") break;
+  }
+  return false;
 }
 
 export function getVisitStepActive(lead: Lead, type: "inspection" | "job", status: string): boolean {

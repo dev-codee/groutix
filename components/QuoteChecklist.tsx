@@ -300,14 +300,37 @@ export default function QuoteChecklist({ id, checklist, leaking, errors = {}, on
           </Section>
         </div>
       </div>
-      {settings.questions.length > 0 && <div className="mt-2 grid gap-2">
+      <QuoteChecklistQuestions id={id} settings={settings} answers={checklist.customAnswers ?? []} errors={errors}
+        onChange={onChange && (customAnswers => onChange({ customAnswers }))} />
+      {!sectionsOnly && <div className="mt-2 space-y-2">
+        {!settings.hiddenSections.includes("photos") && settings.photoCategories.length > 0 && <Section number={13} title={settings.copy.photos}>
+          {photos}
+        </Section>}
+        {additionalBalconies.map((balcony, index) => (
+          <BalconyFields settings={settings} key={index} id={`${id}-balcony-${index + 2}`} number={index + 14} title={`${settings.copy.balconyLeakage} ${index + 2}`}
+            balcony={balcony} errors={{ leakage: errors[`balcony-${index}-leakage`], area: errors[`balcony-${index}-area`] }}
+            onChange={onBalconiesChange && ((patch) => onBalconiesChange(additionalBalconies.map((item, i) => i === index ? { ...item, ...patch } : item)))}
+            onRemove={onBalconiesChange && (() => onBalconiesChange(additionalBalconies.filter((_, i) => i !== index)))} />
+        ))}
+        {!settings.hiddenSections.includes("summaryNotes") && <div className={sectionStyle}>
+          {note("summaryNotes", settings.copy.summaryNotes, settings.copy.summaryNotesPlaceholder)}
+        </div>}
+      </div>}
+    </div>
+  );
+}
+
+export function QuoteChecklistQuestions({ id, settings, answers, errors = {}, onChange }: {
+  id: string; settings: JobChecklistSettings; answers: Checklist["customAnswers"];
+  errors?: Record<string, string>; onChange?: (answers: Checklist["customAnswers"]) => void;
+}) {
+  const readOnly = !onChange;
+  return settings.questions.length > 0 && <div className="mt-2 grid gap-2">
         {settings.questions.map(question => {
           const field = `custom-${question.id}`;
           const fieldId = `${id}-${field}`;
-          const answer = (checklist.customAnswers ?? []).find(item => item.id === question.id)?.value;
-          const update = (value: string | string[]) => onChange?.({
-            customAnswers: [...(checklist.customAnswers ?? []).filter(item => item.id !== question.id), { id: question.id, label: question.label, value }],
-          });
+          const answer = (answers ?? []).find(item => item.id === question.id)?.value;
+          const update = (value: string | string[]) => onChange?.([...(answers ?? []).filter(item => item.id !== question.id), { id: question.id, label: question.label, value }]);
           const attributes = {
             id: fieldId, value: typeof answer === "string" ? answer : "", readOnly,
             "aria-required": question.required, "aria-invalid": Boolean(errors[field]),
@@ -332,21 +355,5 @@ export default function QuoteChecklist({ id, checklist, leaking, errors = {}, on
             {errors[field] && <p id={`${fieldId}-error`} role="alert" className="text-xs text-red-700">{errors[field]}</p>}
           </div>;
         })}
-      </div>}
-      {!sectionsOnly && <div className="mt-2 space-y-2">
-        {!settings.hiddenSections.includes("photos") && settings.photoCategories.length > 0 && <Section number={13} title={settings.copy.photos}>
-          {photos}
-        </Section>}
-        {additionalBalconies.map((balcony, index) => (
-          <BalconyFields settings={settings} key={index} id={`${id}-balcony-${index + 2}`} number={index + 14} title={`${settings.copy.balconyLeakage} ${index + 2}`}
-            balcony={balcony} errors={{ leakage: errors[`balcony-${index}-leakage`], area: errors[`balcony-${index}-area`] }}
-            onChange={onBalconiesChange && ((patch) => onBalconiesChange(additionalBalconies.map((item, i) => i === index ? { ...item, ...patch } : item)))}
-            onRemove={onBalconiesChange && (() => onBalconiesChange(additionalBalconies.filter((_, i) => i !== index)))} />
-        ))}
-        {!settings.hiddenSections.includes("summaryNotes") && <div className={sectionStyle}>
-          {note("summaryNotes", settings.copy.summaryNotes, settings.copy.summaryNotesPlaceholder)}
-        </div>}
-      </div>}
-    </div>
-  );
+      </div>;
 }

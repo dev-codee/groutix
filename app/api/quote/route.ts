@@ -3,6 +3,7 @@ import { balconyAreaSquareMetres, parseAdditionalBalconies, type QuoteBalcony } 
 import { additionalShowerErrors, hasSubmittedQuoteChecklist, jobChecklistText, parseAdditionalShowers, type AdditionalShower } from "@/lib/quoteJobChecklist";
 import { getChecklistForm } from "@/lib/checklistFormServer";
 import { parseJobChecklistAnswers, validateJobChecklistAnswers, type JobChecklistAnswer } from "@/lib/jobChecklistSettings";
+import { describeSmartQuote, parseSmartQuoteAreas, SMART_QUOTE_KEY, smartQuoteErrors } from "@/lib/smartQuoteChecklist";
 import { inspectionConfirmationHtml, inspectionConfirmationSms } from "@/lib/inspectionConfirmation";
 import { isCompletePropertyAddress, PROPERTY_ADDRESS_ERROR } from "@/lib/propertyAddress";
 import { NextRequest, NextResponse } from "next/server";
@@ -159,11 +160,8 @@ export async function POST(req: NextRequest) {
   const address = get("address");
   const city = get("city");
   const state = get("state");
-  const service = get("service") || get("enquiry");
-  const enquiry = service;
-  const damagedTiles = get("damagedTiles");
-  const leaking = get("leaking");
-  const message = get("message");
+  const rawSmartAreas = form.get(SMART_QUOTE_KEY);
+  const hasSmartChecklist = get("quoteRequestMode") === "quote" && rawSmartAreas != null;
   let checklist: Record<string, string | string[]> | undefined;
   try {
     const raw = get("checklist");
@@ -195,9 +193,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Check the additional area details and try again." }, { status: 400 });
   }
   const { job: settings } = await getChecklistForm();
-  const checklistSubmitted = hasSubmittedQuoteChecklist({ quoteChecklist: checklist, leaking, additionalBalconies, additionalShowers });
+  const smartAreas = hasSmartChecklist ? parseSmartQuoteAreas(rawSmartAreas, settings.hiddenSections) : [];
+  const checklistSubmitted = hasSmartChecklist || hasSubmittedQuoteChecklist({ quoteChecklist: checklist, leaking: get("leaking"), additionalBalconies, additionalShowers });
   const custom = validateJobChecklistAnswers(customAnswers, settings);
   const checklistErrors = {
+    ...(hasSmartChecklist ? smartQuoteErrors(smartAreas, settings.hiddenSections) : {}),
     ...additionalShowerErrors(additionalShowers, settings),
     ...(checklistSubmitted ? custom.errors : {}),
   };
@@ -205,7 +205,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Complete the highlighted checklist fields.", errors: checklistErrors, settings }, { status: 400 });
   }
   for (const { checklist } of additionalShowers) checklist.customAnswers = validateJobChecklistAnswers(checklist.customAnswers, settings).answers;
-  const areas = get("areas");
+  const summaryNotes = settings.hiddenSections.includes("summaryNotes") ? "" : get("smartQuoteNotes").slice(0, 1000);
+  const smart = hasSmartChecklist ? describeSmartQuote(smartAreas, summaryNotes, custom.answers) : undefined;
+  if (smart) checklist = smart.quoteChecklist;
+  const service = smart?.service ?? (get("service") || get("enquiry"));
+  const enquiry = service;
+  const damagedTiles = smart?.damagedTiles ?? get("damagedTiles");
+  const leaking = smart?.leaking ?? get("leaking");
+  const message = smart?.message ?? get("message");
+  const areas = smart?.areas ?? get("areas");
   const heard = get("heard");
   const sourcePage = get("sourcePage");
   const inspectionDate = get("inspectionDate");
@@ -297,10 +305,10 @@ export async function POST(req: NextRequest) {
       ${row("Service required", service)}
       ${row("Damaged tiles", damagedTiles)}
       ${row("Is area leaking", leaking)}
-      ${checklist ? Object.entries(checklist).filter(([, value]) => Array.isArray(value) ? value.length : String(value || "").trim()).map(([key, value]) => row(key.replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase()), Array.isArray(value) ? value.join(", ") : String(value))).join("") : ""}
+      ${checklist && !smart ? Object.entries(checklist).filter(([, value]) => Array.isArray(value) ? value.length : String(value || "").trim()).map(([key, value]) => row(key.replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase()), Array.isArray(value) ? value.join(", ") : String(value))).join("") : ""}
       ${additionalBalconies.map((balcony, index) => row(`Balcony ${index + 2}`, [`${balcony.area} m²`, `Leaking: ${balcony.leakage}`, balcony.tileSizes.length ? `Tile sizes: ${balcony.tileSizes.join(", ")}` : ""].filter(Boolean).join(" · "))).join("")}
       ${row("Additional areas", jobChecklistText(undefined, "", [], additionalShowers))}
-      ${custom.answers.map(answer => row(answer.label, Array.isArray(answer.value) ? answer.value.join(", ") : answer.value)).join("")}
+      ${smart ? "" : custom.answers.map(answer => row(answer.label, Array.isArray(answer.value) ? answer.value.join(", ") : answer.value)).join("")}
       ${row("Message", message)}
       ${row("Heard about us", heard)}
       ${row("Photos attached", submissionPhotos.length ? `${submissionPhotos.length} attached${photoLinksHtml ? ` (${photoLinksHtml})` : ""}` : "")}

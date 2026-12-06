@@ -41,6 +41,7 @@ test("an additional booking cannot inherit another booking's recorded travel", (
   ], activity: [transition("Job Booked", "Job En Route"), { action: "Booking status changed", detail: "job 2026-11-14T09:00: Job En Route → Job Arrived" }] };
   assert.equal(getVisitStepActive(saved, "job", "Job En Route"), false);
   assert.equal(getVisitStepActive(saved, "job", "Job Arrived"), false);
+  saved.bookings[1].status = "Job In Progress";
   saved.activity.push({ action: "Booking status changed", detail: "job 2026-11-15T09:00: Job Booked → Job In Progress (day 1 of 3)" });
   assert.equal(getVisitStepActive(saved, "job", "Job In Progress"), true);
 });
@@ -76,11 +77,44 @@ test("manager card leaves skipped buttons neutral and disabled and the unsaved r
 test("same-time bookings use their identity instead of sharing legacy travel history", () => {
   const saved = { ...lead, primaryJobBookingId: "first", activeBooking: { type: "job", bookingId: "second", start: lead.jobAt }, bookings: [
     { bookingId: "first", type: "job", date: "2026-11-14", time: "09:00", status: "Job In Progress" },
-    { bookingId: "second", type: "job", date: "2026-11-14", time: "09:00", status: "Job Booked" },
+    { bookingId: "second", type: "job", date: "2026-11-14", time: "09:00", status: "Job In Progress" },
   ], activity: [{ action: "Booking status changed", detail: "job 2026-11-14T09:00: Job Booked → Job En Route" }] };
   assert.equal(getVisitStepActive(saved, "job", "Job En Route"), false);
   saved.activity[0].bookingId = "first";
   assert.equal(getVisitStepActive(saved, "job", "Job En Route"), false);
   saved.activity[0].bookingId = "second";
   assert.equal(getVisitStepActive(saved, "job", "Job En Route"), true);
+});
+
+test("a reset to Job Booked clears old highlights and a fresh start keeps skipped actions neutral", () => {
+  const jobAt = "2026-12-07T09:00";
+  const booking = { bookingId: "visit", type: "job", date: "2026-12-07", time: "09:00", status: "Job Booked" };
+  const statusChange = (from, to) => ({ action: "Booking status changed", bookingId: booking.bookingId, detail: `job ${jobAt}: ${from} → ${to}` });
+  const history = [
+    statusChange("Job Booked", "Job Done"),
+    transition("Job Done", "Job Booked"),
+    statusChange("Job Booked", "Job En Route"),
+    statusChange("Job En Route", "Job In Progress (day 1 of 1)"),
+    transition("Job In Progress", "Job Booked"),
+  ];
+  const saved = { ...lead, status: "Job Booked", jobAt, bookings: [booking] };
+  const progressSteps = ["Job En Route", "Job Arrived", "Job In Progress", "Job Done"];
+
+  for (const evidence of [{ activity: history }, { recordedWorkflowSteps: history }]) {
+    const booked = { ...saved, ...evidence };
+    for (const step of progressSteps) {
+      assert.equal(getVisitStepActive(booked, "job", step), false, step);
+      assert.equal(isVisitStepUnavailable(booked, "job", step), false, step);
+    }
+    const restarted = { ...booked, status: "Job In Progress", bookings: [{ ...booking, status: "Job In Progress" }] };
+    assert.equal(getVisitStepActive(restarted, "job", "Job In Progress"), true);
+    assert.equal(getVisitStepActive(restarted, "job", "Job En Route"), false);
+    assert.equal(getVisitStepActive(restarted, "job", "Job Done"), false);
+  }
+
+  const restartedWithTravel = {
+    ...saved, status: "Job In Progress", bookings: [{ ...booking, status: "Job In Progress" }],
+    activity: [...history, statusChange("Job Booked", "Job En Route"), statusChange("Job En Route", "Job In Progress")],
+  };
+  assert.equal(getVisitStepActive(restartedWithTravel, "job", "Job En Route"), true);
 });

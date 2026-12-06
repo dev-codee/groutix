@@ -2,6 +2,7 @@ import { SERVICE_TEMPLATES, uniqueTemplateForCode, type ServiceTemplate } from "
 import type { QuoteBalcony } from "@/lib/quoteBalconies";
 import { checklistToQuoteItems, isChecklistAreaItem, type ChecklistDoc } from "@/lib/checklist";
 import { additionalAreaLabel, describeJobChecklist, showerJointSides, type AdditionalShower } from "@/lib/quoteJobChecklist";
+import { parseSmartQuoteAreas, SMART_QUOTE_KEY, smartAreaNotes, smartBalconySize, type SmartQuoteArea } from "@/lib/smartQuoteChecklist";
 
 export interface MatchedQuoteItem {
   templateNo: string;
@@ -354,6 +355,10 @@ export function getQuoteMatchesForLead(lead: QuoteMatchingInput, templates: Serv
   const newerJobChecklist = lead.quoteChecklist && detailed?.submittedAt && lead.checklistSubmittedAt
     && lead.checklistSubmittedAt > detailed.submittedAt;
   const detailedItems = detailed?.answers && !newerJobChecklist ? checklistToQuoteItems(detailed.answers, lead) : [];
+  const smartAreas = parseSmartQuoteAreas(lead.quoteChecklist?.[SMART_QUOTE_KEY]);
+  if (smartAreas.length && !detailedItems.length) {
+    return { items: smartAreas.flatMap(area => matchSmartArea(area, templates)), unmatched: [] };
+  }
   const primaryItems = detailedItems.length ? detailedItems.map(item => {
     if (!item.code && isChecklistAreaItem(item)) {
       const template = findAreaTemplate(item.service, templates);
@@ -393,6 +398,64 @@ export function getQuoteMatchesForLead(lead: QuoteMatchingInput, templates: Serv
     else unmatched.push(item.service);
   }
   return { items, unmatched: [...new Set(unmatched)] };
+}
+
+function matchSmartArea(area: SmartQuoteArea, templates: ServiceTemplate[]): MatchedQuoteItem[] {
+  const { type, answers } = area;
+  if (!type) return [];
+  const fromTemplate = (template: ServiceTemplate | null, service: string, scope: string, qty = 1): MatchedQuoteItem => ({
+    templateNo: template?.no ?? "",
+    code: template?.code ?? "",
+    service: template?.service ?? service,
+    scope: [template?.scope, scope].filter(Boolean).join("\n"),
+    price: template?.price ?? 0,
+    qty,
+    matchedFrom: "Customer checklist",
+  });
+  if (type === "Others") {
+    const locations = Array.isArray(answers.locations) ? answers.locations.join(", ") : "";
+    return [fromTemplate(null, locations || "Other area", String(answers.details || ""))];
+  }
+  let items: MatchedQuoteItem[];
+  if (type === "Bathroom Floor") {
+    const name = `${type} — ${answers.work}`;
+    items = [fromTemplate(findAreaTemplate(name, templates), name, String(answers.details || ""))];
+  } else if (type === "Balcony") {
+    const size = smartBalconySize(answers);
+    const scope = [answers.level, size && `${size} m²`, answers.details].filter(Boolean).join(" · ");
+    const matched = matchJobItems({ quoteChecklist: { location: "Balcony", work: "Grout and silicone" } }, templates).find(item => item.code);
+    items = matched ? [{ ...matched, scope: [matched.scope, scope].filter(Boolean).join("\n") }]
+      : [fromTemplate(null, type, smartAreaNotes(area))];
+  } else {
+    const selective = answers.selective === "Yes";
+    const heights = Array.isArray(answers.wallHeight) ? answers.wallHeight : [];
+    const wallHeight = heights.length !== 1 ? "" : heights[0] === "Up to shower screen height" ? "To screen (~2.1 m)" : heights[0];
+    const work = answers.work === "Both" ? "Grout and silicone" : String(answers.work || "");
+    const scope = answers.scope === "Walls & Floor" ? "Walls and floor" : answers.scope === "Walls Only" ? "Walls only" : "Floor only";
+    const location = type === "Ensuite" ? "Ensuite shower" : "Main bathroom shower";
+    const showerType = String(answers.showerType || "").replace(/ Shower$/, "");
+    const joints = (key: string) => answers[key] === "Both (Inside & Outside)" ? ["Inside", "Outside"] : String(answers[key] || "");
+    items = selective ? [fromTemplate(null, `${type} — ${work}`, smartAreaNotes(area))] : matchJobItems({ quoteChecklist: {
+      location, showerType, work, wallHeight, showerScope: scope,
+      ...(work !== "Grout only" ? { verticalJoints: joints("vertical"), horizontalJoints: joints("horizontal") } : {}),
+    } }, templates).map(item => item.code ? item : { ...item, scope: smartAreaNotes(area) });
+  }
+  if (type !== "Balcony") {
+    for (const condition of ["cracked", "loose"]) {
+      if (answers[condition] !== "Yes") continue;
+      for (const surface of ["wall", "floor"]) {
+        const field = `${condition}-${surface}`;
+        const qty = Number(answers[field]);
+        if (!(qty > 0)) continue;
+        const actions = answers[`${field}-action`];
+        const code = actions?.length === 1 ? actions[0] === "Repair" ? "TILE REPAIR" : "CT - GROUTIX TO SUPPLY & INSTALL" : "";
+        const candidates = code ? templates.filter(item => item.code === code) : [];
+        const detail = `${type} · ${qty} ${condition} ${surface} tile(s)${actions?.length ? ` · ${Array.isArray(actions) ? actions.join(" / ") : actions}` : ""}`;
+        items.push(fromTemplate(candidates.length === 1 ? candidates[0] : null, `${type} — tile work`, detail, qty));
+      }
+    }
+  }
+  return items;
 }
 
 function matchJobItems(lead: JobMatchingInput, templates: ServiceTemplate[]): MatchedQuoteItem[] {

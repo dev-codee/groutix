@@ -14,8 +14,10 @@ import { formatBytes, MAX_FILE_SIZE_BYTES, MAX_TOTAL_BYTES } from "@/lib/imageCo
 import { trackEvent } from "@/lib/analytics";
 import { formatSlotRange } from "@/lib/scheduling";
 import { useContact } from "@/components/SiteContentProvider";
-import QuoteChecklist, { emptyChecklist, type Checklist } from "@/components/QuoteChecklist";
-import { DEFAULT_JOB_CHECKLIST_SETTINGS, JOB_CHECKLIST_COPY, sanitizeJobChecklistSettings, type JobChecklistSettings } from "@/lib/jobChecklistSettings";
+import QuoteChecklist, { QuoteChecklistQuestions, emptyChecklist, type Checklist } from "@/components/QuoteChecklist";
+import { DEFAULT_JOB_CHECKLIST_SETTINGS, JOB_CHECKLIST_COPY, sanitizeJobChecklistSettings, validateJobChecklistAnswers, type JobChecklistSettings } from "@/lib/jobChecklistSettings";
+import SmartQuoteChecklist from "./SmartQuoteChecklist";
+import { cleanSmartAreas, SMART_QUOTE_KEY, smartQuoteErrors, type SmartQuoteArea } from "@/lib/smartQuoteChecklist";
 import type { QuoteBalcony } from "@/lib/quoteBalconies";
 import { additionalAreaLabel, describeJobChecklist, jobChecklistErrors, type AdditionalShower } from "@/lib/quoteJobChecklist";
 import { isCompletePropertyAddress, PROPERTY_ADDRESS_ERROR } from "@/lib/propertyAddress";
@@ -114,10 +116,9 @@ type ChecklistRequest = {
   leadId: string;
   token: string;
   revision: string;
-  checklist: Checklist;
-  leaking: string;
-  additionalBalconies: QuoteBalcony[];
-  additionalShowers?: AdditionalShower[];
+  areas: SmartQuoteArea[];
+  summaryNotes: string;
+  customAnswers: Checklist["customAnswers"];
   photoCount: number;
   settings?: JobChecklistSettings;
 };
@@ -135,6 +136,7 @@ export default function QuoteFormV2({
   const rootRef = useRef<HTMLDivElement>(null);
 
   const [mode, setMode] = useState<Mode>(checklistRequest ? "quote" : DEFAULT_MODE);
+  const useSmartChecklist = mode === "quote";
   const [isPM, setIsPM] = useState(false);
   const [step, setStep] = useState<StepId>(checklistRequest ? "job" : "details");
   const [loadedJobSettings, setLoadedJobSettings] = useState(checklistRequest?.settings);
@@ -153,16 +155,17 @@ export default function QuoteFormV2({
       .catch(() => { if (!controller.signal.aborted) setLoadedJobSettings(DEFAULT_JOB_CHECKLIST_SETTINGS); });
     return () => controller.abort();
   }, [initialJobSettings, loadedJobSettings, step]);
-  const [checklist, setChecklist] = useState<Checklist>(checklistRequest?.checklist ?? emptyChecklist);
-  const [additionalBalconies, setAdditionalBalconies] = useState<QuoteBalcony[]>(checklistRequest?.additionalBalconies ?? []);
-  const [additionalShowers, setAdditionalShowers] = useState(() =>
-    (checklistRequest?.additionalShowers ?? []).map((shower, index) => ({ ...shower, id: index })),
-  );
-  const nextAreaId = useRef(additionalShowers.length);
+  const [checklist, setChecklist] = useState<Checklist>(() => checklistRequest
+    ? { ...emptyChecklist, summaryNotes: checklistRequest.summaryNotes, customAnswers: checklistRequest.customAnswers }
+    : emptyChecklist);
+  const [smartAreas, setSmartAreas] = useState<SmartQuoteArea[]>(() => checklistRequest?.areas.length ? checklistRequest.areas : [{ type: "", answers: {} }]);
+  const [additionalBalconies, setAdditionalBalconies] = useState<QuoteBalcony[]>([]);
+  const [additionalShowers, setAdditionalShowers] = useState<EditableArea[]>([]);
+  const nextAreaId = useRef(0);
   const [areaDraft, setAreaDraft] = useState<EditableArea | null>(null);
   const [areaErrors, setAreaErrors] = useState<Record<string, string>>({});
 
-  const [leaking, setLeaking] = useState(checklistRequest?.leaking ?? "");
+  const [leaking, setLeaking] = useState("");
   const [jobErrors, setJobErrors] = useState<Record<string, string>>({});
 
   const [data, setData] = useState({ firstName: "", lastName: "", agency: "", phone: "", email: "", address: "" });
@@ -310,7 +313,12 @@ export default function QuoteFormV2({
 
   /* ---------- validation ---------- */
   const validateJob = () => {
-    const errors = jobChecklistErrors(checklist, leaking, additionalBalconies, additionalShowers, jobSettings);
+    const errors = useSmartChecklist
+      ? {
+        ...smartQuoteErrors(cleanSmartAreas(smartAreas, jobSettings.hiddenSections), jobSettings.hiddenSections),
+        ...validateJobChecklistAnswers(checklist.customAnswers, jobSettings).errors,
+      }
+      : jobChecklistErrors(checklist, leaking, additionalBalconies, additionalShowers, jobSettings);
     setJobErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -354,7 +362,7 @@ export default function QuoteFormV2({
   const submitChecklist = () => {
     if (loading) return;
     if (!validateJob()) {
-      requestAnimationFrame(() => rootRef.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus());
+      requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-checklist-invalid]')?.focus());
       return;
     }
     if (showJobPhotos && !photos.length && !checklistRequest?.photoCount && !photoAsk) {
@@ -528,19 +536,24 @@ export default function QuoteFormV2({
           payload.append("inspectionTime", time);
         }
       }
-      const job = describeJobChecklist(checklist, leaking, additionalBalconies);
-      payload.append("message", job.message);
-      payload.append("areas", job.areas);
-      payload.append("service", job.service);
-      payload.append("enquiry", job.service);
-      payload.append("damagedTiles", job.damagedTiles);
-      payload.append("leaking", job.leaking);
-      payload.append("checklist", JSON.stringify(job.quoteChecklist));
-      if (job.customAnswers.length) payload.append("checklistCustomAnswers", JSON.stringify(job.customAnswers));
-      if (additionalBalconies.length) payload.append("additionalBalconies", JSON.stringify(additionalBalconies));
-      if (additionalShowers.length) {
-        payload.append("additionalShowers", JSON.stringify(additionalShowers.map(({ checklist, leaking }) => ({ checklist, leaking }))));
+      if (useSmartChecklist) {
+        payload.append(SMART_QUOTE_KEY, JSON.stringify(cleanSmartAreas(smartAreas, jobSettings.hiddenSections)));
+        if (!jobSettings.hiddenSections.includes("summaryNotes")) payload.append("smartQuoteNotes", checklist.summaryNotes);
+      } else {
+        const job = describeJobChecklist(checklist, leaking, additionalBalconies);
+        payload.append("message", job.message);
+        payload.append("areas", job.areas);
+        payload.append("service", job.service);
+        payload.append("enquiry", job.service);
+        payload.append("damagedTiles", job.damagedTiles);
+        payload.append("leaking", job.leaking);
+        payload.append("checklist", JSON.stringify(job.quoteChecklist));
+        if (additionalBalconies.length) payload.append("additionalBalconies", JSON.stringify(additionalBalconies));
+        if (additionalShowers.length) {
+          payload.append("additionalShowers", JSON.stringify(additionalShowers.map(({ checklist, leaking }) => ({ checklist, leaking }))));
+        }
       }
+      if (checklist.customAnswers.length) payload.append("checklistCustomAnswers", JSON.stringify(checklist.customAnswers));
       if (uploaded.length) payload.append("uploadedPhotos", JSON.stringify(uploaded));
       else photos.forEach(({ file, category }) => {
         payload.append("photos", file);
@@ -586,6 +599,7 @@ export default function QuoteFormV2({
     setMode(DEFAULT_MODE);
     setStep("details");
     setChecklist(emptyChecklist);
+    setSmartAreas([{ type: "", answers: {} }]);
     setAdditionalBalconies([]);
     setAdditionalShowers([]);
     setAreaDraft(null);
@@ -762,6 +776,53 @@ export default function QuoteFormV2({
   );
 
   /* ---------- render ---------- */
+  const jobPhotoPicker = showJobPhotos && (
+    <div className="space-y-2"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault();
+        if (photoCategory) addFiles(event.dataTransfer.files);
+        else setPhotoError("Choose a photo category first.");
+      }}>
+      <label className="block text-xs font-semibold" htmlFor={`${P}-photo-category`}>{jobSettings.copy.photoCategory}</label>
+      <div className="flex flex-wrap gap-2">
+        <select id={`${P}-photo-category`} value={photoCategory} onChange={(event) => { setPhotoCategory(event.target.value); setPhotoError(""); }}
+          className="h-9 min-w-0 max-w-full grow basis-48 rounded-lg border border-[#DBE3F0] bg-white px-2 text-[13px]">
+          <option value="">Choose a category</option>
+          {jobSettings.photoCategories.map((category) => <option key={category}>{category}</option>)}
+        </select>
+        <button type="button" disabled={!photoCategory} onClick={openPhotoPicker}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#001F97] px-3 text-[13px] font-semibold text-white disabled:opacity-50">
+          <ImagePlus className="h-4 w-4" aria-hidden="true" /> Add photos
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(event) => {
+          if (event.target.files) addFiles(event.target.files);
+          event.target.value = "";
+        }} />
+        <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => {
+          if (event.target.files) addFiles(event.target.files);
+          event.target.value = "";
+        }} />
+      </div>
+      <FieldError msg={photoError} />
+      {Boolean(checklistRequest?.photoCount) && <p className="text-xs text-neutral-600">{checklistRequest?.photoCount} existing photo(s) on your request.</p>}
+      {photos.length > 0 && <>
+        <ul className="space-y-1" aria-label="Added photos">
+          {photos.map(({ file, category }, index) => (
+            <li key={thumbs[index]} className="flex items-center gap-2 text-xs">
+              <span className="h-8 w-8 shrink-0 rounded bg-slate-100 bg-cover bg-center" style={{ backgroundImage: `url(${thumbs[index]})` }} />
+              <span className="min-w-0 grow break-words"><strong>{category}</strong><br />{file.name}</span>
+              <button type="button" onClick={() => removePhoto(index)} className="p-2" aria-label={`Remove photo ${index + 1}: ${file.name}`}>
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-neutral-500">{formatBytes(photoBytes)} of {formatBytes(MAX_TOTAL_BYTES)}</p>
+      </>}
+    </div>
+  );
+
   return (
     <div
       ref={rootRef}
@@ -1082,98 +1143,94 @@ export default function QuoteFormV2({
           {step === "job" && !areaDraft && loadedJobSettings && (
             <div className="flex flex-1 flex-col pt-2">
               {jobSettings.copy.intro && <p className="mb-2 text-sm text-neutral-600">{jobSettings.copy.intro}</p>}
-              <QuoteChecklist
-                id={P}
-                settings={jobSettings}
-                checklist={checklist}
-                leaking={leaking}
-                additionalBalconies={additionalBalconies}
-                onBalconiesChange={(balconies) => {
-                  setAdditionalBalconies(balconies);
-                  setJobErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith("balcony-"))));
-                }}
-                photos={showJobPhotos && (
-                  <div className="space-y-2"
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      if (photoCategory) addFiles(event.dataTransfer.files);
-                      else setPhotoError("Choose a photo category first.");
-                    }}>
-                    <label className="block text-xs font-semibold" htmlFor={`${P}-photo-category`}>{jobSettings.copy.photoCategory}</label>
-                    <div className="flex flex-wrap gap-2">
-                      <select id={`${P}-photo-category`} value={photoCategory} onChange={(event) => { setPhotoCategory(event.target.value); setPhotoError(""); }}
-                        className="h-9 min-w-0 max-w-full grow basis-48 rounded-lg border border-[#DBE3F0] bg-white px-2 text-[13px]">
-                        <option value="">Choose a category</option>
-                        {jobSettings.photoCategories.map((category) => <option key={category}>{category}</option>)}
-                      </select>
-                      <button type="button" disabled={!photoCategory} onClick={openPhotoPicker}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#001F97] px-3 text-[13px] font-semibold text-white disabled:opacity-50">
-                        <ImagePlus className="h-4 w-4" aria-hidden="true" /> Add photos
-                      </button>
-                      <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(event) => {
-                        if (event.target.files) addFiles(event.target.files);
-                        event.target.value = "";
-                      }} />
-                      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => {
-                        if (event.target.files) addFiles(event.target.files);
-                        event.target.value = "";
-                      }} />
-                    </div>
-                    <FieldError msg={photoError} />
-                    {Boolean(checklistRequest?.photoCount) && <p className="text-xs text-neutral-600">{checklistRequest?.photoCount} existing photo(s) on your request.</p>}
-                    {photos.length > 0 && <>
-                      <ul className="space-y-1" aria-label="Added photos">
-                        {photos.map(({ file, category }, index) => (
-                          <li key={thumbs[index]} className="flex items-center gap-2 text-xs">
-                            <span className="h-8 w-8 shrink-0 rounded bg-slate-100 bg-cover bg-center" style={{ backgroundImage: `url(${thumbs[index]})` }} />
-                            <span className="min-w-0 grow break-words"><strong>{category}</strong><br />{file.name}</span>
-                            <button type="button" onClick={() => removePhoto(index)} className="p-2" aria-label={`Remove photo ${index + 1}: ${file.name}`}>
-                              <X className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="text-xs text-neutral-500">{formatBytes(photoBytes)} of {formatBytes(MAX_TOTAL_BYTES)}</p>
-                    </>}
-                  </div>
+              {useSmartChecklist ? <>
+                <SmartQuoteChecklist id={P} areas={smartAreas} errors={jobErrors} hiddenSections={jobSettings.hiddenSections}
+                  onAddPhotos={showJobPhotos ? category => {
+                    const picker = document.getElementById(`${P}-photo-category`);
+                    picker?.scrollIntoView({ block: "center" });
+                    if (!jobSettings.photoCategories.includes(category)) {
+                      picker?.focus({ preventScroll: true });
+                      return;
+                    }
+                    setPhotoCategory(category);
+                    setPhotoError("");
+                    openPhotoPicker();
+                  } : undefined}
+                  onChange={areas => {
+                    setSmartAreas(areas);
+                    setJobErrors(current => {
+                      const entries = Object.entries(current);
+                      if (!entries.some(([key]) => key.startsWith("smart-"))) return current;
+                      return {
+                        ...Object.fromEntries(entries.filter(([key]) => !key.startsWith("smart-"))),
+                        ...smartQuoteErrors(cleanSmartAreas(areas, jobSettings.hiddenSections), jobSettings.hiddenSections),
+                      };
+                    });
+                  }} />
+                <QuoteChecklistQuestions id={P} settings={jobSettings} answers={checklist.customAnswers} errors={jobErrors}
+                  onChange={customAnswers => {
+                    setChecklist(current => ({ ...current, customAnswers }));
+                    clearJobErrors(customAnswers.map(answer => `custom-${answer.id}`));
+                  }} />
+                {showJobPhotos && <section className="mt-2 rounded-lg border border-[#DBE3F0] p-2">
+                  <h3 className="mb-1 text-xs font-bold text-[#001F97]">{jobSettings.copy.photos}</h3>
+                  {jobPhotoPicker}
+                </section>}
+                {!jobSettings.hiddenSections.includes("summaryNotes") && <label className="mt-2 block text-xs font-semibold">
+                  {jobSettings.copy.summaryNotes}
+                  <textarea rows={2} maxLength={1000} value={checklist.summaryNotes} placeholder={jobSettings.copy.summaryNotesPlaceholder}
+                    onChange={event => setChecklist(current => ({ ...current, summaryNotes: event.target.value }))}
+                    className="mt-0.5 w-full rounded-lg border border-[#DBE3F0] bg-white px-2 py-1 text-[13px]" />
+                </label>}
+              </> : <>
+                <QuoteChecklist
+                  id={P}
+                  settings={jobSettings}
+                  checklist={checklist}
+                  leaking={leaking}
+                  additionalBalconies={additionalBalconies}
+                  onBalconiesChange={(balconies) => {
+                    setAdditionalBalconies(balconies);
+                    setJobErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith("balcony-"))));
+                  }}
+                  photos={jobPhotoPicker}
+                  errors={jobErrors}
+                  onChange={(patch) => {
+                    setChecklist((current) => ({ ...current, ...patch }));
+                    clearJobErrors([...Object.keys(patch), ...(patch.leakAreas?.length ? ["location"] : []), ...(patch.customAnswers ?? []).map(answer => `custom-${answer.id}`)]);
+                  }}
+                  onLeakChange={(value) => {
+                    setLeaking(value);
+                    clearJobErrors(["leaking"]);
+                  }}
+                />
+                {additionalShowers.length > 0 && (
+                  <ul className="mt-3 divide-y divide-[#DBE3F0] rounded-lg border border-[#DBE3F0]" aria-label="Additional areas">
+                    {additionalShowers.map((area, index) => {
+                      const label = additionalAreaLabel(area, index);
+                      const needsReview = Object.keys(jobErrors).some(field => field.startsWith(`shower-${index + 1}-`));
+                      return (
+                        <li key={area.id} className="flex flex-wrap items-center justify-between gap-x-3 px-3 py-1.5">
+                          <span className="text-sm font-semibold">{label}{needsReview && <span className="ml-2 text-xs text-red-700">Review answers</span>}</span>
+                          <div className="flex items-center gap-3">
+                            <button id={`${P}-edit-area-${area.id}`} type="button" aria-label={`Edit ${label.toLowerCase()}`} onClick={() => openArea(area)}
+                              disabled={loading} className="min-h-9 text-xs font-semibold text-[#001F97] underline">Edit</button>
+                            <button type="button" aria-label={`Remove ${label.toLowerCase()}`} disabled={loading} onClick={() => {
+                              setAdditionalShowers(current => current.filter(item => item.id !== area.id));
+                              clearJobErrors(Object.keys(jobErrors).filter(field => field.startsWith("shower-")));
+                              focusJobField(`${P}-add-area`);
+                            }} className="min-h-9 text-xs font-semibold text-red-700 underline">Remove</button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
-                errors={jobErrors}
-                onChange={(patch) => {
-                  setChecklist((current) => ({ ...current, ...patch }));
-                  clearJobErrors([...Object.keys(patch), ...(patch.leakAreas?.length ? ["location"] : []), ...(patch.customAnswers ?? []).map(answer => `custom-${answer.id}`)]);
-                }}
-                onLeakChange={(value) => {
-                  setLeaking(value);
-                  clearJobErrors(["leaking"]);
-                }}
-              />
-              {additionalShowers.length > 0 && (
-                <ul className="mt-3 divide-y divide-[#DBE3F0] rounded-lg border border-[#DBE3F0]" aria-label="Additional areas">
-                  {additionalShowers.map((area, index) => {
-                    const label = additionalAreaLabel(area, index);
-                    const needsReview = Object.keys(jobErrors).some(field => field.startsWith(`shower-${index + 1}-`));
-                    return (
-                      <li key={area.id} className="flex flex-wrap items-center justify-between gap-x-3 px-3 py-1.5">
-                        <span className="text-sm font-semibold">{label}{needsReview && <span className="ml-2 text-xs text-red-700">Review answers</span>}</span>
-                        <div className="flex items-center gap-3">
-                          <button id={`${P}-edit-area-${area.id}`} type="button" aria-label={`Edit ${label.toLowerCase()}`} onClick={() => openArea(area)}
-                            disabled={loading} className="min-h-9 text-xs font-semibold text-[#001F97] underline">Edit</button>
-                          <button type="button" aria-label={`Remove ${label.toLowerCase()}`} disabled={loading} onClick={() => {
-                            setAdditionalShowers(current => current.filter(item => item.id !== area.id));
-                            clearJobErrors(Object.keys(jobErrors).filter(field => field.startsWith("shower-")));
-                            focusJobField(`${P}-add-area`);
-                          }} className="min-h-9 text-xs font-semibold text-red-700 underline">Remove</button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <button id={`${P}-add-area`} type="button" disabled={loading} onClick={() => openArea()}
-                className="mt-2 min-h-10 w-full cursor-pointer rounded-lg border border-[#2F63CC] bg-[#EEF3FF] px-3 text-[13px] font-semibold text-[#001F97] hover:bg-[#DCE8FF]">
-                + {jobSettings.copy.addArea}
-              </button>
+                <button id={`${P}-add-area`} type="button" disabled={loading} onClick={() => openArea()}
+                  className="mt-2 min-h-10 w-full cursor-pointer rounded-lg border border-[#2F63CC] bg-[#EEF3FF] px-3 text-[13px] font-semibold text-[#001F97] hover:bg-[#DCE8FF]">
+                  + {jobSettings.copy.addArea}
+                </button>
+              </>}
               {photoAsk && (
                 <section aria-labelledby={`${P}-photo-ask`} className="rounded-xl border border-[#DBE3F0] bg-[#F8FAFF] p-3">
                   <h3 id={`${P}-photo-ask`} className="text-sm font-bold text-[#001F97]">Submit without photos?</h3>

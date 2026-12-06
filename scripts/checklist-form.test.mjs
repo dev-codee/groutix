@@ -81,7 +81,63 @@ test("a manager can publish the same checklist settings used on the website and 
   const element = await EmailedChecklist({ params: Promise.resolve({ id: "lead-1" }), searchParams: Promise.resolve({ token: "valid", revision: "initial" }) });
   const emailed = element.props.children.props.children.props.checklistRequest;
   assert.equal(JSON.stringify(emailed.settings), JSON.stringify(settings));
-  assert.equal(emailed.checklist.customAnswers[0].value, "Use the side gate");
+  assert.equal(emailed.areas[0].type, "Main Bathroom");
+  assert.equal(emailed.customAnswers[0].value, "Use the side gate");
+});
+
+test("the signed email checklist saves shared notes and quote suggestions on the existing lead", async () => {
+  const settings = DEFAULT_CHECKLIST_FORM.job;
+  const writes = [];
+  const lead = { id: "lead-1", jobChecklistCustomAnswers: [{ id: "retired", label: "Prior access note", value: "Ring the bell" }] };
+  const submissions = {
+    getSubmission: async () => lead,
+    saveResentJobChecklist: async (...args) => {
+      writes.push(args);
+      lead.quoteChecklistRevision = "consumed";
+      return true;
+    },
+  };
+  const { POST } = loadTs("app/api/checklist/[id]/job/route.ts", {
+    "next/server": { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
+    "@/lib/submissions": submissions,
+    "@/lib/checklistFormServer": { getChecklistForm: async () => ({ job: settings }) },
+    "@/lib/quoteChecklistLink": { initialChecklistRevision: "initial", verifyJobChecklistLink: (_id, _revision, token) => token === "valid" },
+    "@/lib/rateLimit": { rateLimit: () => true },
+    "@/lib/quotePhotoUpload": { readQuotePhotos: async () => ({ submissionPhotos: [{ name: "sink.jpg" }] }) },
+  });
+  const params = { params: Promise.resolve({ id: "lead-1" }) };
+  const post = (areas, token = "valid") => POST({
+    formData: async () => new Map([
+      ["token", token], ["revision", "initial"],
+      ["smartQuoteAreas", JSON.stringify(areas)], ["smartQuoteNotes", "Please call first."],
+    ]),
+  }, params);
+  const areas = [
+    { type: "Ensuite", answers: {
+      walls: "3", showerType: "Single Shower", wallHeight: ["To ceiling"], work: "Both", scope: "Walls & Floor",
+      vertical: "Inside", horizontal: "Outside", cracked: "No", loose: "No", leaking: "No",
+    } },
+    { type: "Others", answers: { locations: ["Kitchen"], details: "Seal behind the sink." } },
+  ];
+  assert.equal((await post(areas, "invalid")).status, 401);
+  const missing = await post([{ type: "Others", answers: { locations: ["Kitchen"] } }]);
+  assert.equal(missing.status, 400);
+  assert.ok(missing.body.errors["smart-0-details"]);
+  assert.equal(writes.length, 0);
+  assert.equal((await post(areas)).status, 200);
+  assert.equal((await post(areas)).status, 200);
+  assert.equal(writes.length, 1);
+  const [id, revision, saved, , photos] = writes[0];
+  assert.equal(id, "lead-1");
+  assert.equal(revision, "initial");
+  assert.equal(photos[0].name, "sink.jpg");
+  assert.match(saved.message, /Seal behind the sink\.[\s\S]*Please call first\.[\s\S]*Prior access note: Ring the bell/);
+  const { getMatchedQuoteItemsForLead } = loadTs("lib/serviceMatching.ts");
+  const items = getMatchedQuoteItemsForLead(saved);
+  assert.ok(items.some(item => item.code === "EN-SS-WF-TC-EG"));
+  const other = items.find(item => item.service === "Kitchen");
+  assert.equal(other.code, "");
+  assert.equal(other.scope, "Seal behind the sink.");
 });
 
 test("custom answers use published labels, enforce required choices and appear in the quote request", () => {
