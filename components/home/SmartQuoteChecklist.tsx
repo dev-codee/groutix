@@ -42,6 +42,29 @@ type Group = ReturnType<typeof smartQuoteGroups>[number];
 type Field = Group["fields"][number];
 type Answer = SmartQuoteArea["answers"][string];
 type SectionPhoto = { area: number; group: string; name: string; preview: string; index: number };
+export type SmartPhotoReminder = {
+  area: number;
+  areaLabel: string;
+  group: "shower" | "shower-leak" | "balcony-leak";
+  title: string;
+};
+
+export function smartPhotoReminders(areas: SmartQuoteArea[]): SmartPhotoReminder[] {
+  return areas.flatMap(({ type, answers }, area) => {
+    const reminders: SmartPhotoReminder[] = [];
+    const shower = type === "Ensuite" || type === "Main Bathroom";
+    if (shower) reminders.push({ area, areaLabel: type, group: "shower", title: "Section 4 · Shower photos" });
+    if (answers.leaking === "Yes" && (shower || type === "Balcony")) {
+      reminders.push({
+        area, areaLabel: type, group: shower ? "shower-leak" : "balcony-leak",
+        title: shower ? "Section 8 · Leakage photos" : "Section 3 · Balcony leakage photos",
+      });
+    }
+    return reminders;
+  });
+}
+
+export const smartPhotoInputId = (id: string, area: number, group: string) => `${id}smart-${area}-${group}-photo`;
 
 function FieldControl({ field, id, answer, error, onChange, inline = false }: {
   field: Field; id: string; answer?: Answer; error?: string; onChange: (answer: Answer) => void; inline?: boolean;
@@ -172,11 +195,10 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                 const sectionId = id + prefix + group.id;
                 const reference = references[group.id];
                 const upload = uploads[group.id];
-                const photoCategory = upload?.category ?? (group.id === "floor-details" ? "Outside Shower, Bath & Walls" : undefined);
                 const sectionPhotos = photos.filter(photo => photo.area === index && photo.group === group.id);
-                const photoInput = photoCategory && (
-                  <input data-smart-photo-input className={upload ? "sr-only" : "hidden"} type="file" accept="image/*" multiple onChange={event => {
-                    if (event.target.files?.length) onAddPhotos(event.target.files, photoCategory, index, group.id);
+                const photoInput = upload && (
+                  <input id={smartPhotoInputId(id, index, group.id)} className="sr-only" type="file" accept="image/*" multiple onChange={event => {
+                    if (event.target.files?.length) onAddPhotos(event.target.files, upload.category, index, group.id);
                     event.target.value = "";
                   }} />
                 );
@@ -194,7 +216,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                     onChange={value => update({ type, answers: { ...answers, [field.key]: value } })} />
                 );
                 return (
-                  <section key={group.id} data-smart-photo-section={photoCategory ? true : undefined} className={`min-w-0 overflow-hidden rounded-lg border ${invalid ? "border-red-500" : "border-[#d5e6fc]"} ${sectionWidth}`}>
+                  <section key={group.id} data-smart-photo-section={upload ? true : undefined} className={`min-w-0 overflow-hidden rounded-lg border ${invalid ? "border-red-500" : "border-[#d5e6fc]"} ${sectionWidth}`}>
                     <div className={`flex flex-wrap items-center gap-1.5 px-2 py-1 text-white ${headerTone(complete, invalid)}`}>
                       <button type="button" aria-expanded={open} aria-controls={sectionId} onClick={() => setCollapsed(current => ({ ...current, [sectionId]: open }))}
                         className="flex min-h-7 grow items-center justify-between gap-2 text-left text-xs font-bold">
@@ -222,12 +244,12 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                           return <div key={field.key} className={field.compact ? "col-span-1" : "col-span-full"}>{renderField(field)}</div>;
                         })}
                         {group.id === "balcony-size" && <output className="col-span-full text-xs font-bold text-[#07358f]">Total Area {smartBalconySize(answers) || "0.00"} sq m</output>}
-                        {photoCategory && <div className="col-span-full space-y-1">
-                          {upload ? <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#428ee9] bg-[#f7fbff] px-2 text-xs text-[#0755bc] focus-within:outline">
+                        {upload && <div className="col-span-full space-y-1">
+                          <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#428ee9] bg-[#f7fbff] px-2 text-xs text-[#0755bc] focus-within:outline">
                             {photoInput}
                             <Camera aria-hidden="true" className="size-4 shrink-0" />
                             <span><strong>Add Photos</strong> <span className="text-slate-600">· {upload.hint} · Optional</span></span>
-                          </label> : photoInput}
+                          </label>
                           {sectionPhotos.length > 0 && <ul className="flex flex-wrap gap-1.5">
                             {sectionPhotos.map(photo => <li key={photo.preview} className="relative w-16 text-[10px]">
                               <Image src={photo.preview} alt="" width={64} height={44} unoptimized className="h-11 w-16 rounded object-cover" />

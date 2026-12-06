@@ -141,7 +141,7 @@ import {
   getQuoteMatchesForLead
 } from "@/lib/serviceMatching";
 import { checklistRequestText } from "@/lib/checklistOptions";
-import { jobChecklistText } from "@/lib/quoteJobChecklist";
+import { jobChecklistText, quoteCustomerMessage } from "@/lib/quoteJobChecklist";
 import { TemplatePicker } from "@/components/admin/TemplatePicker";
 import { isQuoteScopeHeading } from "@/lib/quoteScope";
 import type { QboStatus } from "@/lib/quickbooks";
@@ -523,6 +523,7 @@ export default function CrmDashboardPage() {
   const detailedQuoteChecklist = !isTechnician && activeQuoteLead?.checklist?.answers?.pages?.length
     ? checklistRequestText(activeQuoteLead.checklist.answers)
     : "";
+  const customerMessage = activeQuoteLead ? quoteCustomerMessage(activeQuoteLead, writtenQuoteChecklist || "") : "";
   const [customerQuotes, setCustomerQuotes] = useState<CustomerQuote[]>([]);
   const [activeCustomerQuote, setActiveCustomerQuote] = useState<CustomerQuote | null>(null);
   const [customerQuoteTitle, setCustomerQuoteTitle] = useState("");
@@ -5355,11 +5356,11 @@ export default function CrmDashboardPage() {
                       </div>
 
                       {/* Customer Enquiry / Message */}
-                      {(activeQuoteLead.message || activeQuoteLead.notes) && (
+                      {customerMessage && (
                         <div className="p-2 rounded-lg bg-white/90 border border-slate-200/80 text-[11px] text-slate-700 space-y-0.5">
                           <div className="text-[10px] font-bold text-slate-400">Customer Note / Message:</div>
                           <div className="italic leading-relaxed whitespace-pre-wrap">
-                            &ldquo;{activeQuoteLead.message || activeQuoteLead.notes}&rdquo;
+                            &ldquo;{customerMessage}&rdquo;
                           </div>
                         </div>
                       )}

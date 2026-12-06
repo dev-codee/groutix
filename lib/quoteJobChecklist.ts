@@ -176,8 +176,7 @@ export function jobChecklistText(answers: Record<string, string | string[]> | un
   const smartAreas = parseSmartQuoteAreas(answers?.[SMART_QUOTE_KEY]);
   if (smartAreas.length) {
     const message = describeSmartQuote(smartAreas, typeof answers?.summaryNotes === "string" ? answers.summaryNotes : "", customAnswers).message;
-    const photos = answers?.photoLabels;
-    return [message, photos?.length ? `Photos: ${Array.isArray(photos) ? photos.join(", ") : photos}` : ""].filter(Boolean).join("\n\n");
+    return [message, checklistPhotoText(answers?.photoLabels)].filter(Boolean).join("\n\n");
   }
   const first = answers ? checklistText({ ...normalizeJobChecklist(answers), customAnswers }, leaking, additionalBalconies, answers.photoLabels ?? []) : "";
   return [first, ...additionalShowers.map((area, index) => {
@@ -185,6 +184,21 @@ export function jobChecklistText(answers: Record<string, string | string[]> | un
     const job = describeJobChecklist(checklist, area.leaking, []);
     return `${additionalAreaLabel({ ...area, checklist }, index)}\n${checklistText({ ...job.quoteChecklist, customAnswers: checklist.customAnswers }, job.leaking)}`;
   })].filter(Boolean).join("\n\n");
+}
+
+function checklistPhotoText(photos?: string | string[]) {
+  return photos?.length ? `Photos: ${Array.isArray(photos) ? photos.join(", ") : photos}` : "";
+}
+
+export function quoteCustomerMessage(lead: { message?: string; notes?: string; quoteChecklist?: Record<string, string | string[]> }, checklist: string) {
+  const photoText = checklistPhotoText(lead.quoteChecklist?.photoLabels);
+  const photoSuffix = photoText ? `\n\n${photoText}` : "";
+  const answers = (photoSuffix && checklist.endsWith(photoSuffix) ? checklist.slice(0, -photoSuffix.length) : checklist).trim();
+  const text = lead.message?.trim() || lead.notes?.trim() || "";
+  for (const repeated of [checklist.trim(), answers]) {
+    if (repeated && (text === repeated || text.startsWith(`${repeated}\n`))) return text.slice(repeated.length).trim();
+  }
+  return text;
 }
 
 function checklistText(checklist: Checklist, leaking: string, additionalBalconies: QuoteBalcony[] = [], photoLabels: string | string[] = []) {

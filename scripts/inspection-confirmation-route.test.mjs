@@ -114,7 +114,7 @@ for (const booked of [true, false]) {
           vertical: "Inside", horizontal: "Outside", cracked: "Yes", "cracked-wall": "2", "cracked-wall-action": ["Replace"],
           loose: "No", leaking: "No", leakDetails: "Hidden text should be discarded",
         } },
-        { type: "Balcony", answers: { level: "1st Floor", length: "2.5", width: "4", leaking: "No", loose: "No", cracked: "No", details: "Tiles intact" } },
+        { type: "Balcony", answers: { level: "1st Floor", length: "2.5", width: "4", leaking: "No", loose: "No", cracked: "No" } },
         { type: "Others", answers: { locations: ["Kitchen"], details: "Replace the seal behind the sink." } },
       ]);
       quoteOnly.smartQuoteNotes = "Call before arriving.";

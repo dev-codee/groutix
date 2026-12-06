@@ -435,10 +435,19 @@ function matchSmartArea(area: SmartQuoteArea, templates: ServiceTemplate[]): Mat
     const location = type === "Ensuite" ? "Ensuite shower" : "Main bathroom shower";
     const showerType = String(answers.showerType || "").replace(/ Shower$/, "");
     const joints = (key: string) => answers[key] === "Both (Inside & Outside)" ? ["Inside", "Outside"] : String(answers[key] || "");
-    items = selective ? [fromTemplate(null, `${type} — ${work}`, smartAreaNotes(area))] : matchJobItems({ quoteChecklist: {
-      location, showerType, work, wallHeight, showerScope: scope,
+    const isJoint = (item: MatchedQuoteItem) => /^C-[VH]-[IO]$/.test(item.code);
+    const suggestions = matchJobItems({ quoteChecklist: {
+      location, showerType, work, wallHeight, showerScope: selective ? "" : scope,
       ...(work !== "Grout only" ? { verticalJoints: joints("vertical"), horizontalJoints: joints("horizontal") } : {}),
-    } }, templates).map(item => item.code ? item : { ...item, scope: smartAreaNotes(area) });
+    } }, templates).map(item => {
+      if (isJoint(item)) return { ...item, scope: [type, item.scope].filter(Boolean).join("\n") };
+      return item.code ? item : { ...item, scope: smartAreaNotes(area) };
+    });
+    // A full shower template would overstate selective work. Explicit joints
+    // still have their own catalogue items.
+    items = selective
+      ? [fromTemplate(null, `${type} — Selective ${work.toLowerCase()}`, smartAreaNotes(area)), ...suggestions.filter(isJoint)]
+      : suggestions;
   }
   if (type !== "Balcony") {
     for (const condition of ["cracked", "loose"]) {

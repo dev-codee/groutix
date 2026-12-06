@@ -32,6 +32,22 @@ test("Smart Quote renders the reference HTML checkbox groups and colored section
   assert.equal(selects.length, 1);
   assert.match(selects[0], /leakDuration/);
   assert.equal([...html.matchAll(/type="file"/g)].length, 3);
+  for (const id of ["quotesmart-0-shower-photo", "quotesmart-0-shower-leak-photo"]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+});
+
+test("photo reminders target the shower and only the areas reporting a leak", () => {
+  const { smartPhotoReminders } = loadTs("components/home/SmartQuoteChecklist.tsx");
+  const reminders = smartPhotoReminders([
+    { type: "Ensuite", answers: { leaking: "Yes" } },
+    { type: "Main Bathroom", answers: { leaking: "No" } },
+    { type: "Balcony", answers: { leaking: "Yes" } },
+    { type: "Others", answers: {} },
+  ]);
+  assert.deepEqual(Array.from(reminders, ({ area, group }) => [area, group]), [
+    [0, "shower"], [0, "shower-leak"], [1, "shower"], [2, "balcony-leak"],
+  ]);
 });
 
 test("global checklist wording changes without changing quote answer codes", () => {

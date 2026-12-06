@@ -16,7 +16,7 @@ import { formatSlotRange } from "@/lib/scheduling";
 import { useContact } from "@/components/SiteContentProvider";
 import QuoteChecklist, { emptyChecklist, type Checklist } from "@/components/QuoteChecklist";
 import { DEFAULT_JOB_CHECKLIST_SETTINGS, JOB_CHECKLIST_COPY, sanitizeJobChecklistSettings, type JobChecklistSettings } from "@/lib/jobChecklistSettings";
-import SmartQuoteChecklist from "./SmartQuoteChecklist";
+import SmartQuoteChecklist, { smartPhotoInputId, smartPhotoReminders, type SmartPhotoReminder } from "./SmartQuoteChecklist";
 import { cleanSmartAreas, parseSmartQuoteAreas, SMART_QUOTE_KEY, smartQuoteErrors, type SmartQuoteArea } from "@/lib/smartQuoteChecklist";
 import type { QuoteBalcony } from "@/lib/quoteBalconies";
 import { additionalAreaLabel, describeJobChecklist, jobChecklistErrors, type AdditionalShower } from "@/lib/quoteJobChecklist";
@@ -207,8 +207,9 @@ export default function QuoteFormV2({
   const camRef = useRef<HTMLInputElement>(null);
 
   const [started, setStarted] = useState(false);
-  const [photoAsk, setPhotoAsk] = useState(false);
+  const [photoAsk, setPhotoAsk] = useState<SmartPhotoReminder | "general" | null>(null);
   const photoAskRef = useRef<HTMLDialogElement>(null);
+  const deferredPhotos = useRef(new Set<string>());
   const [photoMenu, setPhotoMenu] = useState(false);
   const photoMenuBtnRef = useRef<HTMLButtonElement>(null);
   const [captchaToken, setCaptchaToken] = useState("");
@@ -379,26 +380,33 @@ export default function QuoteFormV2({
       first.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     });
   };
+  const closePhotoAsk = () => {
+    photoAskRef.current?.close();
+    setPhotoAsk(null);
+  };
   const submitChecklist = () => {
     if (loading) return;
     if (!validateJob()) {
+      closePhotoAsk();
       focusFirstJobError();
       return;
     }
-    if ((useSmartChecklist || showJobPhotos) && !selectedPhotos.length && !checklistRequest?.photoCount) {
-      setPhotoAsk(true);
+    const reminder = useSmartChecklist
+      ? smartPhotoReminders(smartAreas).find(({ area, group }) =>
+        !deferredPhotos.current.has(smartPhotoInputId(P, area, group)) &&
+        !selectedPhotos.some(photo => photo.area === area && photo.group === group))
+      : showJobPhotos && !selectedPhotos.length && !checklistRequest?.photoCount ? "general" : null;
+    if (reminder) {
+      setPhotoAsk(reminder);
       return;
     }
+    closePhotoAsk();
     void submit();
-  };
-  const closePhotoAsk = () => {
-    photoAskRef.current?.close();
-    setPhotoAsk(false);
   };
   const uploadPhotosNow = () => {
     closePhotoAsk();
-    if (useSmartChecklist) {
-      const picker = rootRef.current?.querySelector<HTMLInputElement>("[data-smart-photo-input]");
+    if (photoAsk && photoAsk !== "general") {
+      const picker = document.getElementById(smartPhotoInputId(P, photoAsk.area, photoAsk.group)) as HTMLInputElement | null;
       const section = picker?.closest("[data-smart-photo-section]");
       section?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
       section?.scrollIntoView({ block: "center" });
@@ -408,12 +416,18 @@ export default function QuoteFormV2({
     document.getElementById(`${P}-photo-category`)?.focus();
   };
   const uploadPhotosLater = () => {
-    closePhotoAsk();
-    if (validateJob()) void submit();
-    else focusFirstJobError();
+    if (photoAsk && photoAsk !== "general") {
+      deferredPhotos.current.add(smartPhotoInputId(P, photoAsk.area, photoAsk.group));
+      submitChecklist();
+    } else {
+      closePhotoAsk();
+      if (validateJob()) void submit();
+      else focusFirstJobError();
+    }
   };
   const back = () => {
-    setPhotoAsk(false);
+    closePhotoAsk();
+    deferredPhotos.current.clear();
     setCalendarOpen(false);
     goTo("details");
   };
@@ -455,7 +469,7 @@ export default function QuoteFormV2({
     }
     if (picked.length) {
       setPhotos(all);
-      setPhotoAsk(false);
+      setPhotoAsk(null);
       trackEvent("photo_upload", { form: "quote_form_v2", photo_count: all.length });
     }
     setPhotoError(notes.join(" "));
@@ -479,7 +493,10 @@ export default function QuoteFormV2({
   };
 
   useEffect(() => {
-    if (photoAsk && photoAskRef.current && !photoAskRef.current.open) photoAskRef.current.showModal();
+    const dialog = photoAskRef.current;
+    if (!photoAsk || !dialog) return;
+    if (!dialog.open) dialog.showModal();
+    else dialog.querySelector("button")?.focus();
   }, [photoAsk]);
 
   useEffect(() => {
@@ -665,7 +682,8 @@ export default function QuoteFormV2({
     setCalendarOpen(false);
     setInspError("");
     setSubmitError("");
-    setPhotoAsk(false);
+    closePhotoAsk();
+    deferredPhotos.current.clear();
     setStarted(false);
     setCaptchaToken("");
     availabilityRequest.current++;
@@ -1196,6 +1214,7 @@ export default function QuoteFormV2({
                   onChange={(areas, resetArea, removed) => {
                     setSmartAreas(areas);
                     if (resetArea !== undefined) {
+                      deferredPhotos.current.clear();
                       setPhotos(current => current.filter(photo => photo.area !== resetArea).map(photo =>
                         removed && photo.area !== undefined && photo.area > resetArea ? { ...photo, area: photo.area - 1 } : photo));
                     }
@@ -1257,10 +1276,19 @@ export default function QuoteFormV2({
               </>}
               {photoAsk && (
                 <dialog ref={photoAskRef} data-qf-popup aria-labelledby={`${P}-photo-ask`} aria-describedby={`${P}-photo-ask-note`}
-                  onCancel={() => setPhotoAsk(false)}
+                  onCancel={() => closePhotoAsk()}
                   className="m-auto w-11/12 max-w-sm rounded-xl border border-[#DBE3F0] bg-white p-5 shadow-xl backdrop:bg-[#0A123F]/50">
-                  <h3 id={`${P}-photo-ask`} className="text-base font-bold text-[#001F97]">No photos attached</h3>
-                  <p id={`${P}-photo-ask-note`} className="mt-1.5 text-sm text-neutral-600">Photos help us prepare a more accurate quote. You can upload them now or submit your request and send them later.</p>
+                  <h3 id={`${P}-photo-ask`} className="text-base font-bold text-[#001F97]">
+                    {photoAsk === "general" ? "No photos attached" : photoAsk.title}
+                  </h3>
+                  <p id={`${P}-photo-ask-note`} className="mt-1.5 text-sm text-neutral-600">
+                    {photoAsk === "general"
+                      ? "Photos help us prepare a more accurate quote. You can upload them now or submit your request and send them later."
+                      : <>
+                        <strong>{photoAsk.areaLabel}{photoAsk.area > 0 ? ` · Additional area ${photoAsk.area}` : ""}</strong>
+                        {photoAsk.group === "shower" ? ". Add a full shower photo or a close-up." : ". Add a photo of the leak, water marks, or affected tiles."}
+                      </>}
+                  </p>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button type="button" onClick={uploadPhotosNow} className="inline-flex min-h-10 grow items-center justify-center gap-1.5 rounded-lg bg-[#001F97] px-3 text-sm font-semibold text-white">
                       <ImagePlus className="h-4 w-4" aria-hidden="true" /> Upload now

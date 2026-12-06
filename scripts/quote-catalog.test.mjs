@@ -10,7 +10,31 @@ import { loadTs } from "./test-ts-loader.mjs";
 const { SERVICE_TEMPLATES, bestTemplateForTask } = loadTs("lib/serviceTemplates.ts");
 const { findBestTemplateForService, getMatchedQuoteItemsForLead, getQuoteMatchesForLead, parseCustomerServices } = loadTs("lib/serviceMatching.ts");
 const { customerQuoteLead } = loadTs("lib/customerQuoteSelection.ts");
-const { normalizeJobChecklist, jobChecklistText, parseAdditionalShowers } = loadTs("lib/quoteJobChecklist.ts");
+const { normalizeJobChecklist, jobChecklistText, parseAdditionalShowers, quoteCustomerMessage } = loadTs("lib/quoteJobChecklist.ts");
+const { describeSmartQuote } = loadTs("lib/smartQuoteChecklist.ts");
+
+test("Smart Quote displays checklist answers once and keeps a separate customer message", () => {
+  const job = describeSmartQuote([{ type: "Others", answers: { locations: ["Kitchen"], details: "Reseal sink" } }]);
+  const lead = { ...job, quoteChecklist: { ...job.quoteChecklist, photoLabels: ["sink.jpg"] } };
+  const checklist = jobChecklistText(lead.quoteChecklist);
+  assert.match(checklist, /Reseal sink\n\nPhotos: sink\.jpg/);
+  assert.equal(quoteCustomerMessage(lead, checklist), "");
+  assert.equal(quoteCustomerMessage({ ...lead, message: `${job.message}\n\nCall first` }, checklist), "Call first");
+  assert.equal(quoteCustomerMessage({ ...lead, message: "Gate code provided separately" }, checklist), "Gate code provided separately");
+});
+
+test("selective Main Bathroom scope keeps its details and matches both requested horizontal joints", () => {
+  const area = { type: "Main Bathroom", answers: {
+    showerType: "Single Shower", wallHeight: ["To ceiling"], work: "Both", scope: "Walls Only",
+    selective: "Yes", selectiveDetails: "1 wall 2 tiles height", vertical: "No", horizontal: "Both (Inside & Outside)",
+  } };
+  const selective = getMatchedQuoteItemsForLead(describeSmartQuote([area]));
+  assert.deepEqual(Array.from(selective, item => item.code), ["", "C-H-I", "C-H-O"]);
+  assert.match(selective[0].scope, /1 wall 2 tiles height/);
+  assert.match(selective[1].scope, /^Main Bathroom\n/);
+  const full = getMatchedQuoteItemsForLead(describeSmartQuote([{ ...area, answers: { ...area.answers, selective: "No" } }]));
+  assert.deepEqual(Array.from(full, item => item.code), ["MB-SS-WO-TC-EG", "C-H-I", "C-H-O"]);
+});
 
 test("each additional shower keeps its own answers, quantities and line items in the quote", () => {
   const first = { location: "Ensuite shower", work: "Grout and silicone", showerType: "Single", showerScope: "Floor only" };

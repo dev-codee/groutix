@@ -97,7 +97,7 @@ const groups: Record<AreaType, Group[]> = {
     { id: "balcony-tiles", title: "4. Tile Condition", fields: [
       { key: "loose", label: "Loose / drummy / lifting tiles?", options: YES_NO, required: true },
       { key: "cracked", label: "Cracked tiles?", options: YES_NO, required: true },
-      { key: "details", label: "Additional details", placeholder: "Describe cracked, loose or drummy tiles", kind: "textarea", required: true },
+      { key: "details", label: "Additional details", placeholder: "Describe cracked, loose or drummy tiles", kind: "textarea" },
     ] },
   ],
   "Bathroom Floor": [
