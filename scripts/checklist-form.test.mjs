@@ -23,7 +23,10 @@ test("Smart Quote renders the reference HTML checkbox groups and colored section
   assert.match(html, /aria-labelledby="quotesmart-0-leakReport-label"[^>]*class="[^"]*border-red-600/);
   assert.match(html, /type="checkbox"[^>]*checked=""\/>Single Shower/);
   assert.match(html, /type="checkbox"[^>]*checked=""\/>Both \(Inside &amp; Outside\)/);
-  assert.match(html, /Cracked tiles · wall quantity<\/p><div class="flex flex-wrap items-start gap-2"><div class="w-20">[\s\S]*?\/>Repair[\s\S]*?\/>Replace/);
+  assert.match(html, /Cracked tiles · wall quantity<\/p><div class="flex flex-wrap items-start gap-2"><div class="w-28">[\s\S]*?\/>Repair[\s\S]*?\/>Replace/);
+  assert.match(html, /aria-label="Decrease: Cracked tiles · wall quantity"/);
+  assert.match(html, /aria-label="Increase: Cracked tiles · floor quantity"/);
+  assert.match(html, /Both \(Inside &amp; Outside\)<\/span><\/label><label[^>]*><span[^>]*><input type="checkbox"[^>]*aria-invalid="false"\/>No/);
   assert.doesNotMatch(html, /type="radio"/);
   const selects = [...html.matchAll(/<select[^>]*>/g)].map(match => match[0]);
   assert.equal(selects.length, 1);
@@ -143,7 +146,7 @@ test("the signed email checklist saves shared notes and quote suggestions on the
   const areas = [
     { type: "Ensuite", answers: {
       walls: "3", showerType: "Single Shower", wallHeight: ["To ceiling"], work: "Both", scope: "Walls & Floor", selective: "No",
-      vertical: "Inside", horizontal: "Outside", cracked: "No", loose: "No", leaking: "No",
+      vertical: "No", horizontal: "No", cracked: "No", loose: "No", leaking: "No",
     } },
     { type: "Others", answers: { locations: ["Kitchen"], details: "Seal behind the sink." } },
   ];
@@ -171,6 +174,8 @@ test("the signed email checklist saves shared notes and quote suggestions on the
   const { getMatchedQuoteItemsForLead } = loadTs("lib/serviceMatching.ts");
   const items = getMatchedQuoteItemsForLead(saved);
   assert.ok(items.some(item => item.code === "EN-SS-WF-TC-EG"));
+  assert.match(saved.message, /Vertical joints: No\nHorizontal joints: No/);
+  assert.ok(items.every(item => !/^C-[VH]-/.test(item.code)));
   const other = items.find(item => item.service === "Kitchen");
   assert.equal(other.code, "");
   assert.equal(other.scope, "Seal behind the sink.");

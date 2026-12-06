@@ -53,6 +53,8 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
   };
   const photoChoices = field.key === "showerType";
   const joint = field.key === "vertical" || field.key === "horizontal";
+  const minimum = field.minimum ?? 1;
+  const count = Math.trunc(Number(value)) || 0;
   return (
     <div className="min-w-0">
       {field.options && field.key !== "leakDuration" ? (
@@ -63,7 +65,7 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
             {field.options.map((option, optionIndex) => {
               const both = joint && value === field.options?.[2];
               const selected = Array.isArray(answer) ? answer : value ? [value] : [];
-              const checked = both || selected.includes(option);
+              const checked = (both && optionIndex < 2) || selected.includes(option);
               const toggle = () => {
                 if (joint && optionIndex < 2) {
                   const remaining = field.options![1 - optionIndex];
@@ -93,13 +95,16 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
             {field.options.map(option => <option key={option}>{option}</option>)}
           </select> : field.kind === "textarea" ? (
             <textarea {...attrs} placeholder={field.placeholder} rows={2} maxLength={1000} onChange={event => onChange(event.target.value)} />
-          ) : field.key === "walls" ? (
-            <div className="flex w-fit">
-              <button type="button" aria-label="Decrease number of tiled walls" onClick={() => onChange(String(Math.max(1, (Number(value) || 1) - 1)))}
-                className="w-9 rounded-l-lg border border-[#b9cde8] bg-[#edf5ff] text-[#0755bd]">−</button>
-              <input {...attrs} className={control + " w-24 rounded-none border-x-0 text-center"} placeholder={field.placeholder} type="number" min={1} step={1} onChange={event => onChange(event.target.value)} />
-              <button type="button" aria-label="Increase number of tiled walls" onClick={() => onChange(String((Number(value) || 0) + 1))}
-                className="w-9 rounded-r-lg border border-[#b9cde8] bg-[#edf5ff] text-[#0755bd]">+</button>
+          ) : field.kind === "count" ? (
+            <div className="flex max-w-36">
+              <button type="button" aria-label={`Decrease: ${field.label}`} disabled={count <= minimum}
+                onClick={() => onChange(String(Math.max(minimum, count - 1)))}
+                className="w-8 shrink-0 rounded-l-lg border border-[#b9cde8] bg-[#edf5ff] text-[#0755bd] disabled:opacity-50">−</button>
+              <input {...attrs} className={control + " rounded-none border-x-0 px-0 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"}
+                placeholder={field.placeholder} type="number" min={minimum} max={9999} step={1} onChange={event => onChange(event.target.value)} />
+              <button type="button" aria-label={`Increase: ${field.label}`} disabled={count >= 9999}
+                onClick={() => onChange(String(Math.max(minimum, count + 1)))}
+                className="w-8 shrink-0 rounded-r-lg border border-[#b9cde8] bg-[#edf5ff] text-[#0755bd] disabled:opacity-50">+</button>
             </div>
           ) : (
             <input {...attrs} placeholder={field.placeholder} type={field.kind ? "number" : "text"} min={field.kind === "decimal" ? 0.1 : 0}
@@ -162,7 +167,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
             {index === 0 && <p className="text-xs text-slate-600">Select one area. To quote additional areas, use “Add Another Area” below.</p>}
             {areaError && <p id={id + prefix + "type-error"} role="alert" className="text-xs text-red-700">{areaError}</p>}
             {type && <h4 className="px-1 text-sm font-bold text-[#07358f]">{type} Checklist</h4>}
-            <div className="grid min-w-0 items-start gap-2 @min-[520px]:grid-cols-2">
+            <div className="grid min-w-0 grid-cols-2 items-start gap-2">
               {smartQuoteGroups(type).map(group => {
                 const sectionId = id + prefix + group.id;
                 const reference = references[group.id];
@@ -182,12 +187,14 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                 const open = invalid || !collapsed[sectionId];
                 const inlineWork = group.id === "shower-work" ? group.fields[0] : undefined;
                 const full = ["shower", "shower-work", "other-details"].includes(group.id);
+                const paired = group.id === "walls" || group.id === "wall-height";
+                const sectionWidth = paired ? "col-span-1" : full ? "col-span-full" : "col-span-full @min-[520px]:col-span-1";
                 const renderField = (field: Field, inline = false) => (
                   <FieldControl field={field} id={id + prefix + field.key} answer={answers[field.key]} error={errors[prefix + field.key]} inline={inline}
                     onChange={value => update({ type, answers: { ...answers, [field.key]: value } })} />
                 );
                 return (
-                  <section key={group.id} data-smart-photo-section={photoCategory ? true : undefined} className={`min-w-0 overflow-hidden rounded-lg border ${invalid ? "border-red-500" : "border-[#d5e6fc]"} ${full ? "col-span-full" : ""}`}>
+                  <section key={group.id} data-smart-photo-section={photoCategory ? true : undefined} className={`min-w-0 overflow-hidden rounded-lg border ${invalid ? "border-red-500" : "border-[#d5e6fc]"} ${sectionWidth}`}>
                     <div className={`flex flex-wrap items-center gap-1.5 px-2 py-1 text-white ${headerTone(complete, invalid)}`}>
                       <button type="button" aria-expanded={open} aria-controls={sectionId} onClick={() => setCollapsed(current => ({ ...current, [sectionId]: open }))}
                         className="flex min-h-7 grow items-center justify-between gap-2 text-left text-xs font-bold">
@@ -207,7 +214,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                             <div key={field.key} className="col-span-full">
                               <p className="mb-1 text-xs font-semibold">{field.label}</p>
                               <div className="flex flex-wrap items-start gap-2">
-                                <div className="w-20">{renderField(field, true)}</div>
+                                <div className="w-28">{renderField(field, true)}</div>
                                 {renderField(actions, true)}
                               </div>
                             </div>

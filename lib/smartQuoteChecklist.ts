@@ -24,7 +24,7 @@ type Group = { id: string; title: string; fields: Field[] };
 export const WORK_TYPES = ["Silicone only", "Grout only", "Both"];
 export const OTHER_QUOTE_LOCATIONS = ["Kitchen", "Bathtub", "Vanity / Basin", "Laundry / Other tiled area"];
 const YES_NO = ["Yes", "No"];
-const JOINTS = ["Inside", "Outside", "Both (Inside & Outside)"];
+const JOINTS = ["Inside", "Outside", "Both (Inside & Outside)", "No"];
 const TILE_ACTIONS = ["Repair", "Replace"];
 const DURATIONS = ["Less than 1 month", "1–6 months", "6–12 months", "More than 1 year", "Not sure"];
 
