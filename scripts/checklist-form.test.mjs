@@ -11,17 +11,19 @@ test("Smart Quote renders the reference HTML checkbox groups and colored section
   const html = renderToStaticMarkup(React.createElement(SmartQuoteChecklist, {
     id: "quote",
     areas: [{ type: "Ensuite", answers: {
-      showerType: "Single Shower", vertical: "Both (Inside & Outside)", horizontal: "Inside", leaking: "Yes",
+      showerType: "Single Shower", vertical: "Both (Inside & Outside)", horizontal: "Inside", leaking: "Yes", cracked: "Yes",
     } }],
-    errors: { "smart-0-walls": "Enter a valid measurement or count." },
+    errors: { "smart-0-walls": "Enter a valid measurement or count.", "smart-0-leakReport": "Complete this field." },
     onChange() {}, photos: [], onAddPhotos() {}, onRemovePhoto() {},
   }));
-  assert.match(html, /3\. Select Shower Type/);
+  assert.match(html, /3\. Wall Height[\s\S]*4\. Select Shower Type/);
   assert.match(html, /from-\[#08743b\] to-\[#1a9a50\]/);
   assert.match(html, /from-\[#a51f2b\] to-\[#d83b43\]/);
   assert.match(html, /from-\[#07358f\] to-\[#0877df\]/);
+  assert.match(html, /aria-labelledby="quotesmart-0-leakReport-label"[^>]*class="[^"]*border-red-600/);
   assert.match(html, /type="checkbox"[^>]*checked=""\/>Single Shower/);
   assert.match(html, /type="checkbox"[^>]*checked=""\/>Both \(Inside &amp; Outside\)/);
+  assert.match(html, /Cracked tiles · wall quantity<\/p><div class="flex flex-wrap items-start gap-2"><div class="w-20">[\s\S]*?\/>Repair[\s\S]*?\/>Replace/);
   assert.doesNotMatch(html, /type="radio"/);
   const selects = [...html.matchAll(/<select[^>]*>/g)].map(match => match[0]);
   assert.equal(selects.length, 1);
@@ -140,7 +142,7 @@ test("the signed email checklist saves shared notes and quote suggestions on the
   }, params);
   const areas = [
     { type: "Ensuite", answers: {
-      walls: "3", showerType: "Single Shower", wallHeight: ["To ceiling"], work: "Both", scope: "Walls & Floor",
+      walls: "3", showerType: "Single Shower", wallHeight: ["To ceiling"], work: "Both", scope: "Walls & Floor", selective: "No",
       vertical: "Inside", horizontal: "Outside", cracked: "No", loose: "No", leaking: "No",
     } },
     { type: "Others", answers: { locations: ["Kitchen"], details: "Seal behind the sink." } },
@@ -149,6 +151,14 @@ test("the signed email checklist saves shared notes and quote suggestions on the
   const missing = await post([{ type: "Others", answers: { locations: ["Kitchen"] } }]);
   assert.equal(missing.status, 400);
   assert.ok(missing.body.errors["smart-0-details"]);
+  const incompleteShower = await post([{ ...areas[0], answers: { ...areas[0].answers,
+    selective: "", cracked: "Yes", "cracked-wall": "2", "cracked-floor": "",
+  } }]);
+  assert.equal(incompleteShower.status, 400);
+  assert.ok(incompleteShower.body.errors["smart-0-selective"]);
+  assert.ok(incompleteShower.body.errors["smart-0-cracked-floor"]);
+  assert.ok(incompleteShower.body.errors["smart-0-cracked-wall-action"]);
+  assert.equal(incompleteShower.body.errors["smart-0-leakLocation"], undefined);
   assert.equal(writes.length, 0);
   assert.equal((await post(areas)).status, 200);
   assert.equal((await post(areas)).status, 200);

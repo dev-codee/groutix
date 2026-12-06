@@ -46,7 +46,7 @@ type SectionPhoto = { area: number; group: string; name: string; preview: string
 function FieldControl({ field, id, answer, error, onChange, inline = false }: {
   field: Field; id: string; answer?: Answer; error?: string; onChange: (answer: Answer) => void; inline?: boolean;
 }) {
-  const value = typeof answer === "string" ? answer : field.kind === "count" && field.key !== "walls" ? "0" : "";
+  const value = typeof answer === "string" ? answer : field.minimum === 0 ? "0" : "";
   const attrs = {
     id, value, className: control, "aria-required": field.required,
     "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-error` : undefined,
@@ -56,8 +56,9 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
   return (
     <div className="min-w-0">
       {field.options && field.key !== "leakDuration" ? (
-        <div role="group" aria-labelledby={`${id}-label`} aria-describedby={attrs["aria-describedby"]}>
-          <span id={`${id}-label`} className={inline || photoChoices || field.key === "selective" ? "sr-only" : "mb-1 block text-xs font-semibold"}>{field.label}</span>
+        <div role="group" aria-labelledby={`${id}-label`} aria-describedby={attrs["aria-describedby"]}
+          className={error ? "rounded-lg border border-red-600 bg-red-50 p-1.5 text-[#132443]" : undefined}>
+          <span id={`${id}-label`} className={inline || photoChoices ? "sr-only" : "mb-1 block text-xs font-semibold"}>{field.label}</span>
           <div className={photoChoices ? "grid grid-cols-3 gap-1.5" : "flex flex-wrap gap-1.5"}>
             {field.options.map((option, optionIndex) => {
               const both = joint && value === field.options?.[2];
@@ -76,8 +77,9 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
               return <label key={option} className={`${choice} ${photoChoices ? "min-w-0 flex-col items-stretch overflow-hidden p-0" : ""}`}>
                 {photoChoices && <Image src={imagePath(showerImages[option])} alt="" width={130} height={76} unoptimized className="h-16 w-full object-cover" />}
                 <span className={photoChoices ? "flex items-center gap-1 px-1.5 pb-1.5" : "contents"}>
-                  <input type="checkbox" className="size-3.5 shrink-0 accent-[#168343]" checked={checked} aria-invalid={Boolean(error)} onChange={toggle} />
-                  {field.key === "selective" ? "Selective work (1, 2, 3 tiles height etc.)" : option}
+                  <input type="checkbox" className="size-3.5 shrink-0 accent-[#168343]" checked={checked} aria-invalid={Boolean(error)}
+                    aria-describedby={attrs["aria-describedby"]} onChange={toggle} />
+                  {option}
                 </span>
               </label>;
             })}
@@ -85,7 +87,7 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
         </div>
       ) : (
         <div>
-          <label htmlFor={id} className="mb-1 block text-xs font-semibold">{field.label}</label>
+          <label htmlFor={id} className={inline ? "sr-only" : "mb-1 block text-xs font-semibold"}>{field.label}</label>
           {field.options ? <select {...attrs} onChange={event => onChange(event.target.value)}>
             <option value="">Select duration</option>
             {field.options.map(option => <option key={option}>{option}</option>)}
@@ -144,7 +146,8 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                 className="rounded px-1.5 py-1 text-xs font-semibold text-white underline" aria-label={`Remove additional area ${index}`}>Remove Area</button>}
               {index === 0 && <span aria-hidden="true" className="font-bold">{type ? "✓" : areaError ? "!" : "○"}</span>}
             </div>
-            <div role="group" aria-labelledby={id + prefix + "title"} className="grid grid-cols-2 gap-1.5 @min-[440px]:grid-cols-5">
+            <div role="group" aria-labelledby={id + prefix + "title"}
+              className={`grid grid-cols-2 gap-1.5 @min-[440px]:grid-cols-5 ${areaError ? "rounded-lg border border-red-600 bg-red-50 p-1.5" : ""}`}>
               {SMART_QUOTE_AREAS.map(option => (
                 <button key={option} type="button" aria-pressed={type === option} data-checklist-invalid={areaError ? true : undefined}
                   aria-describedby={areaError ? id + prefix + "type-error" : undefined}
@@ -164,7 +167,14 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                 const sectionId = id + prefix + group.id;
                 const reference = references[group.id];
                 const upload = uploads[group.id];
+                const photoCategory = upload?.category ?? (group.id === "floor-details" ? "Outside Shower, Bath & Walls" : undefined);
                 const sectionPhotos = photos.filter(photo => photo.area === index && photo.group === group.id);
+                const photoInput = photoCategory && (
+                  <input data-smart-photo-input className={upload ? "sr-only" : "hidden"} type="file" accept="image/*" multiple onChange={event => {
+                    if (event.target.files?.length) onAddPhotos(event.target.files, photoCategory, index, group.id);
+                    event.target.value = "";
+                  }} />
+                );
                 const invalid = group.fields.some(field => errors[prefix + field.key]);
                 const valid = !group.fields.some(field => currentErrors[prefix + field.key]);
                 const active = group.fields.some(field => smartFieldVisible(field, answers) && answers[field.key]?.length) || sectionPhotos.length > 0;
@@ -177,7 +187,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                     onChange={value => update({ type, answers: { ...answers, [field.key]: value } })} />
                 );
                 return (
-                  <section key={group.id} className={`min-w-0 overflow-hidden rounded-lg border ${invalid ? "border-red-500" : "border-[#d5e6fc]"} ${full ? "col-span-full" : ""}`}>
+                  <section key={group.id} data-smart-photo-section={photoCategory ? true : undefined} className={`min-w-0 overflow-hidden rounded-lg border ${invalid ? "border-red-500" : "border-[#d5e6fc]"} ${full ? "col-span-full" : ""}`}>
                     <div className={`flex flex-wrap items-center gap-1.5 px-2 py-1 text-white ${headerTone(complete, invalid)}`}>
                       <button type="button" aria-expanded={open} aria-controls={sectionId} onClick={() => setCollapsed(current => ({ ...current, [sectionId]: open }))}
                         className="flex min-h-7 grow items-center justify-between gap-2 text-left text-xs font-bold">
@@ -191,19 +201,26 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                           <Image src={imagePath(reference.image)} alt={reference.alt} width={reference.wide ? 480 : 96} height={reference.wide ? 125 : 56}
                             unoptimized className={reference.wide ? "h-20 w-full rounded-md object-cover" : "h-14 w-24 rounded-md object-cover"} />
                         </div>}
-                        {group.fields.filter(field => field !== inlineWork && smartFieldVisible(field, answers)).map(field => (
-                          <div key={field.key} className={field.compact ? "col-span-1" : "col-span-full"}>{renderField(field)}</div>
-                        ))}
+                        {group.fields.filter(field => field !== inlineWork && !field.inlineWith && smartFieldVisible(field, answers)).map(field => {
+                          const actions = group.fields.find(candidate => candidate.inlineWith === field.key && smartFieldVisible(candidate, answers));
+                          if (actions) return (
+                            <div key={field.key} className="col-span-full">
+                              <p className="mb-1 text-xs font-semibold">{field.label}</p>
+                              <div className="flex flex-wrap items-start gap-2">
+                                <div className="w-20">{renderField(field, true)}</div>
+                                {renderField(actions, true)}
+                              </div>
+                            </div>
+                          );
+                          return <div key={field.key} className={field.compact ? "col-span-1" : "col-span-full"}>{renderField(field)}</div>;
+                        })}
                         {group.id === "balcony-size" && <output className="col-span-full text-xs font-bold text-[#07358f]">Total Area {smartBalconySize(answers) || "0.00"} sq m</output>}
-                        {upload && <div className="col-span-full space-y-1">
-                          <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#428ee9] bg-[#f7fbff] px-2 text-xs text-[#0755bc] focus-within:outline">
-                            <input className="sr-only" type="file" accept="image/*" multiple onChange={event => {
-                              if (event.target.files?.length) onAddPhotos(event.target.files, upload.category, index, group.id);
-                              event.target.value = "";
-                            }} />
+                        {photoCategory && <div className="col-span-full space-y-1">
+                          {upload ? <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#428ee9] bg-[#f7fbff] px-2 text-xs text-[#0755bc] focus-within:outline">
+                            {photoInput}
                             <Camera aria-hidden="true" className="size-4 shrink-0" />
                             <span><strong>Add Photos</strong> <span className="text-slate-600">· {upload.hint} · Optional</span></span>
-                          </label>
+                          </label> : photoInput}
                           {sectionPhotos.length > 0 && <ul className="flex flex-wrap gap-1.5">
                             {sectionPhotos.map(photo => <li key={photo.preview} className="relative w-16 text-[10px]">
                               <Image src={photo.preview} alt="" width={64} height={44} unoptimized className="h-11 w-16 rounded object-cover" />

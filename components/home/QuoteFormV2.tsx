@@ -208,7 +208,7 @@ export default function QuoteFormV2({
 
   const [started, setStarted] = useState(false);
   const [photoAsk, setPhotoAsk] = useState(false);
-  const photoAskBtnRef = useRef<HTMLButtonElement>(null);
+  const photoAskRef = useRef<HTMLDialogElement>(null);
   const [photoMenu, setPhotoMenu] = useState(false);
   const photoMenuBtnRef = useRef<HTMLButtonElement>(null);
   const [captchaToken, setCaptchaToken] = useState("");
@@ -371,17 +371,46 @@ export default function QuoteFormV2({
     setCalendarOpen(false);
     goTo("job");
   };
+  const focusFirstJobError = () => {
+    requestAnimationFrame(() => {
+      const first = rootRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-checklist-invalid]');
+      if (!first) return;
+      first.focus({ preventScroll: true });
+      first.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    });
+  };
   const submitChecklist = () => {
     if (loading) return;
     if (!validateJob()) {
-      requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-checklist-invalid]')?.focus());
+      focusFirstJobError();
       return;
     }
-    if (!useSmartChecklist && showJobPhotos && !selectedPhotos.length && !checklistRequest?.photoCount && !photoAsk) {
+    if ((useSmartChecklist || showJobPhotos) && !selectedPhotos.length && !checklistRequest?.photoCount) {
       setPhotoAsk(true);
       return;
     }
     void submit();
+  };
+  const closePhotoAsk = () => {
+    photoAskRef.current?.close();
+    setPhotoAsk(false);
+  };
+  const uploadPhotosNow = () => {
+    closePhotoAsk();
+    if (useSmartChecklist) {
+      const picker = rootRef.current?.querySelector<HTMLInputElement>("[data-smart-photo-input]");
+      const section = picker?.closest("[data-smart-photo-section]");
+      section?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
+      section?.scrollIntoView({ block: "center" });
+      picker?.click();
+      return;
+    }
+    document.getElementById(`${P}-photo-category`)?.focus();
+  };
+  const uploadPhotosLater = () => {
+    closePhotoAsk();
+    if (validateJob()) void submit();
+    else focusFirstJobError();
   };
   const back = () => {
     setPhotoAsk(false);
@@ -450,8 +479,7 @@ export default function QuoteFormV2({
   };
 
   useEffect(() => {
-    if (!photoAsk) return;
-    photoAskBtnRef.current?.focus();
+    if (photoAsk && photoAskRef.current && !photoAskRef.current.open) photoAskRef.current.showModal();
   }, [photoAsk]);
 
   useEffect(() => {
@@ -588,6 +616,7 @@ export default function QuoteFormV2({
           setCaptchaToken("");
           return;
         }
+        if (body.errors) focusFirstJobError();
         throw new Error(body.error || "Something went wrong. Please try again.");
       }
       const result = await res.json();
@@ -1227,16 +1256,20 @@ export default function QuoteFormV2({
                 </button>
               </>}
               {photoAsk && (
-                <section aria-labelledby={`${P}-photo-ask`} className="rounded-xl border border-[#DBE3F0] bg-[#F8FAFF] p-3">
-                  <h3 id={`${P}-photo-ask`} className="text-sm font-bold text-[#001F97]">Submit without photos?</h3>
-                  <p className="mt-1 text-[13px] text-neutral-600">Photos help us understand the issue and prepare a more accurate quote.</p>
-                  <button ref={photoAskBtnRef} type="button" onClick={() => {
-                    setPhotoAsk(false);
-                    document.getElementById(`${P}-photo-category`)?.focus();
-                  }} className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#DBE3F0] bg-white px-3 text-sm font-semibold text-[#001F97]">
-                    <ImagePlus className="h-4 w-4" aria-hidden="true" /> Add photos
-                  </button>
-                </section>
+                <dialog ref={photoAskRef} data-qf-popup aria-labelledby={`${P}-photo-ask`} aria-describedby={`${P}-photo-ask-note`}
+                  onCancel={() => setPhotoAsk(false)}
+                  className="m-auto w-11/12 max-w-sm rounded-xl border border-[#DBE3F0] bg-white p-5 shadow-xl backdrop:bg-[#0A123F]/50">
+                  <h3 id={`${P}-photo-ask`} className="text-base font-bold text-[#001F97]">No photos attached</h3>
+                  <p id={`${P}-photo-ask-note`} className="mt-1.5 text-sm text-neutral-600">Photos help us prepare a more accurate quote. You can upload them now or submit your request and send them later.</p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button type="button" onClick={uploadPhotosNow} className="inline-flex min-h-10 grow items-center justify-center gap-1.5 rounded-lg bg-[#001F97] px-3 text-sm font-semibold text-white">
+                      <ImagePlus className="h-4 w-4" aria-hidden="true" /> Upload now
+                    </button>
+                    <button type="button" onClick={uploadPhotosLater} className="min-h-10 grow rounded-lg border border-[#DBE3F0] px-3 text-sm font-semibold text-[#001F97]">
+                      Upload later
+                    </button>
+                  </div>
+                </dialog>
               )}
               {submitError && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-2.5 py-2 text-[13px] text-red-700">{submitError}</p>}
               {useSmartChecklist ? nav(
@@ -1256,7 +1289,7 @@ export default function QuoteFormV2({
                 </div>
               ) : nav(
                 <button type="button" onClick={submitChecklist} disabled={loading} className={primaryBtn}>
-                  {loading ? "Sending…" : photoAsk ? "Submit without photos" : submitLabel}
+                  {loading ? "Sending…" : submitLabel}
                 </button>
               )}
               {useSmartChecklist && draftMessage && <p role="status" className="mt-2 rounded-lg bg-green-50 p-2 text-xs text-green-800">{draftMessage}</p>}

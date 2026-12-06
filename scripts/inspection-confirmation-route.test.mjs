@@ -110,7 +110,7 @@ for (const booked of [true, false]) {
       quoteOnly.additionalShowers = "";
       quoteOnly.smartQuoteAreas = JSON.stringify([
         { type: "Ensuite", answers: {
-          walls: "3", showerType: "Single Shower", wallHeight: ["To ceiling"], work: "Both", scope: "Walls & Floor",
+          walls: "3", showerType: "Single Shower", wallHeight: ["To ceiling"], work: "Both", scope: "Walls & Floor", selective: "No",
           vertical: "Inside", horizontal: "Outside", cracked: "Yes", "cracked-wall": "2", "cracked-wall-action": ["Replace"],
           loose: "No", leaking: "No", leakDetails: "Hidden text should be discarded",
         } },

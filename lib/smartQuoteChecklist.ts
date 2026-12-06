@@ -15,7 +15,9 @@ type Field = {
   required?: boolean;
   when?: [key: string, value: string];
   compact?: boolean;
+  inlineWith?: string;
   placeholder?: string;
+  minimum?: number;
 };
 type Group = { id: string; title: string; fields: Field[] };
 
@@ -33,8 +35,8 @@ function tileFields(walls: boolean): Field[] {
     return [
       { key, label, options: YES_NO, required: true },
       ...(walls ? ["wall", "floor"] : ["floor"]).flatMap(surface => [
-        { key: `${key}-${surface}`, label: `${label} · ${surface} quantity`, kind: "count" as const, when },
-        { key: `${key}-${surface}-action`, label: `${label} · ${surface} work`, options: TILE_ACTIONS, kind: "multi" as const, when },
+        { key: `${key}-${surface}`, label: `${label} · ${surface} quantity`, kind: "count" as const, required: true, minimum: 0, when },
+        { key: `${key}-${surface}-action`, label: `${label} · ${surface} work`, options: TILE_ACTIONS, kind: "multi" as const, when, inlineWith: `${key}-${surface}` },
       ]),
     ];
   });
@@ -60,16 +62,16 @@ const bathroom: Group[] = [
   { id: "walls", title: "2. Number of Tiled Walls", fields: [
     { key: "walls", label: "Number of tiled walls", kind: "count", placeholder: "Enter number", required: true },
   ] },
-  { id: "shower", title: "3. Select Shower Type", fields: [
-    { key: "showerType", label: "Shower type", options: ["Single Shower", "Extended Shower", "Double Shower"], required: true },
-  ] },
-  { id: "wall-height", title: "4. Wall Height", fields: [
+  { id: "wall-height", title: "3. Wall Height", fields: [
     { key: "wallHeight", label: "Wall height", options: ["Up to shower screen height", "To ceiling", "Above shower height but not to ceiling"], kind: "multi", required: true },
+  ] },
+  { id: "shower", title: "4. Select Shower Type", fields: [
+    { key: "showerType", label: "Shower type", options: ["Single Shower", "Extended Shower", "Double Shower"], required: true },
   ] },
   { id: "shower-work", title: "5. SELECT WORK REQUIRED", fields: [
     work,
     { key: "scope", label: "Area of work", options: ["Walls & Floor", "Walls Only", "Floor Only"], required: true },
-    { key: "selective", label: "Selective work", options: ["Yes"] },
+    { key: "selective", label: "Selective work (1, 2, 3 tiles height etc.)", options: YES_NO, required: true },
     { key: "selectiveDetails", label: "Give details of selective work", placeholder: "e.g. 2 tiles height on shower walls", required: true, when: ["selective", "Yes"] },
   ] },
   { id: "joints", title: "6. Silicone Joints (Frameless Shower Screen)", fields: [
@@ -124,7 +126,7 @@ export function cleanSmartAreas(value: unknown): SmartQuoteArea[] {
     for (const { fields } of smartQuoteGroups(type)) {
       for (const field of fields) {
         if (!smartFieldVisible(field, answers)) continue;
-        const raw = input[field.key];
+        const raw = input[field.key] ?? (field.minimum === 0 ? "0" : undefined);
         if (field.kind === "multi") {
           if (Array.isArray(raw)) answers[field.key] = field.options!.filter(option => raw.includes(option));
         } else if (typeof raw === "string") {
@@ -151,7 +153,8 @@ export function smartQuoteErrors(areas: SmartQuoteArea[]) {
         if (!field.required || !smartFieldVisible(field, answers)) continue;
         const value = answers[field.key];
         if (field.kind === "count" || field.kind === "decimal") {
-          if (!(Number(value) >= (field.kind === "count" ? 1 : 0.1))) errors[prefix + field.key] = "Enter a valid measurement or count.";
+          const minimum = field.minimum ?? (field.kind === "count" ? 1 : 0.1);
+          if (typeof value !== "string" || !value.trim() || !(Number(value) >= minimum)) errors[prefix + field.key] = "Enter a valid measurement or count.";
         } else if (!value?.length) errors[prefix + field.key] = "Complete this field.";
       }
     }
@@ -160,7 +163,8 @@ export function smartQuoteErrors(areas: SmartQuoteArea[]) {
         if (answers[condition] !== "Yes") continue;
         const surfaces = type === "Bathroom Floor" ? ["floor"] : ["wall", "floor"];
         if (!surfaces.some(surface => Number(answers[`${condition}-${surface}`]) > 0)) {
-          errors[`${prefix}${condition}-${surfaces[0]}`] = "Enter at least one affected tile.";
+          const firstQuantity = `${prefix}${condition}-${surfaces[0]}`;
+          errors[firstQuantity] ??= "Enter at least one affected tile.";
         }
         for (const surface of surfaces) {
           const key = `${condition}-${surface}`;
