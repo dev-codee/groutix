@@ -6,14 +6,13 @@ const PAGE_SIZE = 25;
 const CONCURRENCY = 3;
 
 /** Load a complete dashboard snapshot without one oversized request or partial totals. */
-export async function loadCrmLeads(signal: AbortSignal, view: "dashboard" | "inbox" | "deleted-inbox" = "dashboard", onPreview?: (items: Lead[]) => void): Promise<Lead[]> {
-  const pageSize = view === "deleted-inbox" ? 200 : view === "inbox" ? 500 : PAGE_SIZE;
-  const endpoint = view === "deleted-inbox" ? "/api/admin/recycle-bin" : "/api/admin/submissions";
+export async function loadCrmLeads(signal: AbortSignal, view: "dashboard" | "inbox" = "dashboard", onPreview?: (items: Lead[]) => void): Promise<Lead[]> {
+  const pageSize = view === "inbox" ? 500 : PAGE_SIZE;
   // Validate the complete result below: concurrent insertions/deletions must
   // never silently turn a partial page set into dashboard totals.
   const readPage = async (page: number) => {
-    const params = new URLSearchParams({ view: view === "deleted-inbox" ? "inbox" : view, page: String(page), pageSize: String(pageSize) });
-    const response = await fetch(`${endpoint}?${params}`, { cache: "no-store", signal });
+    const params = new URLSearchParams({ view, page: String(page), pageSize: String(pageSize) });
+    const response = await fetch(`/api/admin/submissions?${params}`, { cache: "no-store", signal });
     if (response.status === 401) throw new Error("Your session has expired. Sign in again to load the CRM.");
     if (!response.ok) throw new Error("Could not load leads. Please retry.");
     const data = await response.json();

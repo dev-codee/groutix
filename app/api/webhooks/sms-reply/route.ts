@@ -118,10 +118,12 @@ export async function POST(req: NextRequest) {
     const db = await getDb();
     const col = db.collection<SubmissionDoc>("submissions");
 
-    const lead = await col.findOne({
+    const activeLead = await col.findOne({
       $or: phonePatterns,
       status: { $nin: ["Lost"] },
     }, { sort: { createdAt: -1 } });
+    const destination = activeLead ? col : db.collection<SubmissionDoc>("recycle_bin");
+    const lead = activeLead ?? await destination.findOne({ $or: phonePatterns }, { sort: { createdAt: -1 } });
 
     if (!lead) {
       console.warn("[SMS Webhook] No matching lead for inbound message:", msgId);
@@ -148,18 +150,29 @@ export async function POST(req: NextRequest) {
 
     // Enforce deduplication in the write too, so concurrent retries cannot both
     // append the same reply or send two notifications.
-    const saved = await col.updateOne(
-      { _id: lead._id, "messages.id": { $ne: msgId } },
-      { $push: { messages: crmMessage } }
-    );
-    if (!saved.modifiedCount) return NextResponse.json({ ok: true, duplicate: true });
-
-    await appendActivity(lead._id.toString(), {
+    const activity = {
       time: new Date().toISOString(),
       actor: "system",
       action: "Customer replied via SMS",
       detail: text.trim().slice(0, 100),
-    });
+    };
+    if (!activeLead && (!lead.messages || !lead.activity)) {
+      await destination.updateOne({ _id: lead._id }, [{ $set: {
+        messages: { $ifNull: ["$messages", []] }, activity: { $ifNull: ["$activity", []] },
+      } }]);
+    }
+    const saved = await destination.updateOne(
+      { _id: lead._id, "messages.id": { $ne: msgId } },
+      { $push: { messages: crmMessage, ...(!activeLead ? { activity } : {}) } }
+    );
+    if (!saved.modifiedCount) {
+      if (saved.matchedCount === 0 && !await destination.findOne({ _id: lead._id, "messages.id": msgId })) {
+        throw new Error("Lead moved while saving the SMS reply");
+      }
+      return NextResponse.json({ ok: true, duplicate: true });
+    }
+
+    if (activeLead) await appendActivity(lead._id.toString(), activity);
 
     await sendReplyNotification({
       leadName: lead.name,
@@ -167,6 +180,8 @@ export async function POST(req: NextRequest) {
       subject: `SMS reply from ${lead.name}`,
       snippet: text.trim(),
       leadId: lead._id.toString(),
+      deletedLead: !activeLead,
+      channel: "sms",
     });
 
     console.log("[SMS Webhook] Message saved successfully for lead:", lead._id.toString());

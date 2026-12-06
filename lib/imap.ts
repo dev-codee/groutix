@@ -99,7 +99,8 @@ async function syncEmails(): Promise<EmailSyncResult> {
           const lead = threadLead || referencedLead || candidates.find(item => item.email?.toLowerCase() === fromEmail
             || item.tenants?.some(tenant => tenant.email?.toLowerCase() === fromEmail)) || (candidates.length === 1 ? candidates[0] : undefined);
           if (lead) {
-            const destination = deletedLeads.includes(lead) ? bin : col;
+            const deletedLead = deletedLeads.includes(lead);
+            const destination = deletedLead ? bin : col;
             step = `source_${uid}`;
             // No size filter: customer replies with photos still need importing.
             // Fetch bodies only for known customers, skipping unrelated mail.
@@ -173,7 +174,7 @@ async function syncEmails(): Promise<EmailSyncResult> {
                   // Preserve the workflow until an explicit workflow action.
                   // Alerts are best effort; a failure cannot block later replies.
                   try {
-                    if (Date.now() < deadline) await bounded(sendReplyNotification({ leadName: lead.name, leadEmail: fromEmail, subject: parsed.subject, snippet: text, leadId: lead._id.toString() }), Math.min(5000, deadline - Date.now()));
+                    if (Date.now() < deadline) await bounded(sendReplyNotification({ leadName: lead.name, leadEmail: fromEmail, subject: parsed.subject, snippet: text, leadId: lead._id.toString(), deletedLead }), Math.min(5000, deadline - Date.now()));
                   } catch (error) { console.error("[IMAP] reply notification failed:", error); }
                 }
               }

@@ -51,7 +51,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       });
     } else if (hasReadIds) {
       await col.updateOne({ _id }, { $set: { "messages.$[message].read": true } }, {
-        arrayFilters: [{ "message.id": { $in: body.readIds }, "message.from": "customer" }],
+        arrayFilters: [{ "message.id": { $in: body.readIds }, "message.from": "customer", ...(deletedLead ? {
+          "message.deletedAt": { $exists: false }, "message.initial": { $ne: true },
+          $or: [{ "message.channel": { $in: ["email", "sms"] } }, { "message.channel": { $exists: false } }],
+        } : {}) }],
       });
     } else {
       const entry: CustomerMessage = { id: message!.id, from: message!.from, channel: message!.channel, text: message!.text, time: message!.time,

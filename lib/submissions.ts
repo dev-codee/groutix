@@ -330,20 +330,24 @@ export interface RecycleBinDoc extends SubmissionDoc {
   originalStatus?: string;
 }
 
-export type RecycleBinJSON = Omit<RecycleBinDoc, "_id" | "createdAt" | "deletedAt"> & {
+export type RecycleBinJSON = Omit<RecycleBinDoc, "_id" | "createdAt" | "deletedAt" | "messages"> & {
   id: string;
   createdAt: string;
   deletedAt: string;
+  unreadReplyIds: string[];
 };
 
 function recycleBinToJSON(doc: RecycleBinDoc): RecycleBinJSON {
-  const { _id, createdAt, deletedAt, ...rest } = doc;
+  const { _id, createdAt, deletedAt, messages, ...rest } = doc;
   return {
     ...rest,
     status: rest.status?.trim().toLowerCase() === "invoice sent" ? "Payment Pending" : rest.status,
     id: _id ? _id.toString() : "",
     createdAt: (createdAt instanceof Date ? createdAt : new Date(createdAt)).toISOString(),
     deletedAt: (deletedAt instanceof Date ? deletedAt : new Date(deletedAt)).toISOString(),
+    unreadReplyIds: (messages ?? []).filter(message => message.from === "customer" && message.read === false &&
+      message.initial !== true && message.deletedAt === undefined &&
+      (message.channel === undefined || message.channel === "email" || message.channel === "sms")).map(message => message.id),
   };
 }
 
@@ -1312,55 +1316,50 @@ function buildTimeline(
 
 // ── Recycle Bin Operations ─────────────────────────────────────────────────────
 
-const deletedEmailReply = {
-  from: "customer", initial: { $ne: true }, deletedAt: { $exists: false },
-  $or: [{ channel: "email" }, { channel: { $exists: false } }],
+const deletedUnreadReply = {
+  from: "customer", read: false, initial: { $ne: true }, deletedAt: { $exists: false },
+  $or: [{ channel: { $in: ["email", "sms"] } }, { channel: { $exists: false } }],
 };
-
-export async function listDeletedLeadConversations(page: number, pageSize: number) {
-  const bin = await recycleBinCollection();
-  const filter = { messages: { $elemMatch: deletedEmailReply } };
-  const [docs, total] = await Promise.all([
-    bin.find(filter, {
-      projection: { createdAt: 1, deletedAt: 1, name: 1, email: 1, phone: 1, jobNo: 1, messages: 1 },
-    }).sort({ deletedAt: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).toArray(),
-    bin.countDocuments(filter),
-  ]);
-  return { items: docs.map(recycleBinToJSON), total };
-}
 
 export async function getDeletedLeadUnreadCount(): Promise<number> {
   const bin = await recycleBinCollection();
-  return bin.countDocuments({ messages: { $elemMatch: { ...deletedEmailReply, read: false } } });
+  return bin.countDocuments({ messages: { $elemMatch: deletedUnreadReply } });
 }
 
 /** List all soft-deleted leads, newest deletions first. */
 export async function listRecycleBin(
-  params?: { search?: string; page?: number; pageSize?: number }
+  params?: { search?: string; id?: string; unread?: boolean; page?: number; pageSize?: number }
 ): Promise<{ items: RecycleBinJSON[]; total: number }> {
   const bin = await recycleBinCollection();
   const page = Math.max(1, params?.page ?? 1);
   const pageSize = Math.min(200, Math.max(1, params?.pageSize ?? 50));
 
-  let filter: Filter<RecycleBinDoc> = {};
+  const filter: Filter<RecycleBinDoc> = {};
+  if (params?.id) {
+    if (!ObjectId.isValid(params.id)) return { items: [], total: 0 };
+    filter._id = new ObjectId(params.id);
+  }
+  if (params?.unread) filter.messages = { $elemMatch: deletedUnreadReply };
   if (params?.search) {
     const esc = escapeRegex(params.search);
     const rx = { $regex: esc, $options: "i" };
-    filter = {
-      $or: [
+    filter.$or = [
         { name: rx },
         { email: rx },
         { phone: rx },
         { jobNo: rx },
         { address: rx },
         { service: rx },
-      ],
-    };
+    ];
   }
 
   const [docs, total] = await Promise.all([
     bin
-      .find(filter, { projection: { "photos.dataUrl": 0 } })
+      .find(filter, { projection: {
+        createdAt: 1, deletedAt: 1, deletedBy: 1, originalStatus: 1, status: 1,
+        name: 1, email: 1, phone: 1, address: 1, service: 1, jobNo: 1,
+        "messages.id": 1, "messages.from": 1, "messages.read": 1, "messages.channel": 1, "messages.initial": 1, "messages.deletedAt": 1,
+      } })
       .sort({ deletedAt: -1 })
       .skip((page - 1) * pageSize)
       .limit(pageSize)

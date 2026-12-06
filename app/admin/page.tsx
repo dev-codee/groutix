@@ -266,6 +266,7 @@ export default function CrmDashboardPage() {
   const [currentView, setCurrentView] = useState<DashboardView>(
     () => ROLE_DEFAULT_VIEW[role] as DashboardView
   );
+  const [recycleFilter, setRecycleFilter] = useState<{ leadId?: string; unreadOnly?: boolean }>({});
 
   const [settingsTab, setSettingsTab] = useState<SettingsSection>(() =>
     typeof window === "undefined" ? "booking-hours" : settingsSection(new URLSearchParams(window.location.search).get("section"))
@@ -283,11 +284,16 @@ export default function CrmDashboardPage() {
 
   // URL-synced navigation: updates the address bar when switching views so the
   // browser back/forward buttons work and the URL is shareable/bookmarkable.
-  const navigateTo = useCallback((view: DashboardView) => {
+  const navigateTo = useCallback((view: DashboardView, filter?: { leadId?: string; unreadOnly?: boolean }) => {
     setCurrentView(view);
+    if (view === "recyclebin") setRecycleFilter(filter ?? {});
     if (typeof window !== "undefined") {
       const defaultView = ROLE_DEFAULT_VIEW[role] as DashboardView;
-      const url = view === defaultView ? basePath : `${basePath}?view=${view}${view === "settings" ? `&section=${settingsTab}` : ""}`;
+      const params = new URLSearchParams({ view });
+      if (view === "settings") params.set("section", settingsTab);
+      if (view === "recyclebin" && filter?.leadId) params.set("lead", filter.leadId);
+      if (view === "recyclebin" && filter?.unreadOnly) params.set("unread", "1");
+      const url = view === defaultView ? basePath : `${basePath}?${params}`;
       window.history.pushState({ view }, "", url);
     }
   }, [role, basePath, settingsTab]);
@@ -300,6 +306,7 @@ export default function CrmDashboardPage() {
       const v = requested === "zones" && roleCanView(role, "settings") ? "settings" : requested;
       if (v === "settings") setSettingsTab(requested === "zones" ? "service-zones" : settingsSection(params.get("section")));
       const target = (v && roleCanView(role, v)) ? v as DashboardView : ROLE_DEFAULT_VIEW[role] as DashboardView;
+      if (target === "recyclebin") setRecycleFilter({ leadId: params.get("lead") || undefined, unreadOnly: params.get("unread") === "1" });
       setCurrentView(target);
     };
     window.addEventListener("popstate", handler);
@@ -324,6 +331,7 @@ export default function CrmDashboardPage() {
         setCurrentView((ROLE_DEFAULT_VIEW[vRole] as DashboardView) || "leads");
       }
     } else if (vView && roleCanView(realRole, vView)) {
+      if (vView === "recyclebin") setRecycleFilter({ leadId: params.get("lead") || undefined, unreadOnly: params.get("unread") === "1" });
       setCurrentView(vView as DashboardView);
     }
   }, [realRole]);
@@ -770,19 +778,23 @@ export default function CrmDashboardPage() {
     return () => window.clearInterval(timer);
   }, [currentView, settingsTab, loadQboStatus]);
 
-  useEffect(() => {
+  const refreshDeletedReplySummary = useCallback((signal?: AbortSignal) => {
     if (!includeDeletedMail) return;
-    const controller = new AbortController();
-    fetch("/api/admin/recycle-bin?view=summary", { cache: "no-store", signal: controller.signal })
+    void fetch("/api/admin/recycle-bin?view=summary", { cache: "no-store", signal })
       .then((r) => r.json())
       .then((d) => {
-        if (controller.signal.aborted) return;
+        if (signal?.aborted) return;
         if (typeof d.total === "number") setRecycleBinCount(d.total);
         if (typeof d.unread === "number") setDeletedUnreadReplyCount(d.unread);
       })
       .catch(() => { });
+  }, [includeDeletedMail]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    refreshDeletedReplySummary(controller.signal);
     return () => controller.abort();
-  }, [includeDeletedMail, leads]);
+  }, [refreshDeletedReplySummary, leads]);
 
   // Return OAuth results to QuickBooks inside the consolidated Settings view.
   useEffect(() => {
@@ -3945,13 +3957,15 @@ export default function CrmDashboardPage() {
   }, [jobWorkflowLeads, globalSearch, statusFilter, priorityFilter, onlyUnread, role, financeCompletionHolds]);
 
   // Leads with at least one unread customer reply — drives the header bell badge.
-  const unreadReplyCount = useMemo(
+  const activeUnreadReplyCount = useMemo(
     () =>
-      scopedLeads.filter((l) =>
+      scopedLeads.filter((l) => !l.deletedAt &&
         (l.hasCustomerUnread ?? l.messages?.some((m) => m.from === "customer" && m.read === false))
-      ).length + (includeDeletedMail ? deletedUnreadReplyCount : 0),
-    [scopedLeads, includeDeletedMail, deletedUnreadReplyCount]
+      ).length,
+    [scopedLeads]
   );
+  const archivedUnreadReplyCount = includeDeletedMail ? deletedUnreadReplyCount : 0;
+  const unreadReplyCount = activeUnreadReplyCount + archivedUnreadReplyCount;
 
   // When the unread-reply count rises, alert in-app: a desktop notification
   // (if permitted) plus a count in the browser tab title so it's noticeable
@@ -3972,19 +3986,20 @@ export default function CrmDashboardPage() {
     ) {
       try {
         const n = new Notification("New customer reply", {
-          body: `${unreadReplyCount} conversation${unreadReplyCount === 1 ? "" : "s"} with unread customer replies.`,
+          body: `${unreadReplyCount} lead${unreadReplyCount === 1 ? "" : "s"} with unread customer replies.${archivedUnreadReplyCount ? ` ${archivedUnreadReplyCount} in the Recycle Bin.` : ""}`,
           icon: siteLogoUrl,
           tag: "groutix-reply",
         });
         n.onclick = () => {
           window.focus();
+          if (archivedUnreadReplyCount && !activeUnreadReplyCount) navigateTo("recyclebin", { unreadOnly: true });
           n.close();
         };
       } catch {
         /* ignore */
       }
     }
-  }, [unreadReplyCount, initialLoading]);
+  }, [unreadReplyCount, activeUnreadReplyCount, archivedUnreadReplyCount, initialLoading, navigateTo, siteLogoUrl]);
 
   // Counts for KPIs (scoped to the role's queue)
   const counts = useMemo(() => {
@@ -4183,7 +4198,7 @@ export default function CrmDashboardPage() {
           onClick={() => { if (view === "inbox") openInbox(); else navigateTo(view); onItemClick?.(); }}
           className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${(currentView === view || (view === "jobs" && currentView === "leads")) ? "bg-blue-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/80"}`}>
           <span className="flex items-center gap-2.5"><Icon className="w-4 h-4" />{label}</span>
-          {view === "inbox" && unreadReplyCount > 0 && <span>{initialLoading ? "…" : unreadReplyCount}</span>}
+          {view === "inbox" && activeUnreadReplyCount > 0 && <span>{initialLoading ? "…" : activeUnreadReplyCount}</span>}
         </button>
       ))}
     </nav>
@@ -4208,7 +4223,7 @@ export default function CrmDashboardPage() {
       {canSee("inbox") && (
         <button type="button" onClick={() => { openInbox(); onItemClick?.(); }} className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${currentView === "inbox" ? "bg-blue-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/80"}`}>
           <span className="flex items-center gap-2.5"><Mail className="w-4 h-4" />Conversation Inbox</span>
-          {unreadReplyCount > 0 && <span className={`min-w-[18px] px-1.5 py-0.5 rounded-full text-[10px] font-bold ${currentView === "inbox" ? "bg-white/20 text-white" : "bg-blue-100 text-blue-700"}`}>{initialLoading ? "…" : (unreadReplyCount)}</span>}
+          {activeUnreadReplyCount > 0 && <span className={`min-w-[18px] px-1.5 py-0.5 rounded-full text-[10px] font-bold ${currentView === "inbox" ? "bg-white/20 text-white" : "bg-blue-100 text-blue-700"}`}>{initialLoading ? "…" : activeUnreadReplyCount}</span>}
         </button>
       )}
 
@@ -4467,7 +4482,7 @@ export default function CrmDashboardPage() {
           </button>
           <button
             type="button"
-            onClick={() => { navigateTo("recyclebin"); onItemClick?.(); }}
+            onClick={() => { navigateTo("recyclebin", archivedUnreadReplyCount ? { unreadOnly: true } : undefined); onItemClick?.(); }}
             className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-left transition-colors cursor-pointer ${currentView === "recyclebin"
               ? "bg-rose-600 text-white shadow-xs"
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/80"
@@ -4475,6 +4490,7 @@ export default function CrmDashboardPage() {
           >
             <Trash2 className={`w-4 h-4 ${currentView === "recyclebin" ? "" : "text-rose-400"}`} />
             Recycle Bin
+            {archivedUnreadReplyCount > 0 && <span title="Deleted leads with unread replies" className="rounded-full bg-blue-100 px-1.5 text-[10px] font-bold text-blue-700">{archivedUnreadReplyCount} unread</span>}
             <span className={`ml-auto min-w-[18px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center ${currentView === "recyclebin" ? "bg-white/20 text-white" : "bg-rose-100 text-rose-700"}`}>
               {recycleBinCount}
             </span>
@@ -4660,10 +4676,11 @@ export default function CrmDashboardPage() {
               {/* Unread customer replies bell — hidden for inspection & technician */}
               {role !== "inspection" && role !== "field" && role !== "technician" && (
                 <button
-                  onClick={openInbox}
+                  onClick={() => archivedUnreadReplyCount && !activeUnreadReplyCount
+                    ? navigateTo("recyclebin", { unreadOnly: true }) : openInbox()}
                   title={
                     unreadReplyCount > 0
-                      ? `${unreadReplyCount} conversation(s) with unread replies`
+                      ? `${unreadReplyCount} lead(s) with unread replies${archivedUnreadReplyCount ? ` including ${archivedUnreadReplyCount} in the Recycle Bin` : ""}`
                       : "No unread customer replies"
                   }
                   className="relative p-2 rounded-xl border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-50 transition-colors shadow-2xs"
@@ -4806,7 +4823,7 @@ export default function CrmDashboardPage() {
               VIEW: LEADS
              ========================================================================= */}
             {currentView === "leads" && <LeadsView />}
-            {currentView === "inbox" && <InboxView includeDeleted={includeDeletedMail} onDeletedMailChanged={() => { void loadData({ silent: true }); }} />}
+            {currentView === "inbox" && <InboxView />}
 
             {/* =========================================================================
               VIEW: QUOTES
@@ -5104,7 +5121,12 @@ export default function CrmDashboardPage() {
             {/* =========================================================================
               VIEW: RECYCLE BIN
              ========================================================================= */}
-            {currentView === "recyclebin" && <RecycleBinView onCountChange={setRecycleBinCount} />}
+            {currentView === "recyclebin" && <RecycleBinView
+              key={`${recycleFilter.leadId || ""}:${Boolean(recycleFilter.unreadOnly)}`}
+              onCountChange={setRecycleBinCount} onRepliesChanged={refreshDeletedReplySummary}
+              replyCount={archivedUnreadReplyCount} leadId={recycleFilter.leadId} unreadOnly={recycleFilter.unreadOnly}
+              onClearFilter={() => navigateTo("recyclebin")}
+            />}
             </>}
           </div>
         </main>

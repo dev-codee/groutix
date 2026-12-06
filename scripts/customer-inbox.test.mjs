@@ -30,15 +30,13 @@ test("emails and SMS can be viewed independently with channel-specific unread co
   assert.equal(getInboxThreads([lead], "inbox", "sms")[0].latest.id, "sms");
 });
 
-test("deleted-lead email replies still appear in Inbox and Unread", () => {
+test("deleted-lead messages are excluded from every Conversation Inbox folder", () => {
   const deleted = { ...lead, deletedAt: "2026-10-09T10:00:00Z" };
-  for (const folder of ["inbox", "unread"]) {
-    const [thread] = getInboxThreads([deleted], folder, "all");
-    assert.equal(thread.latest.id, "new");
-    assert.equal(thread.unreadCount, 1);
-    assert.equal(thread.lead.deletedAt, deleted.deletedAt);
+  for (const folder of ["inbox", "unread", "sent", "all"]) {
+    assert.equal(getInboxThreads([deleted], folder, "all").length, 0);
   }
-  assert.equal(getInboxThreads([deleted], "inbox", "sms").length, 0);
+  const { deletedAt, ...restored } = deleted;
+  assert.equal(getInboxThreads([restored], "inbox", "email").length, 1);
 });
 
 test("deleted-lead read markers only update the recycle bin with manager access", async () => {
@@ -60,6 +58,32 @@ test("deleted-lead read markers only update the recycle bin with manager access"
   role = "manager";
   assert.equal((await PATCH(request, context)).status, 200);
   assert.deepEqual(collections, ["recycle_bin"]);
+});
+
+test("Recycle Bin can locate a notified lead and returns unread IDs without conversation bodies", async () => {
+  const id = "507f1f77bcf86cd799439011";
+  const { ObjectId } = await import("mongodb");
+  const queries = [];
+  const cursor = {
+    sort() { return this; }, skip() { return this; }, limit() { return this; },
+    async toArray() {
+      return [{ _id: new ObjectId(id), createdAt: new Date(lead.createdAt), status: "New", deletedAt: new Date(lead.createdAt),
+        messages: [...lead.messages, { ...lead.messages[0], id: "initial", initial: true }, { ...lead.messages[0], id: "removed", deletedAt: lead.createdAt }] }];
+    },
+  };
+  const { listRecycleBin, getDeletedLeadUnreadCount } = loadTs("lib/submissions.ts", {
+    "@/lib/mongodb": { getDb: async () => ({ collection: name => {
+      assert.equal(name, "recycle_bin");
+      return { find(filter, options) { queries.push([filter, options]); return cursor; }, countDocuments: async () => 1 };
+    } }) },
+  });
+  const { items } = await listRecycleBin({ id, unread: true });
+  assert.equal(queries[0][0]._id.toString(), id);
+  assert.equal(queries[0][0].messages.$elemMatch.read, false);
+  assert.equal(queries[0][1].projection["messages.text"], undefined);
+  assert.deepEqual(Array.from(items[0].unreadReplyIds), ["new", "sms"]);
+  assert.equal(items[0].messages, undefined);
+  assert.equal(await getDeletedLeadUnreadCount(), 1);
 });
 
 test("sent email can be copied in full or as displayed body text, with a manual fallback", async () => {

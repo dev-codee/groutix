@@ -8,7 +8,7 @@ const mail = (uid, extra = {}) => ({ uid, seen: false, from: "customer@example.c
 function fixture({ messages = [mail(1)], leads = [customer()], deletedLeads = [], failUid, state: initialState, failNotification = false, allMail = true, uploads = false } = {}) {
   let state = initialState;
   let failure = failUid;
-  const calls = { searches: [], fetches: [], locks: [], connections: 0, notifications: 0, flags: 0, uploads: [] };
+  const calls = { searches: [], fetches: [], locks: [], connections: 0, notifications: 0, notificationLeads: [], flags: 0, uploads: [] };
   const leadCollection = entries => ({
     find(query) {
       const match = query.$or[0].email;
@@ -66,7 +66,11 @@ function fixture({ messages = [mail(1)], leads = [customer()], deletedLeads = []
       updateOne: async (query, update) => { state = { ...query, lastUid: Math.max(state?.uidValidity === query.uidValidity ? state.lastUid : 0, update.$max.lastUid) }; },
     } }) },
     "@/lib/submissions": {},
-    "@/lib/email": { getNotifyRecipients: () => ["staff@example.com"], sendReplyNotification: async () => { calls.notifications++; if (failNotification) throw new Error("SMTP unavailable"); } },
+    "@/lib/email": { getNotifyRecipients: () => ["staff@example.com"], sendReplyNotification: async ({ leadId, deletedLead }) => {
+      calls.notifications++;
+      calls.notificationLeads.push([leadId, deletedLead]);
+      if (failNotification) throw new Error("SMTP unavailable");
+    } },
     "@/lib/cloudinary": {
       isCloudinaryConfigured: () => uploads,
       uploadBufferToCloudinary: async (content, options) => {
@@ -99,6 +103,7 @@ test("recent replies skipped by the old cursor import into the recycle bin and s
   assert.equal((await f.sync()).syncedCount, 0);
   assert.equal(deleted.messages.length, 2);
   assert.equal(f.calls.notifications, 2);
+  assert.deepEqual(f.calls.notificationLeads, [["deleted", true], ["active", false]]);
 });
 
 test("read and archived replies with large attachments are imported using UIDs without changing Gmail flags", async () => {

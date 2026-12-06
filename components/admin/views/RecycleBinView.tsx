@@ -32,11 +32,19 @@ interface RecycleBinItem {
   createdAt: string;
   deletedAt: string;
   deletedBy?: string;
+  unreadReplyIds?: string[];
 }
 
 const PAGE_SIZE = 20;
 
-export function RecycleBinView({ onCountChange }: { onCountChange?: (count: number) => void }) {
+export function RecycleBinView({ onCountChange, onRepliesChanged, replyCount, leadId, unreadOnly, onClearFilter }: {
+  onCountChange?: (count: number) => void;
+  onRepliesChanged?: () => void;
+  replyCount?: number;
+  leadId?: string;
+  unreadOnly?: boolean;
+  onClearFilter?: () => void;
+}) {
   const [items, setItems] = useState<RecycleBinItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -49,6 +57,7 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkAction, setBulkAction] = useState(false);
+  const [readingId, setReadingId] = useState<string | null>(null);
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -58,27 +67,47 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
       sp.set("page", String(page));
       sp.set("pageSize", String(PAGE_SIZE));
       if (search.trim()) sp.set("search", search.trim());
-      const res = await fetch(`/api/admin/recycle-bin?${sp.toString()}`);
+      if (leadId) sp.set("lead", leadId);
+      if (unreadOnly) sp.set("unread", "1");
+      const res = await fetch(`/api/admin/recycle-bin?${sp.toString()}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load");
       const data = await res.json();
       setItems(data.items || []);
       setTotal(data.total || 0);
-      onCountChange?.(Number(data.total || 0));
+      if (!leadId && !unreadOnly && !search.trim()) onCountChange?.(Number(data.total || 0));
     } catch (err: any) {
       setError(err?.message || "Could not load recycle bin.");
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, search, leadId, unreadOnly, onCountChange]);
 
   useEffect(() => {
     loadItems();
-  }, [loadItems]);
+  }, [loadItems, replyCount]);
 
   // Reset page when search changes
   useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [search, leadId, unreadOnly]);
+
+  async function markRepliesRead(item: RecycleBinItem) {
+    setReadingId(item.id);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/lead/${encodeURIComponent(item.id)}/messages`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deletedLead: true, readIds: item.unreadReplyIds?.slice(0, 1000) }),
+      });
+      if (!response.ok) throw new Error("Could not mark the replies as read.");
+      onRepliesChanged?.();
+      await loadItems();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not mark the replies as read.");
+    } finally {
+      setReadingId(null);
+    }
+  }
 
   async function handleRestore(id: string) {
     setRestoringId(id);
@@ -87,7 +116,7 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
       if (res.ok) {
         setItems((prev) => prev.filter((i) => i.id !== id));
         setTotal((prev) => prev - 1);
-        onCountChange?.(Math.max(0, total - 1));
+        onRepliesChanged?.();
         setSelectedIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
       } else {
         alert("Failed to restore lead.");
@@ -107,7 +136,7 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
       if (res.ok) {
         setItems((prev) => prev.filter((i) => i.id !== id));
         setTotal((prev) => prev - 1);
-        onCountChange?.(Math.max(0, total - 1));
+        onRepliesChanged?.();
         setSelectedIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
       } else {
         alert("Failed to delete lead.");
@@ -127,6 +156,7 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
         setItems([]);
         setTotal(0);
         onCountChange?.(0);
+        onRepliesChanged?.();
         setSelectedIds(new Set());
         setConfirmEmpty(false);
       } else {
@@ -148,6 +178,7 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
     await Promise.allSettled(promises);
     setSelectedIds(new Set());
     setBulkAction(false);
+    onRepliesChanged?.();
     loadItems();
   }
 
@@ -161,6 +192,7 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
     await Promise.allSettled(promises);
     setSelectedIds(new Set());
     setBulkAction(false);
+    onRepliesChanged?.();
     loadItems();
   }
 
@@ -242,7 +274,7 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Recycle Bin</h2>
                 <p className="text-xs text-slate-500">
-                  {total === 0
+                  {unreadOnly ? `${total} deleted lead${total === 1 ? "" : "s"} with unread replies` : total === 0
                     ? "No deleted leads"
                     : `${total} deleted lead${total !== 1 ? "s" : ""} — restore or permanently delete`}
                 </p>
@@ -250,7 +282,8 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              {total > 0 && (
+              {(leadId || unreadOnly) && <button type="button" onClick={onClearFilter} className="text-xs font-semibold text-blue-700 underline">Show all deleted leads</button>}
+              {total > 0 && !leadId && !unreadOnly && (
                 <>
                   {!confirmEmpty ? (
                     <button
@@ -421,6 +454,13 @@ export function RecycleBinView({ onCountChange }: { onCountChange?: (count: numb
                       {item.name || "Unknown"}
                     </span>
                   </div>
+                  {Boolean(item.unreadReplyIds?.length) && <div className="mb-1 flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                      {item.unreadReplyIds?.length === 1 ? "Unread customer reply" : `${item.unreadReplyIds?.length} unread customer replies`}
+                    </span>
+                    <button type="button" onClick={() => void markRepliesRead(item)} disabled={Boolean(readingId)}
+                      className="text-[10px] font-semibold text-blue-700 underline disabled:opacity-50">Mark as read</button>
+                  </div>}
                   <div className="flex items-center gap-3 text-[11px] text-slate-400">
                     {item.email && (
                       <span className="flex items-center gap-1 truncate">
