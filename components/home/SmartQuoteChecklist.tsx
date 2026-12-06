@@ -1,13 +1,13 @@
 import Image from "next/image";
-import { Camera, Check } from "lucide-react";
+import { Camera, Check, X } from "lucide-react";
+import { useState } from "react";
 import {
-  SMART_QUOTE_AREAS, smartBalconySize, smartFieldVisible, smartQuoteGroups, type SmartQuoteArea,
+  cleanSmartAreas, SMART_QUOTE_AREAS, smartBalconySize, smartFieldVisible, smartQuoteErrors, smartQuoteGroups, type SmartQuoteArea,
 } from "@/lib/smartQuoteChecklist";
-import type { JobChecklistSection } from "@/lib/jobChecklistSettings";
 import type { QUOTE_PHOTO_CATEGORIES } from "@/lib/quotePhotoCategories";
 
-const control = "min-h-9 w-full min-w-0 rounded-lg border border-[#DBE3F0] bg-white px-2 py-1 text-[13px] aria-invalid:border-red-600";
-const choice = "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#DBE3F0] bg-white px-2 text-xs font-medium has-[:checked]:border-[#2F63CC] has-[:checked]:bg-[#EEF3FF]";
+const control = "min-h-9 w-full min-w-0 rounded-lg border border-[#b9cde8] bg-white px-2 py-1 text-[13px] aria-invalid:border-red-600";
+const choice = "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#e1edfc] bg-[#f5f9ff] px-2 text-xs text-[#132443] has-[:checked]:border-[#9bd5ad] has-[:checked]:bg-[#eaf8ef] has-[:checked]:font-semibold has-[:checked]:text-[#08763c]";
 const areaImages = { Ensuite: "bathroom", "Main Bathroom": "bathroom", Balcony: "balcony", "Bathroom Floor": "bathroom-floor", Others: "" };
 const showerImages: Record<string, string> = {
   "Single Shower": "single-shower", "Extended Shower": "extended-shower", "Double Shower": "double-shower",
@@ -24,131 +24,208 @@ const references: Record<string, { image: string; alt: string; wide?: boolean }>
   "floor-details": { image: "bathroom-floor", alt: "Bathroom floor tiles" },
 };
 const uploads: Record<string, { category: (typeof QUOTE_PHOTO_CATEGORIES)[number]; hint: string }> = {
-  shower: { category: "Shower Area Inside", hint: "Shower full view and close-ups" },
-  "shower-work": { category: "Outside Shower, Bath & Walls", hint: "Areas and type of work required" },
-  "shower-leak": { category: "Cracked / Loose / Drummy / Lifted Tiles", hint: "Leakage, water marks and tiles" },
-  "balcony-location": { category: "Balcony Full View", hint: "Balcony full view" },
-  "balcony-leak": { category: "Balcony Full View Damaged / Leaking Area", hint: "Leakage and water marks" },
-  "other-details": { category: "Other Areas (Bathtub, Niche, Kitchen, Vanity etc.)", hint: "Kitchen, bathtub, vanity, basin or other area" },
+  shower: { category: "Shower Area Inside", hint: "Shower full view and close-up photos" },
+  "shower-work": { category: "Outside Shower, Bath & Walls", hint: "Photos showing the areas and type of work required" },
+  "shower-leak": { category: "Cracked / Loose / Drummy / Lifted Tiles", hint: "Leakage, water marks and tile photos" },
+  "balcony-location": { category: "Balcony Full View", hint: "Balcony full-view photo" },
+  "balcony-leak": { category: "Balcony Full View Damaged / Leaking Area", hint: "Leakage and water mark photos" },
+  "other-details": { category: "Other Areas (Bathtub, Niche, Kitchen, Vanity etc.)", hint: "Kitchen, bathtub, vanity, basin or other area photos" },
 };
 const imagePath = (name: string) => `/quote-checklist/${name}.jpg`;
 
-export default function SmartQuoteChecklist({ id, areas, errors, hiddenSections, onChange, onAddPhotos }: {
+function headerTone(complete: boolean, invalid: boolean) {
+  if (invalid) return "bg-linear-to-r from-[#a51f2b] to-[#d83b43]";
+  return complete ? "bg-linear-to-r from-[#08743b] to-[#1a9a50]" : "bg-linear-to-r from-[#07358f] to-[#0877df]";
+}
+
+type Group = ReturnType<typeof smartQuoteGroups>[number];
+type Field = Group["fields"][number];
+type Answer = SmartQuoteArea["answers"][string];
+type SectionPhoto = { area: number; group: string; name: string; preview: string; index: number };
+
+function FieldControl({ field, id, answer, error, onChange, inline = false }: {
+  field: Field; id: string; answer?: Answer; error?: string; onChange: (answer: Answer) => void; inline?: boolean;
+}) {
+  const value = typeof answer === "string" ? answer : field.kind === "count" && field.key !== "walls" ? "0" : "";
+  const attrs = {
+    id, value, className: control, "aria-required": field.required,
+    "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-error` : undefined,
+  };
+  const photoChoices = field.key === "showerType";
+  const joint = field.key === "vertical" || field.key === "horizontal";
+  return (
+    <div className="min-w-0">
+      {field.options && field.key !== "leakDuration" ? (
+        <div role="group" aria-labelledby={`${id}-label`} aria-describedby={attrs["aria-describedby"]}>
+          <span id={`${id}-label`} className={inline || photoChoices || field.key === "selective" ? "sr-only" : "mb-1 block text-xs font-semibold"}>{field.label}</span>
+          <div className={photoChoices ? "grid grid-cols-3 gap-1.5" : "flex flex-wrap gap-1.5"}>
+            {field.options.map((option, optionIndex) => {
+              const both = joint && value === field.options?.[2];
+              const selected = Array.isArray(answer) ? answer : value ? [value] : [];
+              const checked = both || selected.includes(option);
+              const toggle = () => {
+                if (joint && optionIndex < 2) {
+                  const remaining = field.options![1 - optionIndex];
+                  onChange(both ? remaining : value === remaining ? field.options![2] : checked ? "" : option);
+                } else {
+                  onChange(field.kind === "multi"
+                    ? checked ? selected.filter(item => item !== option) : [...selected, option]
+                    : checked ? "" : option);
+                }
+              };
+              return <label key={option} className={`${choice} ${photoChoices ? "min-w-0 flex-col items-stretch overflow-hidden p-0" : ""}`}>
+                {photoChoices && <Image src={imagePath(showerImages[option])} alt="" width={130} height={76} unoptimized className="h-16 w-full object-cover" />}
+                <span className={photoChoices ? "flex items-center gap-1 px-1.5 pb-1.5" : "contents"}>
+                  <input type="checkbox" className="size-3.5 shrink-0 accent-[#168343]" checked={checked} aria-invalid={Boolean(error)} onChange={toggle} />
+                  {field.key === "selective" ? "Selective work (1, 2, 3 tiles height etc.)" : option}
+                </span>
+              </label>;
+            })}
+          </div>
+        </div>
+      ) : (
+        <div>
+          <label htmlFor={id} className="mb-1 block text-xs font-semibold">{field.label}</label>
+          {field.options ? <select {...attrs} onChange={event => onChange(event.target.value)}>
+            <option value="">Select duration</option>
+            {field.options.map(option => <option key={option}>{option}</option>)}
+          </select> : field.kind === "textarea" ? (
+            <textarea {...attrs} placeholder={field.placeholder} rows={2} maxLength={1000} onChange={event => onChange(event.target.value)} />
+          ) : field.key === "walls" ? (
+            <div className="flex w-fit">
+              <button type="button" aria-label="Decrease number of tiled walls" onClick={() => onChange(String(Math.max(1, (Number(value) || 1) - 1)))}
+                className="w-9 rounded-l-lg border border-[#b9cde8] bg-[#edf5ff] text-[#0755bd]">−</button>
+              <input {...attrs} className={control + " w-24 rounded-none border-x-0 text-center"} placeholder={field.placeholder} type="number" min={1} step={1} onChange={event => onChange(event.target.value)} />
+              <button type="button" aria-label="Increase number of tiled walls" onClick={() => onChange(String((Number(value) || 0) + 1))}
+                className="w-9 rounded-r-lg border border-[#b9cde8] bg-[#edf5ff] text-[#0755bd]">+</button>
+            </div>
+          ) : (
+            <input {...attrs} placeholder={field.placeholder} type={field.kind ? "number" : "text"} min={field.kind === "decimal" ? 0.1 : 0}
+              step={field.kind === "decimal" ? 0.1 : 1} maxLength={1000} onChange={event => onChange(event.target.value)} />
+          )}
+        </div>
+      )}
+      {error && <p id={`${id}-error`} role="alert" className="text-xs font-semibold text-red-700">{error}</p>}
+    </div>
+  );
+}
+export default function SmartQuoteChecklist({ id, areas, errors, onChange, photos, onAddPhotos, onRemovePhoto }: {
   id: string;
   areas: SmartQuoteArea[];
   errors: Record<string, string>;
-  hiddenSections: JobChecklistSection[];
-  onChange: (areas: SmartQuoteArea[]) => void;
-  onAddPhotos?: (category: string) => void;
+  onChange: (areas: SmartQuoteArea[], resetArea?: number, removed?: boolean) => void;
+  photos: SectionPhoto[];
+  onAddPhotos: (files: FileList, category: string, area: number, group: string) => void;
+  onRemovePhoto: (index: number) => void;
 }) {
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const currentErrors = smartQuoteErrors(cleanSmartAreas(areas));
   return (
     <div className="space-y-2">
+      <div className="rounded-xl border-b-[3px] border-[#0877df] bg-linear-to-r from-white to-[#e6f2ff] p-2 text-center">
+        <h3 className="text-base font-bold text-[#082e83]">Complete Our Checklist &amp; Get Your Quote</h3>
+        <p className="mt-1 inline-block rounded-full bg-linear-to-r from-[#e77700] to-[#d45400] px-2.5 py-0.5 text-xs font-bold text-white">Receive Your Quote the Same Day!</p>
+      </div>
+      <p className="text-center text-xs text-slate-600">Select an area and complete its checklist. Photos are optional. Tap a selected option again to unselect it.</p>
       {areas.map(({ type, answers }, index) => {
         const prefix = `smart-${index}-`;
         const update = (area: SmartQuoteArea) => onChange(areas.map((item, i) => i === index ? area : item));
-        const size = type === "Balcony" ? smartBalconySize(answers) : "";
+        const choose = (option: SmartQuoteArea["type"]) => {
+          if (type !== option) {
+            onChange(areas.map((item, i) => i === index ? { type: option, answers: {} } : item), index);
+          }
+        };
+        const areaError = errors[prefix + "type"];
         return (
-          <section key={index} className="space-y-2 rounded-xl border border-[#DBE3F0] bg-[#F8FAFF] p-2" aria-label={index ? `Additional area ${index}` : "Main area"}>
-            <div className="flex items-center justify-between gap-2 rounded-lg bg-linear-to-r from-[#001F97] to-[#176BC7] px-2.5 py-1.5 text-white">
-              <h3 id={id + prefix + "title"} className="text-sm font-bold">{index ? `Select additional area ${index}` : "Select area"}</h3>
-              {index > 0 && <button type="button" onClick={() => onChange(areas.filter((_, i) => i !== index))}
-                className="rounded px-1.5 py-1 text-xs font-semibold text-white underline" aria-label={`Remove additional area ${index}`}>Remove</button>}
+          <section key={index} className="space-y-2 rounded-xl border border-[#d5e6fc] bg-[#f7fbff] p-2" aria-label={index ? `Additional area ${index}` : "Main area"}>
+            <div className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-white ${headerTone(Boolean(type), Boolean(areaError))}`}>
+              <h4 id={id + prefix + "title"} className="text-sm font-bold">{index ? "＋ Add Another Area" : "1. Select Area"}</h4>
+              {index > 0 && <button type="button" onClick={() => onChange(areas.filter((_, i) => i !== index), index, true)}
+                className="rounded px-1.5 py-1 text-xs font-semibold text-white underline" aria-label={`Remove additional area ${index}`}>Remove Area</button>}
+              {index === 0 && <span aria-hidden="true" className="font-bold">{type ? "✓" : areaError ? "!" : "○"}</span>}
             </div>
             <div role="group" aria-labelledby={id + prefix + "title"} className="grid grid-cols-2 gap-1.5 @min-[440px]:grid-cols-5">
               {SMART_QUOTE_AREAS.map(option => (
-                <button key={option} type="button" aria-pressed={type === option} data-checklist-invalid={errors[prefix + "type"] ? true : undefined}
-                  aria-describedby={errors[prefix + "type"] ? id + prefix + "type-error" : undefined}
-                  onClick={() => { if (type !== option) update({ type: option, answers: {} }); }}
-                  className={`relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-[#DBE3F0] bg-white text-left text-xs font-semibold aria-pressed:border-green-600 aria-pressed:bg-green-50 ${option === "Others" ? "col-span-full justify-center @min-[440px]:col-span-1" : ""}`}>
+                <button key={option} type="button" aria-pressed={type === option} data-checklist-invalid={areaError ? true : undefined}
+                  aria-describedby={areaError ? id + prefix + "type-error" : undefined}
+                  onClick={() => choose(option)}
+                  className={`relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-[#d5e6fc] bg-white text-left text-xs font-semibold aria-pressed:border-green-600 aria-pressed:bg-green-50 ${option === "Others" ? "col-span-full justify-center @min-[440px]:col-span-1" : ""}`}>
                   {areaImages[option] && <Image src={imagePath(areaImages[option])} alt="" width={160} height={76} unoptimized className="h-14 w-full object-cover @min-[440px]:h-16" />}
                   {type === option && <Check aria-hidden="true" className="absolute right-1 top-1 size-4 rounded-full bg-green-700 p-0.5 text-white" />}
                   <span className="px-2 py-1.5">{option === "Others" ? "Others (Kitchen, Bathtub, Vanity, Basin, Laundry etc.)" : option}</span>
                 </button>
               ))}
             </div>
-            {errors[prefix + "type"] && <p id={id + prefix + "type-error"} role="alert" className="text-xs text-red-700">{errors[prefix + "type"]}</p>}
-            {type && <h4 className="px-1 text-sm font-bold text-[#001F97]">{type} checklist</h4>}
-            <div className="grid min-w-0 gap-2 @min-[520px]:grid-cols-2">
-              {smartQuoteGroups(type, hiddenSections).map(group => {
+            {index === 0 && <p className="text-xs text-slate-600">Select one area. To quote additional areas, use “Add Another Area” below.</p>}
+            {areaError && <p id={id + prefix + "type-error"} role="alert" className="text-xs text-red-700">{areaError}</p>}
+            {type && <h4 className="px-1 text-sm font-bold text-[#07358f]">{type} Checklist</h4>}
+            <div className="grid min-w-0 items-start gap-2 @min-[520px]:grid-cols-2">
+              {smartQuoteGroups(type).map(group => {
+                const sectionId = id + prefix + group.id;
                 const reference = references[group.id];
                 const upload = uploads[group.id];
-                const fullSection = ["shower", "walls", "shower-work", "other-details"].includes(group.id);
+                const sectionPhotos = photos.filter(photo => photo.area === index && photo.group === group.id);
+                const invalid = group.fields.some(field => errors[prefix + field.key]);
+                const valid = !group.fields.some(field => currentErrors[prefix + field.key]);
+                const active = group.fields.some(field => smartFieldVisible(field, answers) && answers[field.key]?.length) || sectionPhotos.length > 0;
+                const complete = valid && Boolean(active);
+                const open = invalid || !collapsed[sectionId];
+                const inlineWork = group.id === "shower-work" ? group.fields[0] : undefined;
+                const full = ["shower", "shower-work", "other-details"].includes(group.id);
+                const renderField = (field: Field, inline = false) => (
+                  <FieldControl field={field} id={id + prefix + field.key} answer={answers[field.key]} error={errors[prefix + field.key]} inline={inline}
+                    onChange={value => update({ type, answers: { ...answers, [field.key]: value } })} />
+                );
                 return (
-                  <fieldset key={group.id} className={`grid min-w-0 content-start grid-cols-2 gap-x-2 gap-y-1.5 rounded-lg border border-[#DBE3F0] bg-white px-2 pb-2 ${fullSection ? "col-span-full" : ""}`}>
-                    <legend className="px-1 text-xs font-bold text-[#001F97]">{group.title}</legend>
-                    {reference && <a className={`col-span-full block overflow-hidden rounded-md ${reference.wide ? "" : "justify-self-start"}`} href={imagePath(reference.image)} target="_blank" rel="noreferrer">
-                      <Image src={imagePath(reference.image)} alt={reference.alt} width={reference.wide ? 480 : 96} height={reference.wide ? 125 : 56}
-                        unoptimized className={reference.wide ? "h-24 w-full object-cover" : "h-14 w-24 object-cover"} />
-                    </a>}
-                    {group.fields.filter(field => smartFieldVisible(field, answers)).map(field => {
-                      const fieldId = id + prefix + field.key;
-                      const error = errors[prefix + field.key];
-                      const answer = answers[field.key];
-                      const value = typeof answer === "string" ? answer : "";
-                      const change = (answer: string | string[]) => update({ type, answers: { ...answers, [field.key]: answer } });
-                      const attrs = {
-                        id: fieldId, value, className: control, "aria-required": field.required,
-                        "aria-invalid": Boolean(error), "aria-describedby": error ? `${fieldId}-error` : undefined,
-                      };
-                      const photoChoices = field.key === "showerType";
-                      const binary = field.options?.length === 2 && field.options[0] === "Yes";
-                      const checks = field.kind === "multi" || field.options?.length === 1 || field.key === "work" || photoChoices || binary;
-                      const fullWidth = field.kind === "textarea" || field.key === "work" || field.key === "level" || photoChoices;
-                      const span = fullWidth ? "col-span-full" : field.compact ? "col-span-1" : "col-span-full @min-[430px]:col-span-1";
-                      return (
-                        <div key={field.key} className={`min-w-0 ${span}`}>
-                          {checks ? (
-                            <div role="group" aria-labelledby={`${fieldId}-label`} aria-describedby={attrs["aria-describedby"]}>
-                              <span id={`${fieldId}-label`} className={photoChoices || field.key === "work" ? "sr-only" : "mb-0.5 block text-xs font-semibold"}>{field.label}</span>
-                              <div className={photoChoices ? "grid grid-cols-3 gap-1.5" : "flex flex-wrap gap-1"}>
-                                {field.options!.map(option => {
-                                  const selected = Array.isArray(answer) ? answer : value ? [value] : [];
-                                  const checked = selected.includes(option);
-                                  const radio = field.key === "work" || photoChoices || binary;
-                                  return <label key={option} className={photoChoices ? `${choice} min-w-0 flex-col items-stretch overflow-hidden p-0` : choice}>
-                                    {photoChoices && <Image src={imagePath(showerImages[option])} alt="" width={130} height={76} unoptimized className="h-16 w-full object-cover" />}
-                                    <span className={photoChoices ? "flex items-center gap-1 px-1.5 pb-1.5" : "contents"}>
-                                      <input type={radio ? "radio" : "checkbox"} name={radio ? fieldId : undefined} checked={checked} aria-invalid={Boolean(error)}
-                                        onChange={() => change(field.kind === "multi" ? checked ? selected.filter(item => item !== option) : [...selected, option] : checked ? "" : option)} />
-                                      {field.key === "selective" ? "Selective work (1, 2, 3 tiles height etc.)" : option}
-                                    </span>
-                                  </label>;
-                                })}
-                            </div>
-                          </div>
-                        ) : (
-                          <label className="block text-xs font-semibold" htmlFor={fieldId}>
-                            <span className="mb-0.5 block">{field.label}</span>
-                            {field.options ? <select {...attrs} onChange={event => change(event.target.value)}>
-                              <option value="">Select</option>
-                              {field.options.map(option => <option key={option}>{option}</option>)}
-                            </select> : field.kind === "textarea" ? (
-                              <textarea {...attrs} placeholder={field.placeholder} rows={2} maxLength={1000} onChange={event => change(event.target.value)} />
-                            ) : (
-                              <input {...attrs} placeholder={field.placeholder} type={field.kind ? "number" : "text"} min={field.kind === "decimal" ? 0.1 : 0}
-                                step={field.kind === "decimal" ? "any" : 1} maxLength={1000} onChange={event => change(event.target.value)} />
-                            )}
+                  <section key={group.id} className={`min-w-0 overflow-hidden rounded-lg border ${invalid ? "border-red-500" : "border-[#d5e6fc]"} ${full ? "col-span-full" : ""}`}>
+                    <div className={`flex flex-wrap items-center gap-1.5 px-2 py-1 text-white ${headerTone(complete, invalid)}`}>
+                      <button type="button" aria-expanded={open} aria-controls={sectionId} onClick={() => setCollapsed(current => ({ ...current, [sectionId]: open }))}
+                        className="flex min-h-7 grow items-center justify-between gap-2 text-left text-xs font-bold">
+                        {group.title}<span aria-hidden="true" className="text-sm">{invalid ? "!" : complete ? "✓" : "○"}</span>
+                      </button>
+                      {inlineWork && renderField(inlineWork, true)}
+                    </div>
+                    <div id={sectionId} hidden={!open} className="bg-white p-2">
+                      <div className="grid min-w-0 grid-cols-2 gap-2">
+                        {reference && <div className="col-span-full">
+                          <Image src={imagePath(reference.image)} alt={reference.alt} width={reference.wide ? 480 : 96} height={reference.wide ? 125 : 56}
+                            unoptimized className={reference.wide ? "h-20 w-full rounded-md object-cover" : "h-14 w-24 rounded-md object-cover"} />
+                        </div>}
+                        {group.fields.filter(field => field !== inlineWork && smartFieldVisible(field, answers)).map(field => (
+                          <div key={field.key} className={field.compact ? "col-span-1" : "col-span-full"}>{renderField(field)}</div>
+                        ))}
+                        {group.id === "balcony-size" && <output className="col-span-full text-xs font-bold text-[#07358f]">Total Area {smartBalconySize(answers) || "0.00"} sq m</output>}
+                        {upload && <div className="col-span-full space-y-1">
+                          <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#428ee9] bg-[#f7fbff] px-2 text-xs text-[#0755bc] focus-within:outline">
+                            <input className="sr-only" type="file" accept="image/*" multiple onChange={event => {
+                              if (event.target.files?.length) onAddPhotos(event.target.files, upload.category, index, group.id);
+                              event.target.value = "";
+                            }} />
+                            <Camera aria-hidden="true" className="size-4 shrink-0" />
+                            <span><strong>Add Photos</strong> <span className="text-slate-600">· {upload.hint} · Optional</span></span>
                           </label>
-                        )}
-                        {error && <p id={`${fieldId}-error`} role="alert" className="text-xs text-red-700">{error}</p>}
+                          {sectionPhotos.length > 0 && <ul className="flex flex-wrap gap-1.5">
+                            {sectionPhotos.map(photo => <li key={photo.preview} className="relative w-16 text-[10px]">
+                              <Image src={photo.preview} alt="" width={64} height={44} unoptimized className="h-11 w-16 rounded object-cover" />
+                              <span className="block truncate" title={photo.name}>{photo.name}</span>
+                              <button type="button" className="absolute right-0 top-0 rounded bg-white p-1 text-red-700" aria-label={`Remove ${photo.name}`} onClick={() => onRemovePhoto(photo.index)}><X className="size-3" /></button>
+                            </li>)}
+                          </ul>}
+                        </div>}
                       </div>
-                    );
-                  })}
-                  {size && group.id === "balcony-size" && <output className="col-span-full text-xs font-semibold text-[#001F97]">Total area {size} m²</output>}
-                  {upload && onAddPhotos && <button type="button" onClick={() => onAddPhotos(upload.category)}
-                    className="col-span-full flex min-h-9 items-center gap-2 rounded-md border border-dashed border-[#9CB9EA] bg-[#F8FAFF] px-2 text-left text-xs text-[#001F97]">
-                    <Camera className="size-4 shrink-0" aria-hidden="true" />
-                    <span><strong>Add photos</strong> <span className="text-slate-600">· {upload.hint} (optional)</span></span>
-                  </button>}
-                </fieldset>
-              );
-            })}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           </section>
         );
       })}
-      <button type="button" onClick={() => onChange([...areas, { type: "", answers: {} }])}
-        className="min-h-9 w-full rounded-lg border border-[#2F63CC] bg-[#EEF3FF] px-2 text-[13px] font-semibold text-[#001F97]">+ Add another area</button>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d5e6fc] bg-white p-2">
+        <p className="text-xs text-slate-600">Add another Ensuite, Main Bathroom, Balcony, Bathroom Floor or Other Area</p>
+        <button type="button" onClick={() => onChange([...areas, { type: "", answers: {} }])}
+          className="min-h-9 rounded-lg bg-linear-to-r from-[#0753c8] to-[#087ce9] px-3 text-sm font-bold text-white">＋ Add Another Area</button>
+      </div>
     </div>
   );
 }

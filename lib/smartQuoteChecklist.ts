@@ -1,4 +1,4 @@
-import type { JobChecklistAnswer, JobChecklistSection } from "./jobChecklistSettings";
+import type { JobChecklistAnswer } from "./jobChecklistSettings";
 
 export const SMART_QUOTE_AREAS = ["Ensuite", "Main Bathroom", "Balcony", "Bathroom Floor", "Others"] as const;
 export const SMART_QUOTE_KEY = "smartQuoteAreas";
@@ -14,7 +14,6 @@ type Field = {
   kind?: "multi" | "count" | "decimal" | "textarea";
   required?: boolean;
   when?: [key: string, value: string];
-  quantityKey?: string;
   compact?: boolean;
   placeholder?: string;
 };
@@ -35,7 +34,7 @@ function tileFields(walls: boolean): Field[] {
       { key, label, options: YES_NO, required: true },
       ...(walls ? ["wall", "floor"] : ["floor"]).flatMap(surface => [
         { key: `${key}-${surface}`, label: `${label} · ${surface} quantity`, kind: "count" as const, when },
-        { key: `${key}-${surface}-action`, label: `${label} · ${surface} work`, options: TILE_ACTIONS, kind: "multi" as const, when, quantityKey: `${key}-${surface}` },
+        { key: `${key}-${surface}-action`, label: `${label} · ${surface} work`, options: TILE_ACTIONS, kind: "multi" as const, when },
       ]),
     ];
   });
@@ -44,7 +43,7 @@ function tileFields(walls: boolean): Field[] {
 function leakFields(shower: boolean): Field[] {
   const when: Field["when"] = ["leaking", "Yes"];
   return [
-    { key: "leaking", label: "Is there any leaking?", options: YES_NO, required: true },
+    { key: "leaking", label: "Is there any Leaking?", options: YES_NO, required: true },
     { key: "leakLocation", label: "Where?", placeholder: shower ? "e.g. Shower wall, floor, corner, niche" : "e.g. Floor, corners, drain, door", required: true, when },
     { key: "leakDuration", label: "For how long?", options: DURATIONS, required: true, when },
     { key: "leakReport", label: "Leak detection report?", options: YES_NO, required: true, when },
@@ -58,84 +57,71 @@ function leakFields(shower: boolean): Field[] {
 
 const work: Field = { key: "work", label: "Work required", options: WORK_TYPES, required: true };
 const bathroom: Group[] = [
-  { id: "shower", title: "Select shower type", fields: [
+  { id: "walls", title: "2. Number of Tiled Walls", fields: [
+    { key: "walls", label: "Number of tiled walls", kind: "count", placeholder: "Enter number", required: true },
+  ] },
+  { id: "shower", title: "3. Select Shower Type", fields: [
     { key: "showerType", label: "Shower type", options: ["Single Shower", "Extended Shower", "Double Shower"], required: true },
   ] },
-  { id: "walls", title: "Number of tiled walls and wall height", fields: [
-    { key: "walls", label: "Number of tiled walls", kind: "count", placeholder: "Enter number", required: true },
+  { id: "wall-height", title: "4. Wall Height", fields: [
     { key: "wallHeight", label: "Wall height", options: ["Up to shower screen height", "To ceiling", "Above shower height but not to ceiling"], kind: "multi", required: true },
   ] },
-  { id: "shower-work", title: "Select work required", fields: [
+  { id: "shower-work", title: "5. SELECT WORK REQUIRED", fields: [
     work,
     { key: "scope", label: "Area of work", options: ["Walls & Floor", "Walls Only", "Floor Only"], required: true },
     { key: "selective", label: "Selective work", options: ["Yes"] },
     { key: "selectiveDetails", label: "Give details of selective work", placeholder: "e.g. 2 tiles height on shower walls", required: true, when: ["selective", "Yes"] },
   ] },
-  { id: "joints", title: "Silicone joints (frameless shower screen)", fields: [
+  { id: "joints", title: "6. Silicone Joints (Frameless Shower Screen)", fields: [
     { key: "vertical", label: "Vertical joints", options: JOINTS, required: true },
     { key: "horizontal", label: "Horizontal joints", options: JOINTS, required: true },
   ] },
-  { id: "shower-tiles", title: "Tile condition", fields: tileFields(true) },
-  { id: "shower-leak", title: "Leaking", fields: leakFields(true) },
+  { id: "shower-tiles", title: "7. Tile Condition", fields: tileFields(true) },
+  { id: "shower-leak", title: "8. Leaking", fields: leakFields(true) },
 ];
 
 const groups: Record<AreaType, Group[]> = {
   Ensuite: bathroom,
   "Main Bathroom": bathroom,
   Balcony: [
-    { id: "balcony-location", title: "Balcony location", fields: [
+    { id: "balcony-location", title: "1. Balcony Location", fields: [
       { key: "level", label: "Balcony location", options: ["Ground Floor", "1st Floor", "2nd Floor", "Other"], required: true },
     ] },
-    { id: "balcony-size", title: "Balcony size", fields: [
+    { id: "balcony-size", title: "2. Balcony Size", fields: [
       { key: "length", label: "Length (m)", kind: "decimal", required: true, compact: true },
       { key: "width", label: "Width (m)", kind: "decimal", required: true, compact: true },
     ] },
-    { id: "balcony-leak", title: "Leaking", fields: leakFields(false) },
-    { id: "balcony-tiles", title: "Tile condition", fields: [
+    { id: "balcony-leak", title: "3. Leaking", fields: leakFields(false) },
+    { id: "balcony-tiles", title: "4. Tile Condition", fields: [
       { key: "loose", label: "Loose / drummy / lifting tiles?", options: YES_NO, required: true },
       { key: "cracked", label: "Cracked tiles?", options: YES_NO, required: true },
       { key: "details", label: "Additional details", placeholder: "Describe cracked, loose or drummy tiles", kind: "textarea", required: true },
     ] },
   ],
   "Bathroom Floor": [
-    { id: "floor-work", title: "Select work required – Bathroom floor", fields: [work] },
-    { id: "floor-tiles", title: "Tile condition", fields: tileFields(false) },
-    { id: "floor-details", title: "Bathroom floor – Give details", fields: [{ key: "details", label: "Give details", placeholder: "Describe floor size, tiles, joints and work required", kind: "textarea", required: true }] },
+    { id: "floor-work", title: "1. SELECT WORK REQUIRED – Bathroom Floor", fields: [{ ...work, label: "Area of Work – Bathroom Floor" }] },
+    { id: "floor-tiles", title: "2. Tile Condition", fields: tileFields(false) },
+    { id: "floor-details", title: "3. Bathroom Floor – Give Details", fields: [{ key: "details", label: "Give Details", placeholder: "Describe floor size, tiles, joints and work required", kind: "textarea", required: true }] },
   ],
-  Others: [{ id: "other-details", title: "Other area details", fields: [
+  Others: [{ id: "other-details", title: "Other Areas – Give Details", fields: [
     { key: "locations", label: "Other areas", options: OTHER_QUOTE_LOCATIONS, kind: "multi", required: true },
     { key: "details", label: "Describe the area and work required", kind: "textarea", required: true },
   ] }],
 };
 
-const optionalSections: Partial<Record<string, JobChecklistSection>> = {
-  walls: "wallCount", showerType: "showerType", wallHeight: "wallHeight",
-  vertical: "siliconeJoints", horizontal: "siliconeJoints",
-};
-
-export function smartQuoteGroups(type: SmartQuoteArea["type"], hidden: readonly JobChecklistSection[] = []) {
-  if (!type) return [];
-  if (!hidden.length) return groups[type];
-  return groups[type].flatMap(group => {
-    const fields = group.fields.filter(field => {
-      const section = optionalSections[field.key];
-      if (section && hidden.includes(section)) return false;
-      return type === "Balcony" || !group.id.endsWith("-tiles") || !hidden.includes("damagedTiles");
-    });
-    return fields.length ? [{ ...group, fields }] : [];
-  });
+export function smartQuoteGroups(type: SmartQuoteArea["type"]) {
+  return type ? groups[type] : [];
 }
 export const smartFieldVisible = (field: Field, answers: SmartQuoteArea["answers"]) =>
-  (!field.when || answers[field.when[0]] === field.when[1])
-  && (!field.quantityKey || Number(answers[field.quantityKey]) > 0);
+  !field.when || answers[field.when[0]] === field.when[1];
 
-export function cleanSmartAreas(value: unknown, hidden: readonly JobChecklistSection[] = []): SmartQuoteArea[] {
+export function cleanSmartAreas(value: unknown): SmartQuoteArea[] {
   if (!Array.isArray(value)) return [];
   return value.map(area => {
     const type = SMART_QUOTE_AREAS.find(type => type === area?.type) || "";
     const answers: SmartQuoteArea["answers"] = {};
     const input = area?.answers || {};
-    for (const { fields } of smartQuoteGroups(type, hidden)) {
+    for (const { fields } of smartQuoteGroups(type)) {
       for (const field of fields) {
         if (!smartFieldVisible(field, answers)) continue;
         const raw = input[field.key];
@@ -154,13 +140,13 @@ export function cleanSmartAreas(value: unknown, hidden: readonly JobChecklistSec
   });
 }
 
-export function smartQuoteErrors(areas: SmartQuoteArea[], hidden: readonly JobChecklistSection[] = []) {
+export function smartQuoteErrors(areas: SmartQuoteArea[]) {
   const errors: Record<string, string> = {};
   if (!areas.length) errors["smart-0-type"] = "Choose an area.";
   areas.forEach(({ type, answers }, index) => {
     const prefix = `smart-${index}-`;
     if (!type) errors[prefix + "type"] = "Choose an area.";
-    for (const { fields } of smartQuoteGroups(type, hidden)) {
+    for (const { fields } of smartQuoteGroups(type)) {
       for (const field of fields) {
         if (!field.required || !smartFieldVisible(field, answers)) continue;
         const value = answers[field.key];
@@ -169,7 +155,7 @@ export function smartQuoteErrors(areas: SmartQuoteArea[], hidden: readonly JobCh
         } else if (!value?.length) errors[prefix + field.key] = "Complete this field.";
       }
     }
-    if (type !== "Balcony" && !hidden.includes("damagedTiles")) {
+    if (type !== "Balcony") {
       for (const condition of ["cracked", "loose"]) {
         if (answers[condition] !== "Yes") continue;
         const surfaces = type === "Bathroom Floor" ? ["floor"] : ["wall", "floor"];
@@ -186,10 +172,10 @@ export function smartQuoteErrors(areas: SmartQuoteArea[], hidden: readonly JobCh
   return errors;
 }
 
-export function parseSmartQuoteAreas(value: unknown, hidden: readonly JobChecklistSection[] = []) {
+export function parseSmartQuoteAreas(value: unknown) {
   if (typeof value !== "string") return [];
   try {
-    return cleanSmartAreas(JSON.parse(value), hidden);
+    return cleanSmartAreas(JSON.parse(value));
   } catch {
     return [];
   }

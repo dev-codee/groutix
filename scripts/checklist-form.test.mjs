@@ -6,6 +6,29 @@ import { loadTs } from "./test-ts-loader.mjs";
 
 const { DEFAULT_CHECKLIST_FORM, checklistOptions, sanitizeChecklistForm } = loadTs("lib/checklistForm.ts");
 
+test("Smart Quote renders the reference HTML checkbox groups and colored section states", () => {
+  const { default: SmartQuoteChecklist } = loadTs("components/home/SmartQuoteChecklist.tsx");
+  const html = renderToStaticMarkup(React.createElement(SmartQuoteChecklist, {
+    id: "quote",
+    areas: [{ type: "Ensuite", answers: {
+      showerType: "Single Shower", vertical: "Both (Inside & Outside)", horizontal: "Inside", leaking: "Yes",
+    } }],
+    errors: { "smart-0-walls": "Enter a valid measurement or count." },
+    onChange() {}, photos: [], onAddPhotos() {}, onRemovePhoto() {},
+  }));
+  assert.match(html, /3\. Select Shower Type/);
+  assert.match(html, /from-\[#08743b\] to-\[#1a9a50\]/);
+  assert.match(html, /from-\[#a51f2b\] to-\[#d83b43\]/);
+  assert.match(html, /from-\[#07358f\] to-\[#0877df\]/);
+  assert.match(html, /type="checkbox"[^>]*checked=""\/>Single Shower/);
+  assert.match(html, /type="checkbox"[^>]*checked=""\/>Both \(Inside &amp; Outside\)/);
+  assert.doesNotMatch(html, /type="radio"/);
+  const selects = [...html.matchAll(/<select[^>]*>/g)].map(match => match[0]);
+  assert.equal(selects.length, 1);
+  assert.match(selects[0], /leakDuration/);
+  assert.equal([...html.matchAll(/type="file"/g)].length, 3);
+});
+
 test("global checklist wording changes without changing quote answer codes", () => {
   const form = sanitizeChecklistForm({
     ...DEFAULT_CHECKLIST_FORM,
@@ -86,7 +109,10 @@ test("a manager can publish the same checklist settings used on the website and 
 });
 
 test("the signed email checklist saves shared notes and quote suggestions on the existing lead", async () => {
-  const settings = DEFAULT_CHECKLIST_FORM.job;
+  const settings = {
+    ...DEFAULT_CHECKLIST_FORM.job,
+    questions: [{ id: "legacy-access", label: "Legacy question", type: "text", options: [], required: true }],
+  };
   const writes = [];
   const lead = { id: "lead-1", jobChecklistCustomAnswers: [{ id: "retired", label: "Prior access note", value: "Ring the bell" }] };
   const submissions = {

@@ -48,10 +48,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const rawSmartAreas = form.get(SMART_QUOTE_KEY);
     let errors: Record<string, string>;
     if (rawSmartAreas != null) {
-      const areas = parseSmartQuoteAreas(rawSmartAreas, settings.hiddenSections);
-      errors = { ...smartQuoteErrors(areas, settings.hiddenSections), ...custom.errors };
-      const notes = settings.hiddenSections.includes("summaryNotes") ? "" : field("smartQuoteNotes").trim().slice(0, 1000);
-      job = describeSmartQuote(areas, notes, customAnswers);
+      const areas = parseSmartQuoteAreas(rawSmartAreas);
+      errors = smartQuoteErrors(areas);
+      const notes = field("smartQuoteNotes").trim().slice(0, 1000);
+      const savedCustom = new Map((lead.jobChecklistCustomAnswers ?? []).map(answer => [answer.id, answer]));
+      for (const answer of custom.answers) savedCustom.set(answer.id, answer);
+      job = describeSmartQuote(areas, notes, [...savedCustom.values()]);
     } else {
       // Accept the previous payload for customers who already had the form open.
       const checklist = normalizeJobChecklist(JSON.parse(field("checklist")));

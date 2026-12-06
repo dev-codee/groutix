@@ -193,19 +193,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Check the additional area details and try again." }, { status: 400 });
   }
   const { job: settings } = await getChecklistForm();
-  const smartAreas = hasSmartChecklist ? parseSmartQuoteAreas(rawSmartAreas, settings.hiddenSections) : [];
+  const smartAreas = hasSmartChecklist ? parseSmartQuoteAreas(rawSmartAreas) : [];
   const checklistSubmitted = hasSmartChecklist || hasSubmittedQuoteChecklist({ quoteChecklist: checklist, leaking: get("leaking"), additionalBalconies, additionalShowers });
   const custom = validateJobChecklistAnswers(customAnswers, settings);
   const checklistErrors = {
-    ...(hasSmartChecklist ? smartQuoteErrors(smartAreas, settings.hiddenSections) : {}),
+    ...(hasSmartChecklist ? smartQuoteErrors(smartAreas) : {}),
     ...additionalShowerErrors(additionalShowers, settings),
-    ...(checklistSubmitted ? custom.errors : {}),
+    ...(checklistSubmitted && !hasSmartChecklist ? custom.errors : {}),
   };
   if (Object.keys(checklistErrors).length) {
     return NextResponse.json({ error: "Complete the highlighted checklist fields.", errors: checklistErrors, settings }, { status: 400 });
   }
   for (const { checklist } of additionalShowers) checklist.customAnswers = validateJobChecklistAnswers(checklist.customAnswers, settings).answers;
-  const summaryNotes = settings.hiddenSections.includes("summaryNotes") ? "" : get("smartQuoteNotes").slice(0, 1000);
+  const summaryNotes = get("smartQuoteNotes").slice(0, 1000);
   const smart = hasSmartChecklist ? describeSmartQuote(smartAreas, summaryNotes, custom.answers) : undefined;
   if (smart) checklist = smart.quoteChecklist;
   const service = smart?.service ?? (get("service") || get("enquiry"));

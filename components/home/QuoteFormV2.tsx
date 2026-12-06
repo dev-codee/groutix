@@ -14,10 +14,10 @@ import { formatBytes, MAX_FILE_SIZE_BYTES, MAX_TOTAL_BYTES } from "@/lib/imageCo
 import { trackEvent } from "@/lib/analytics";
 import { formatSlotRange } from "@/lib/scheduling";
 import { useContact } from "@/components/SiteContentProvider";
-import QuoteChecklist, { QuoteChecklistQuestions, emptyChecklist, type Checklist } from "@/components/QuoteChecklist";
-import { DEFAULT_JOB_CHECKLIST_SETTINGS, JOB_CHECKLIST_COPY, sanitizeJobChecklistSettings, validateJobChecklistAnswers, type JobChecklistSettings } from "@/lib/jobChecklistSettings";
+import QuoteChecklist, { emptyChecklist, type Checklist } from "@/components/QuoteChecklist";
+import { DEFAULT_JOB_CHECKLIST_SETTINGS, JOB_CHECKLIST_COPY, sanitizeJobChecklistSettings, type JobChecklistSettings } from "@/lib/jobChecklistSettings";
 import SmartQuoteChecklist from "./SmartQuoteChecklist";
-import { cleanSmartAreas, SMART_QUOTE_KEY, smartQuoteErrors, type SmartQuoteArea } from "@/lib/smartQuoteChecklist";
+import { cleanSmartAreas, parseSmartQuoteAreas, SMART_QUOTE_KEY, smartQuoteErrors, type SmartQuoteArea } from "@/lib/smartQuoteChecklist";
 import type { QuoteBalcony } from "@/lib/quoteBalconies";
 import { additionalAreaLabel, describeJobChecklist, jobChecklistErrors, type AdditionalShower } from "@/lib/quoteJobChecklist";
 import { isCompletePropertyAddress, PROPERTY_ADDRESS_ERROR } from "@/lib/propertyAddress";
@@ -159,6 +159,20 @@ export default function QuoteFormV2({
     ? { ...emptyChecklist, summaryNotes: checklistRequest.summaryNotes, customAnswers: checklistRequest.customAnswers }
     : emptyChecklist);
   const [smartAreas, setSmartAreas] = useState<SmartQuoteArea[]>(() => checklistRequest?.areas.length ? checklistRequest.areas : [{ type: "", answers: {} }]);
+  const draftKey = `groutix-quote-draft:${checklistRequest ? `${checklistRequest.leadId}:${checklistRequest.revision}` : "website"}`;
+  const loadedDraft = useRef(false);
+  const [draftMessage, setDraftMessage] = useState("");
+  useEffect(() => {
+    if (!useSmartChecklist || step !== "job" || loadedDraft.current) return;
+    const frame = requestAnimationFrame(() => {
+      loadedDraft.current = true;
+      try {
+        const draft = parseSmartQuoteAreas(localStorage.getItem(draftKey));
+        if (draft.length) setSmartAreas(draft);
+      } catch { /* The form is usable with browser storage disabled. */ }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [draftKey, step, useSmartChecklist]);
   const [additionalBalconies, setAdditionalBalconies] = useState<QuoteBalcony[]>([]);
   const [additionalShowers, setAdditionalShowers] = useState<EditableArea[]>([]);
   const nextAreaId = useRef(0);
@@ -185,7 +199,8 @@ export default function QuoteFormV2({
   const [inspError, setInspError] = useState("");
   const [showHow, setShowHow] = useState(false);
 
-  const [photos, setPhotos] = useState<{ file: File; category: string }[]>([]);
+  const [photos, setPhotos] = useState<{ file: File; category: string; area?: number; group?: string }[]>([]);
+  const selectedPhotos = photos.filter(photo => useSmartChecklist === (photo.area !== undefined));
   const [photoError, setPhotoError] = useState("");
   const [photoCategory, setPhotoCategory] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -314,10 +329,7 @@ export default function QuoteFormV2({
   /* ---------- validation ---------- */
   const validateJob = () => {
     const errors = useSmartChecklist
-      ? {
-        ...smartQuoteErrors(cleanSmartAreas(smartAreas, jobSettings.hiddenSections), jobSettings.hiddenSections),
-        ...validateJobChecklistAnswers(checklist.customAnswers, jobSettings).errors,
-      }
+      ? smartQuoteErrors(cleanSmartAreas(smartAreas))
       : jobChecklistErrors(checklist, leaking, additionalBalconies, additionalShowers, jobSettings);
     setJobErrors(errors);
     return Object.keys(errors).length === 0;
@@ -365,7 +377,7 @@ export default function QuoteFormV2({
       requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-checklist-invalid]')?.focus());
       return;
     }
-    if (showJobPhotos && !photos.length && !checklistRequest?.photoCount && !photoAsk) {
+    if (!useSmartChecklist && showJobPhotos && !selectedPhotos.length && !checklistRequest?.photoCount && !photoAsk) {
       setPhotoAsk(true);
       return;
     }
@@ -385,9 +397,9 @@ export default function QuoteFormV2({
 
   // Forgiving picker: keep every usable photo and report only what was skipped,
   // instead of rejecting the whole selection because of one bad file.
-  const addFiles = (list: FileList | File[]) => {
+  const addFiles = (list: FileList | File[], category = photoCategory, area?: number, group?: string) => {
     const files = Array.from(list);
-    if (!files.length || !photoCategory) return;
+    if (!files.length || !category) return;
     const notes: string[] = [];
     const images = files.filter((f) => {
       if (isImageFile(f)) return true;
@@ -402,7 +414,7 @@ export default function QuoteFormV2({
     // No photo-count limit: customers can add as many photos as they like.
     // The per-photo size check above and the total size check below still apply.
     const picked = sized;
-    let all = [...photos, ...picked.map((file) => ({ file, category: photoCategory }))];
+    let all = [...photos, ...picked.map(file => ({ file, category, area, group }))];
     let total = all.reduce((a, photo) => a + photo.file.size, 0);
     if (total > MAX_TOTAL_BYTES) {
       while (picked.length && total > MAX_TOTAL_BYTES) {
@@ -410,7 +422,7 @@ export default function QuoteFormV2({
         total -= dropped.size;
         notes.push(`"${dropped.name}" would take the total over ${formatBytes(MAX_TOTAL_BYTES)}. It was skipped.`);
       }
-      all = [...photos, ...picked.map((file) => ({ file, category: photoCategory }))];
+      all = [...photos, ...picked.map(file => ({ file, category, area, group }))];
     }
     if (picked.length) {
       setPhotos(all);
@@ -481,10 +493,10 @@ export default function QuoteFormV2({
       let uploaded: Uploaded[] = [];
       const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "hsg6orfs";
       const preset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "groutix";
-      if (photos.length && cloudName && preset) {
+      if (selectedPhotos.length && cloudName && preset) {
         try {
           uploaded = await Promise.all(
-            photos.map(async ({ file, category }) => {
+            selectedPhotos.map(async ({ file, category }) => {
               const fd = new FormData();
               fd.append("file", file);
               fd.append("upload_preset", preset);
@@ -537,8 +549,8 @@ export default function QuoteFormV2({
         }
       }
       if (useSmartChecklist) {
-        payload.append(SMART_QUOTE_KEY, JSON.stringify(cleanSmartAreas(smartAreas, jobSettings.hiddenSections)));
-        if (!jobSettings.hiddenSections.includes("summaryNotes")) payload.append("smartQuoteNotes", checklist.summaryNotes);
+        payload.append(SMART_QUOTE_KEY, JSON.stringify(cleanSmartAreas(smartAreas)));
+        if (checklistRequest?.summaryNotes) payload.append("smartQuoteNotes", checklistRequest.summaryNotes);
       } else {
         const job = describeJobChecklist(checklist, leaking, additionalBalconies);
         payload.append("message", job.message);
@@ -553,9 +565,9 @@ export default function QuoteFormV2({
           payload.append("additionalShowers", JSON.stringify(additionalShowers.map(({ checklist, leaking }) => ({ checklist, leaking }))));
         }
       }
-      if (checklist.customAnswers.length) payload.append("checklistCustomAnswers", JSON.stringify(checklist.customAnswers));
+      if (!useSmartChecklist && checklist.customAnswers.length) payload.append("checklistCustomAnswers", JSON.stringify(checklist.customAnswers));
       if (uploaded.length) payload.append("uploadedPhotos", JSON.stringify(uploaded));
-      else photos.forEach(({ file, category }) => {
+      else selectedPhotos.forEach(({ file, category }) => {
         payload.append("photos", file);
         payload.append("photoCategory", category);
       });
@@ -579,6 +591,9 @@ export default function QuoteFormV2({
         throw new Error(body.error || "Something went wrong. Please try again.");
       }
       const result = await res.json();
+      if (useSmartChecklist) {
+        try { localStorage.removeItem(draftKey); } catch { /* Storage is optional. */ }
+      }
       setDone({
         mode,
         booked: result.inspectionBooked && date && time && avail.status === "ok" ? `${dayLabel(date)}, ${formatSlotRange(time, avail.durationMinutes)}` : null,
@@ -600,6 +615,7 @@ export default function QuoteFormV2({
     setStep("details");
     setChecklist(emptyChecklist);
     setSmartAreas([{ type: "", answers: {} }]);
+    setDraftMessage("");
     setAdditionalBalconies([]);
     setAdditionalShowers([]);
     setAreaDraft(null);
@@ -806,9 +822,9 @@ export default function QuoteFormV2({
       </div>
       <FieldError msg={photoError} />
       {Boolean(checklistRequest?.photoCount) && <p className="text-xs text-neutral-600">{checklistRequest?.photoCount} existing photo(s) on your request.</p>}
-      {photos.length > 0 && <>
+      {selectedPhotos.length > 0 && <>
         <ul className="space-y-1" aria-label="Added photos">
-          {photos.map(({ file, category }, index) => (
+          {photos.map(({ file, category, area }, index) => area === undefined && (
             <li key={thumbs[index]} className="flex items-center gap-2 text-xs">
               <span className="h-8 w-8 shrink-0 rounded bg-slate-100 bg-cover bg-center" style={{ backgroundImage: `url(${thumbs[index]})` }} />
               <span className="min-w-0 grow break-words"><strong>{category}</strong><br />{file.name}</span>
@@ -903,7 +919,7 @@ export default function QuoteFormV2({
                     <span className="block text-xs leading-snug text-neutral-500">{s}</span>
                   </button>
                 ))}
-              </div> : loadedJobSettings ? <ChecklistBanner title={jobSettings.copy.banner} /> : null}
+              </div> : loadedJobSettings && !useSmartChecklist ? <ChecklistBanner title={jobSettings.copy.banner} /> : null}
 
               <div className="mb-1.5 flex gap-1.5" aria-hidden="true">
                 {steps.map((s, i) => (
@@ -1142,46 +1158,25 @@ export default function QuoteFormV2({
           {step === "job" && !loadedJobSettings && <p role="status" className="py-3 text-sm text-neutral-600">Loading checklist…</p>}
           {step === "job" && !areaDraft && loadedJobSettings && (
             <div className="flex flex-1 flex-col pt-2">
-              {jobSettings.copy.intro && <p className="mb-2 text-sm text-neutral-600">{jobSettings.copy.intro}</p>}
+              {!useSmartChecklist && jobSettings.copy.intro && <p className="mb-2 text-sm text-neutral-600">{jobSettings.copy.intro}</p>}
               {useSmartChecklist ? <>
-                <SmartQuoteChecklist id={P} areas={smartAreas} errors={jobErrors} hiddenSections={jobSettings.hiddenSections}
-                  onAddPhotos={showJobPhotos ? category => {
-                    const picker = document.getElementById(`${P}-photo-category`);
-                    picker?.scrollIntoView({ block: "center" });
-                    if (!jobSettings.photoCategories.includes(category)) {
-                      picker?.focus({ preventScroll: true });
-                      return;
-                    }
-                    setPhotoCategory(category);
-                    setPhotoError("");
-                    openPhotoPicker();
-                  } : undefined}
-                  onChange={areas => {
+                <SmartQuoteChecklist id={P} areas={smartAreas} errors={jobErrors}
+                  photos={photos.flatMap(({ file, area, group }, index) => area !== undefined && group && thumbs[index]
+                    ? [{ area, group, name: file.name, preview: thumbs[index], index }] : [])}
+                  onAddPhotos={addFiles} onRemovePhoto={removePhoto}
+                  onChange={(areas, resetArea, removed) => {
                     setSmartAreas(areas);
-                    setJobErrors(current => {
-                      const entries = Object.entries(current);
-                      if (!entries.some(([key]) => key.startsWith("smart-"))) return current;
-                      return {
-                        ...Object.fromEntries(entries.filter(([key]) => !key.startsWith("smart-"))),
-                        ...smartQuoteErrors(cleanSmartAreas(areas, jobSettings.hiddenSections), jobSettings.hiddenSections),
-                      };
-                    });
+                    if (resetArea !== undefined) {
+                      setPhotos(current => current.filter(photo => photo.area !== resetArea).map(photo =>
+                        removed && photo.area !== undefined && photo.area > resetArea ? { ...photo, area: photo.area - 1 } : photo));
+                    }
+                    setDraftMessage("");
+                    setJobErrors(current => Object.keys(current).length ? smartQuoteErrors(cleanSmartAreas(areas)) : current);
                   }} />
-                <QuoteChecklistQuestions id={P} settings={jobSettings} answers={checklist.customAnswers} errors={jobErrors}
-                  onChange={customAnswers => {
-                    setChecklist(current => ({ ...current, customAnswers }));
-                    clearJobErrors(customAnswers.map(answer => `custom-${answer.id}`));
-                  }} />
-                {showJobPhotos && <section className="mt-2 rounded-lg border border-[#DBE3F0] p-2">
-                  <h3 className="mb-1 text-xs font-bold text-[#001F97]">{jobSettings.copy.photos}</h3>
-                  {jobPhotoPicker}
-                </section>}
-                {!jobSettings.hiddenSections.includes("summaryNotes") && <label className="mt-2 block text-xs font-semibold">
-                  {jobSettings.copy.summaryNotes}
-                  <textarea rows={2} maxLength={1000} value={checklist.summaryNotes} placeholder={jobSettings.copy.summaryNotesPlaceholder}
-                    onChange={event => setChecklist(current => ({ ...current, summaryNotes: event.target.value }))}
-                    className="mt-0.5 w-full rounded-lg border border-[#DBE3F0] bg-white px-2 py-1 text-[13px]" />
-                </label>}
+                <FieldError msg={photoError} />
+                {Object.keys(jobErrors).length > 0 && <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs font-semibold text-red-800">
+                  Please complete the highlighted required information. Photos are optional.
+                </p>}
               </> : <>
                 <QuoteChecklist
                   id={P}
@@ -1244,11 +1239,27 @@ export default function QuoteFormV2({
                 </section>
               )}
               {submitError && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-2.5 py-2 text-[13px] text-red-700">{submitError}</p>}
-              {nav(
+              {useSmartChecklist ? nav(
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={loading} onClick={() => {
+                    try {
+                      localStorage.setItem(draftKey, JSON.stringify(cleanSmartAreas(smartAreas)));
+                      setDraftMessage("Draft saved on this device.");
+                    } catch {
+                      setDraftMessage("Browser storage is unavailable.");
+                    }
+                  }} className="min-h-10 rounded-lg border border-[#b8d4ff] bg-[#eef5ff] px-3 text-sm font-bold text-[#0755bc]">Save Draft</button>
+                  <button type="button" onClick={submitChecklist} disabled={loading}
+                    className="min-h-10 grow rounded-lg bg-linear-to-r from-[#0753c8] to-[#087ce9] px-3 text-sm font-bold text-white disabled:opacity-50">
+                    {loading ? "Sending…" : "Get My Free Quote"}
+                  </button>
+                </div>
+              ) : nav(
                 <button type="button" onClick={submitChecklist} disabled={loading} className={primaryBtn}>
                   {loading ? "Sending…" : photoAsk ? "Submit without photos" : submitLabel}
                 </button>
               )}
+              {useSmartChecklist && draftMessage && <p role="status" className="mt-2 rounded-lg bg-green-50 p-2 text-xs text-green-800">{draftMessage}</p>}
             </div>
           )}
 
