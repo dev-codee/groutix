@@ -9,7 +9,7 @@ import type { Lead } from "@/components/admin/types";
 import type { PreviewPhoto } from "./PhotoLightbox";
 
 interface Props {
-  lead: Lead;
+  lead: Pick<Lead, "id" | "name" | "photos" | "photosCount">;
   uploadingPhotos: boolean;
   loadingPhotos: boolean;
   deletingPhotoIndex: number | null;

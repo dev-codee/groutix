@@ -40,6 +40,7 @@ import {
   Navigation,
   Route,
   Eye,
+  Camera,
   CalendarClock,
   Save,
   AlertCircle,
@@ -347,6 +348,8 @@ function SelectedBookingSidebar({
   onMoveToAnotherDay,
   onRemoveFromRoute,
   onViewDetails,
+  onViewPhotos,
+  photoCount,
   onPlanOnMap,
   onUpdateRoute,
   hasChanges,
@@ -360,6 +363,8 @@ function SelectedBookingSidebar({
   onMoveToAnotherDay: () => void;
   onRemoveFromRoute: () => void;
   onViewDetails: () => void;
+  onViewPhotos?: () => void;
+  photoCount?: number;
   onPlanOnMap: () => void;
   onUpdateRoute: () => void;
   hasChanges: boolean;
@@ -404,13 +409,24 @@ function SelectedBookingSidebar({
           </div>
         </div>
 
-        <button
-          onClick={onViewDetails}
-          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          View Details
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onViewDetails}
+            className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-2 text-xs font-semibold whitespace-nowrap text-white transition-colors hover:bg-blue-700"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            View Details
+          </button>
+          {onViewPhotos && <button
+            type="button"
+            onClick={onViewPhotos}
+            className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2 text-xs font-semibold whitespace-nowrap text-blue-700 transition-colors hover:bg-blue-100"
+          >
+            <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+            View Photos{photoCount ? ` (${photoCount})` : ""}
+          </button>}
+        </div>
       </div>
 
       <button type="button" onClick={onPlanOnMap}
@@ -809,6 +825,7 @@ function JobListPanel({
 export function ScheduleCalendarView({
   header,
   onOpenLead,
+  onOpenPhotos,
   onEmailCustomer,
   leads = [],
   routeLeads = leads,
@@ -820,6 +837,7 @@ export function ScheduleCalendarView({
 }: {
   header?: ReactNode;
   onOpenLead: (id: string) => void;
+  onOpenPhotos?: (lead: Pick<Lead, "id" | "name" | "photos" | "photosCount">) => void;
   onEmailCustomer: (id: string) => void;
   leads?: Lead[];
   routeLeads?: Lead[];
@@ -1037,6 +1055,8 @@ export function ScheduleCalendarView({
 
   // Selected entry
   const selectedEntry = useMemo(() => entries.find((e) => e.id === selectedId) || null, [entries, selectedId]);
+  const selectedPhotoLead = selectedEntry && (leads.find(lead => lead.id === selectedEntry.leadId) ||
+    { id: selectedEntry.leadId, name: selectedEntry.customer?.name, photos: undefined, photosCount: undefined });
   const selectedIndex = useMemo(() => entries.findIndex((e) => e.id === selectedId), [entries, selectedId]);
 
   const activeMapDate = mapDate && visibleDates.includes(mapDate) ? mapDate : currentDate;
@@ -1575,6 +1595,8 @@ export function ScheduleCalendarView({
               hasChanges={hasChanges}
               onPlanOnMap={() => { if (discardChanges()) setPlannerBooking(selectedEntry); }}
               onViewDetails={() => onOpenLead(selectedEntry.leadId)}
+              onViewPhotos={onOpenPhotos && selectedPhotoLead ? () => onOpenPhotos(selectedPhotoLead) : undefined}
+              photoCount={selectedPhotoLead?.photosCount ?? selectedPhotoLead?.photos?.length}
             />
           </div>
         )}

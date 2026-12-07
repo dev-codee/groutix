@@ -562,8 +562,9 @@ export default function CrmDashboardPage() {
   const [templateSaveFeedback, setTemplateSaveFeedback] = useState<{ idx: number; message: string; ok: boolean } | null>(null);
 
   const [photosModalOpen, setPhotosModalOpen] = useState(false);
-  const [activePhotoLead, setActivePhotoLead] = useState<Lead | null>(null);
+  const [activePhotoLead, setActivePhotoLead] = useState<Pick<Lead, "id" | "name" | "photos" | "photosCount"> | null>(null);
   const [loadingPhotos, setLoadingPhotos] = useState(false);
+  const photoReadVersion = useRef(0);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [deletingPhotoIndex, setDeletingPhotoIndex] = useState<number | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<{ photos: PreviewPhoto[]; index: number } | null>(null);
@@ -2488,7 +2489,8 @@ export default function CrmDashboardPage() {
   }
 
   // Photos Management with on-demand load and Cloudinary integration
-  async function openPhotosModal(lead: Lead) {
+  async function openPhotosModal(lead: Pick<Lead, "id" | "name" | "photos" | "photosCount">) {
+    const version = ++photoReadVersion.current;
     setActivePhotoLead(lead);
     setPhotosModalOpen(true);
     setLoadingPhotos(true);
@@ -2496,7 +2498,7 @@ export default function CrmDashboardPage() {
       const res = await fetch(`/api/admin/submissions/${lead.id}`);
       if (res.ok) {
         const data = await res.json();
-        if (data.item) {
+        if (data.item && version === photoReadVersion.current) {
           setActivePhotoLead(data.item);
           setLeads((prev) =>
             prev.map((l) =>
@@ -2510,7 +2512,7 @@ export default function CrmDashboardPage() {
     } catch {
       /* ignore */
     } finally {
-      setLoadingPhotos(false);
+      if (version === photoReadVersion.current) setLoadingPhotos(false);
     }
   }
 
@@ -4906,6 +4908,7 @@ export default function CrmDashboardPage() {
                       routeLeads={scopedLeads}
                       unassignedLeads={unassignedPlanningLeads}
                       onBookingsChanged={() => { void loadData({ silent: true }); }}
+                      onOpenPhotos={openPhotosModal}
                       onEmailCustomer={(id: string) => {
                         const lead = leads.find(item => item.id === id);
                         if (!lead) return;

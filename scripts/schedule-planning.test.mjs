@@ -285,3 +285,19 @@ test("calendar day cards and selected booking retain completion badges from slot
   assert.ok(selected);
   assert.match(renderToStaticMarkup(ui.render(selected)), /Inspection completed/);
 });
+
+test("View Photos opens the selected booking's lead gallery from the calendar", async () => {
+  const opened = [];
+  const lead = { id: "b", name: "Booked B", status: "Inspection Booked", createdAt: "2099-10-01", photosCount: 3 };
+  const ui = interactiveCalendar(undefined, { leads: [lead], onOpenPhotos: photoLead => opened.push(photoLead.id) });
+  const initial = await ui.initialize();
+  const day = ui.find(initial, el => el.type?.name === "JobListPanel");
+  for (const entry of day.props.entries) {
+    day.props.onSelect(entry.id);
+    const selected = ui.find(ui.render(), el => el.type?.name === "SelectedBookingSidebar");
+    const sidebar = ui.render(selected);
+    assert.match(renderToStaticMarkup(sidebar), entry.leadId === lead.id ? /View Photos \(3\)/ : /View Photos/);
+    ui.find(sidebar, el => el.type === "button" && el.props.onClick === selected.props.onViewPhotos).props.onClick();
+  }
+  assert.deepEqual(opened, ["a", "b"]);
+});
