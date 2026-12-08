@@ -210,7 +210,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                 const open = invalid || !collapsed[sectionId];
                 const inlineWork = group.id === "shower-work" ? group.fields[0] : undefined;
                 const full = ["shower", "shower-work", "joints", "shower-tiles", "shower-leak", "other-details"].includes(group.id);
-                const sectionWidth = group.id === "walls" ? "col-span-2" : group.id === "wall-height" ? "col-span-4" : full ? "col-span-full" : "col-span-3";
+                const sectionWidth = group.id === "walls" ? "col-span-2" : group.id === "wall-height" ? "col-span-4" : type === "Balcony" || full ? "col-span-full" : "col-span-3";
                 const renderField = (field: Field, inline = false) => (
                   <FieldControl field={field} id={id + prefix + field.key} answer={answers[field.key]} error={errors[prefix + field.key]} inline={inline}
                     onChange={value => update({ type, answers: { ...answers, [field.key]: value } })} />
@@ -225,13 +225,13 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                       {inlineWork && renderField(inlineWork, true)}
                     </div>
                     <div id={sectionId} hidden={!open} className="bg-white p-2">
-                      <div className={`grid min-w-0 gap-2 ${group.id === "shower-leak" ? "grid-cols-1 @min-[520px]:grid-cols-3" : "grid-cols-2"}`}>
+                      <div className={`grid min-w-0 gap-2 ${group.id === "shower-leak" ? "grid-cols-3" : "grid-cols-2"}`}>
                         {reference && <div className="col-span-full">
                           <Image src={imagePath(reference.image)} alt={reference.alt} width={reference.wide ? 480 : 96} height={reference.wide ? 125 : 56}
                             unoptimized className={reference.wide ? "h-20 w-full rounded-md object-cover" : "h-14 w-24 rounded-md object-cover"} />
                         </div>}
-                        {group.fields.filter(field => field !== inlineWork && !field.inlineWith && (["shower-tiles", "shower-leak"].includes(group.id) || smartFieldVisible(field, answers))).map(field => {
-                          const actions = group.fields.find(candidate => candidate.inlineWith === field.key && (["shower-tiles", "shower-leak"].includes(group.id) || smartFieldVisible(candidate, answers)));
+                        {group.fields.filter(field => field !== inlineWork && !field.inlineWith).map(field => {
+                          const actions = group.fields.find(candidate => candidate.inlineWith === field.key);
                           if (actions) return (
                             <div key={field.key} className={group.id === "shower-tiles" ? "col-span-1 min-w-0" : "col-span-full"}>
                               <p className="mb-1 text-xs font-semibold">{field.label}</p>
