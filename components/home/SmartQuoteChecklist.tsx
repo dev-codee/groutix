@@ -230,8 +230,8 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                           <Image src={imagePath(reference.image)} alt={reference.alt} width={reference.wide ? 480 : 96} height={reference.wide ? 125 : 56}
                             unoptimized className={reference.wide ? "h-20 w-full rounded-md object-cover" : "h-14 w-24 rounded-md object-cover"} />
                         </div>}
-                        {group.fields.filter(field => field !== inlineWork && !field.inlineWith).map(field => {
-                          const actions = group.fields.find(candidate => candidate.inlineWith === field.key);
+                        {group.fields.filter(field => field !== inlineWork && !field.inlineWith && smartFieldVisible(field, answers)).map(field => {
+                          const actions = group.fields.find(candidate => candidate.inlineWith === field.key && smartFieldVisible(candidate, answers));
                           if (actions) return (
                             <div key={field.key} className={group.id === "shower-tiles" ? "col-span-1 min-w-0" : "col-span-full"}>
                               <p className="mb-1 text-xs font-semibold">{field.label}</p>
