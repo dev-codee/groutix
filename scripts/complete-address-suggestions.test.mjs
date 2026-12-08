@@ -39,12 +39,18 @@ test('legacy Google suggestions also use complete details and preserve a typed u
 });
 
 test('incomplete fallback results are omitted and district is used instead of Melbourne', async () => {
-  const { getAddressSuggestions } = loadTs('lib/addressSuggestions.ts', {}, { fetch: async () => Response.json({features:[
+  const requests = [];
+  const { getAddressSuggestions } = loadTs('lib/addressSuggestions.ts', {}, { fetch: async url => {
+    requests.push(String(url));
+    return Response.json({features:[
     {properties:{housenumber:'8',street:'Raleigh Grove',district:'Essendon North',city:'Melbourne',state:'Victoria',postcode:'3041'}},
     {properties:{housenumber:'8',street:'Raleigh Grove',district:'Essendon North',city:'Melbourne',state:'Victoria'}},
     {properties:{housenumber:'8',street:'Raleigh Grove',city:'Melbourne',state:'Victoria',postcode:'3041'}},
-  ]}) });
-  const result=await getAddressSuggestions('8 Raleigh');
+    ]});
+  } });
+  const result=await getAddressSuggestions('8 Raleigh', undefined, 'https://photon.example.test/api/');
+  assert.equal(requests.length, 1);
+  assert.equal(new URL(requests[0]).origin, 'https://photon.example.test');
   assert.deepEqual(Array.from(result.predictions),['8 Raleigh Grove, Essendon North, Victoria, 3041']);
 });
 
@@ -66,7 +72,7 @@ test('customer form ignores stale responses and selection retains the entire pos
   const state={suggestions:[],data:{address:''}}, requests=[], module={exports:{}};
   vm.runInNewContext(compiled,{module,useCallback:callback=>callback,suggestionRequest:{current:0},debounceRef:{current:null},errors:{},
     setSuggestions:value=>{state.suggestions=value;},setSuggestOpen(){},setSuggestionLoading(){},setSuggestionMessage(){},setSuggestionAttribution(){},setActiveSuggest(){},setErrors(){},setData:update=>{state.data=update(state.data);},
-    setTimeout:()=>1,clearTimeout(){},fetch:()=>new Promise(resolve=>requests.push(resolve)),
+    setCalendarOpen(){},setInspError(){},setTimeout:()=>1,clearTimeout(){},fetch:()=>new Promise(resolve=>requests.push(resolve)),
   });
   const old=module.exports.fetchSuggestions('8 Raleigh');
   module.exports.onAddress('12 Smith');

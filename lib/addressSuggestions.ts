@@ -40,7 +40,7 @@ async function googleAddress(placeId: string, key: string, legacy: boolean): Pro
 }
 
 /** Return complete property suggestions; never substitute the broad city for a suburb. */
-export async function getAddressSuggestions(input: string, key?: string): Promise<Suggestions> {
+export async function getAddressSuggestions(input: string, key?: string, photonEndpoint = "https://photon.komoot.io/api/"): Promise<Suggestions> {
   let providerAvailable = false;
   if (key) {
     try {
@@ -80,7 +80,7 @@ export async function getAddressSuggestions(input: string, key?: string): Promis
     } catch { /* try the fallback */ }
   }
   try {
-    const url = new URL("https://photon.komoot.io/api/");
+    const url = new URL(photonEndpoint);
     url.searchParams.set("q", input); url.searchParams.set("lat", "-37.8136"); url.searchParams.set("lon", "144.9631");
     url.searchParams.set("limit", "5"); url.searchParams.set("lang", "en");
     const response = await fetch(url, { headers: { "User-Agent": "GroutixAddressAutocomplete/1.0 (groutix.com)" }, signal: timeout() });
