@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { Camera, Check, X } from "lucide-react";
 import { useState } from "react";
+import Logo from "@/components/Logo";
 import {
   cleanSmartAreas, SMART_QUOTE_AREAS, smartBalconySize, smartFieldVisible, smartQuoteErrors, smartQuoteGroups, type SmartQuoteArea,
 } from "@/lib/smartQuoteChecklist";
@@ -8,13 +9,10 @@ import type { QUOTE_PHOTO_CATEGORIES } from "@/lib/quotePhotoCategories";
 
 const control = "min-h-9 w-full min-w-0 rounded-lg border border-[#b9cde8] bg-white px-2 py-1 text-[13px] aria-invalid:border-red-600";
 const choice = "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#e1edfc] bg-[#f5f9ff] px-2 text-xs text-[#132443] has-[:checked]:border-[#9bd5ad] has-[:checked]:bg-[#eaf8ef] has-[:checked]:font-semibold has-[:checked]:text-[#08763c]";
-const areaImages = { Ensuite: "bathroom", "Main Bathroom": "bathroom", Balcony: "balcony", "Bathroom Floor": "bathroom-floor", Others: "" };
 const showerImages: Record<string, string> = {
   "Single Shower": "single-shower", "Extended Shower": "extended-shower", "Double Shower": "double-shower",
 };
 const references: Record<string, { image: string; alt: string; wide?: boolean }> = {
-  "shower-tiles": { image: "cracked-bathroom-tile", alt: "Cracked bathroom floor tile close-up" },
-  "shower-leak": { image: "balcony", alt: "Water ingress and leakage area" },
   "balcony-location": { image: "balcony-full-view", alt: "Full view balcony", wide: true },
   "balcony-size": { image: "balcony", alt: "Balcony tiled floor" },
   "balcony-leak": { image: "balcony-full-view", alt: "Balcony leakage and tiled floor reference" },
@@ -84,7 +82,7 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
         <div role="group" aria-labelledby={`${id}-label`} aria-describedby={attrs["aria-describedby"]}
           className={error ? "rounded-lg border border-red-600 bg-red-50 p-1.5 text-[#132443]" : undefined}>
           <span id={`${id}-label`} className={inline || photoChoices ? "sr-only" : "mb-1 block text-xs font-semibold"}>{field.label}</span>
-          <div className={photoChoices ? "grid grid-cols-3 gap-1.5" : "flex flex-wrap gap-1.5"}>
+          <div className={photoChoices ? "grid grid-cols-3 gap-1.5" : field.key === "wallHeight" ? "grid grid-cols-2 gap-1.5" : field.key === "scope" ? "grid grid-cols-3 gap-1.5" : "flex flex-wrap gap-1.5"}>
             {field.options.map((option, optionIndex) => {
               const both = joint && value === field.options?.[2];
               const selected = Array.isArray(answer) ? answer : value ? [value] : [];
@@ -99,7 +97,7 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
                     : checked ? "" : option);
                 }
               };
-              return <label key={option} className={`${choice} ${photoChoices ? "min-w-0 flex-col items-stretch overflow-hidden p-0" : ""}`}>
+              return <label key={option} className={`${choice} ${photoChoices ? "min-w-0 flex-col items-stretch overflow-hidden p-0" : ""} ${field.key === "wallHeight" || field.key === "scope" ? "min-w-0" : ""}`}>
                 {photoChoices && <Image src={imagePath(showerImages[option])} alt="" width={130} height={76} unoptimized className="h-16 w-full object-cover" />}
                 <span className={photoChoices ? "flex items-center gap-1 px-1.5 pb-1.5" : "contents"}>
                   <input type="checkbox" className="size-3.5 shrink-0 accent-[#168343]" checked={checked} aria-invalid={Boolean(error)}
@@ -119,7 +117,7 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
           </select> : field.kind === "textarea" ? (
             <textarea {...attrs} placeholder={field.placeholder} rows={2} maxLength={1000} onChange={event => onChange(event.target.value)} />
           ) : field.kind === "count" ? (
-            <div className="flex max-w-36">
+            <div className={`flex ${field.key === "walls" ? "w-full" : "max-w-36"}`}>
               <button type="button" aria-label={`Decrease: ${field.label}`} disabled={count <= minimum}
                 onClick={() => onChange(String(Math.max(minimum, count - 1)))}
                 className="w-8 shrink-0 rounded-l-lg border border-[#b9cde8] bg-[#edf5ff] text-[#0755bd] disabled:opacity-50">−</button>
@@ -153,6 +151,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
   return (
     <div className="space-y-2">
       <div className="rounded-xl border-b-[3px] border-[#0877df] bg-linear-to-r from-white to-[#e6f2ff] p-2 text-center">
+        <Logo className="mb-1 justify-center" imageClassName="h-10 w-auto max-w-full object-contain" />
         <h3 className="text-base font-bold text-[#082e83]">Complete Our Checklist &amp; Get Your Quote</h3>
         <p className="mt-1 inline-block rounded-full bg-linear-to-r from-[#e77700] to-[#d45400] px-2.5 py-0.5 text-xs font-bold text-white">Receive Your Quote the Same Day!</p>
       </div>
@@ -175,22 +174,22 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
               {index === 0 && <span aria-hidden="true" className="font-bold">{type ? "✓" : areaError ? "!" : "○"}</span>}
             </div>
             <div role="group" aria-labelledby={id + prefix + "title"}
-              className={`grid grid-cols-2 gap-1.5 @min-[440px]:grid-cols-5 ${areaError ? "rounded-lg border border-red-600 bg-red-50 p-1.5" : ""}`}>
+              className={`grid grid-cols-5 gap-1.5 ${areaError ? "rounded-lg border border-red-600 bg-red-50 p-1.5" : ""}`}>
               {SMART_QUOTE_AREAS.map(option => (
                 <button key={option} type="button" aria-pressed={type === option} data-checklist-invalid={areaError ? true : undefined}
+                  title={option === "Others" ? "Kitchen, Bathtub, Vanity, Basin, Laundry etc." : undefined}
                   aria-describedby={areaError ? id + prefix + "type-error" : undefined}
                   onClick={() => choose(option)}
-                  className={`relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-[#d5e6fc] bg-white text-left text-xs font-semibold aria-pressed:border-green-600 aria-pressed:bg-green-50 ${option === "Others" ? "col-span-full justify-center @min-[440px]:col-span-1" : ""}`}>
-                  {areaImages[option] && <Image src={imagePath(areaImages[option])} alt="" width={160} height={76} unoptimized className="h-14 w-full object-cover @min-[440px]:h-16" />}
+                  className="relative flex min-w-0 items-center rounded-lg border border-[#d5e6fc] bg-white text-left text-xs font-semibold aria-pressed:border-green-600 aria-pressed:bg-green-50">
                   {type === option && <Check aria-hidden="true" className="absolute right-1 top-1 size-4 rounded-full bg-green-700 p-0.5 text-white" />}
-                  <span className="px-2 py-1.5">{option === "Others" ? "Others (Kitchen, Bathtub, Vanity, Basin, Laundry etc.)" : option}</span>
+                  <span className="break-words px-2 py-2">{option === "Others" ? "Others" : option}</span>
                 </button>
               ))}
             </div>
             {index === 0 && <p className="text-xs text-slate-600">Select one area. To quote additional areas, use “Add Another Area” below.</p>}
             {areaError && <p id={id + prefix + "type-error"} role="alert" className="text-xs text-red-700">{areaError}</p>}
             {type && <h4 className="px-1 text-sm font-bold text-[#07358f]">{type} Checklist</h4>}
-            <div className="grid min-w-0 grid-cols-2 items-start gap-2">
+            <div className="grid min-w-0 grid-cols-2 items-start gap-2 @min-[520px]:grid-cols-6">
               {smartQuoteGroups(type).map(group => {
                 const sectionId = id + prefix + group.id;
                 const reference = references[group.id];
@@ -209,8 +208,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                 const open = invalid || !collapsed[sectionId];
                 const inlineWork = group.id === "shower-work" ? group.fields[0] : undefined;
                 const full = ["shower", "shower-work", "other-details"].includes(group.id);
-                const paired = group.id === "walls" || group.id === "wall-height";
-                const sectionWidth = paired ? "col-span-1" : full ? "col-span-full" : "col-span-full @min-[520px]:col-span-1";
+                const sectionWidth = group.id === "walls" ? "col-span-full @min-[520px]:col-span-2" : group.id === "wall-height" ? "col-span-full @min-[520px]:col-span-4" : full ? "col-span-full" : "col-span-full @min-[520px]:col-span-3";
                 const renderField = (field: Field, inline = false) => (
                   <FieldControl field={field} id={id + prefix + field.key} answer={answers[field.key]} error={errors[prefix + field.key]} inline={inline}
                     onChange={value => update({ type, answers: { ...answers, [field.key]: value } })} />
@@ -220,12 +218,12 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                     <div className={`flex flex-wrap items-center gap-1.5 px-2 py-1 text-white ${headerTone(complete, invalid)}`}>
                       <button type="button" aria-expanded={open} aria-controls={sectionId} onClick={() => setCollapsed(current => ({ ...current, [sectionId]: open }))}
                         className="flex min-h-7 grow items-center justify-between gap-2 text-left text-xs font-bold">
-                        {group.title}<span aria-hidden="true" className="text-sm">{invalid ? "!" : complete ? "✓" : "○"}</span>
+                        {group.id === "shower-leak" ? "8. Is there any Leaking?" : group.title}<span aria-hidden="true" className="text-sm">{invalid ? "!" : complete ? "✓" : "○"}</span>
                       </button>
                       {inlineWork && renderField(inlineWork, true)}
                     </div>
                     <div id={sectionId} hidden={!open} className="bg-white p-2">
-                      <div className="grid min-w-0 grid-cols-2 gap-2">
+                      <div className={`grid min-w-0 gap-2 ${group.id === "shower-leak" ? "grid-cols-1 @min-[520px]:grid-cols-3" : "grid-cols-2"}`}>
                         {reference && <div className="col-span-full">
                           <Image src={imagePath(reference.image)} alt={reference.alt} width={reference.wide ? 480 : 96} height={reference.wide ? 125 : 56}
                             unoptimized className={reference.wide ? "h-20 w-full rounded-md object-cover" : "h-14 w-24 rounded-md object-cover"} />
@@ -233,15 +231,16 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                         {group.fields.filter(field => field !== inlineWork && !field.inlineWith && smartFieldVisible(field, answers)).map(field => {
                           const actions = group.fields.find(candidate => candidate.inlineWith === field.key && smartFieldVisible(candidate, answers));
                           if (actions) return (
-                            <div key={field.key} className="col-span-full">
+                            <div key={field.key} className={group.id === "shower-tiles" ? "col-span-1 min-w-0" : "col-span-full"}>
                               <p className="mb-1 text-xs font-semibold">{field.label}</p>
-                              <div className="flex flex-wrap items-start gap-2">
-                                <div className="w-28">{renderField(field, true)}</div>
+                              <div className={group.id === "shower-tiles" ? "flex flex-col gap-2" : "flex flex-wrap items-start gap-2"}>
+                                <div className={group.id === "shower-tiles" ? "w-full" : "w-28"}>{renderField(field, true)}</div>
                                 {renderField(actions, true)}
                               </div>
                             </div>
                           );
-                          return <div key={field.key} className={field.compact ? "col-span-1" : "col-span-full"}>{renderField(field)}</div>;
+                          const leakFollowUp = group.id === "shower-leak" && ["leakReport", "leakLoose", "leakCracked"].includes(field.key);
+                          return <div key={field.key} className={field.compact || leakFollowUp ? "col-span-1" : "col-span-full"}>{renderField(field, group.id === "shower-leak" && field.key === "leaking")}</div>;
                         })}
                         {group.id === "balcony-size" && <output className="col-span-full text-xs font-bold text-[#07358f]">Total Area {smartBalconySize(answers) || "0.00"} sq m</output>}
                         {upload && <div className="col-span-full space-y-1">
