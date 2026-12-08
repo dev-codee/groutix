@@ -4,12 +4,48 @@ type Suggestions = { predictions: string[]; attribution?: string; unavailable?: 
 const detailsCache = new Map<string, { address: string; expires: number }>();
 const timeout = () => AbortSignal.timeout(4000);
 const complete = (values: string[]) => [...new Set(values.filter(isCompleteAddressSuggestion))].slice(0, 5);
+const typedUnit = /^(?:(?:unit|apartment|apt|flat|shop|suite)\s+([a-z0-9-]+)\s*[,/]\s*|([a-z0-9-]+)\s*\/\s*)(\d+[a-z]?)\s+/i;
 
 function preserveTypedUnit(input: string, address: string): string {
-  const unit = input.trim().match(/^(?:(?:unit|apartment|apt|flat|shop|suite)\s+([a-z0-9-]+)\s*[,/]\s*|([a-z0-9-]+)\s*\/\s*)(\d+[a-z]?)\s+/i);
+  const unit = input.trim().match(typedUnit);
   const number = address.match(/^(\d+[a-z]?)\s+/i);
   return unit && number && unit[3].toLowerCase() === number[1].toLowerCase()
     ? `${unit[1] || unit[2]}/${address}` : address;
+}
+
+export async function getQuoteAddressSuggestions(input: string, photonEndpoint?: string): Promise<Suggestions> {
+  if (photonEndpoint) {
+    const photon = await getAddressSuggestions(input, undefined, photonEndpoint);
+    if (photon.predictions.length) return photon;
+  }
+
+  let vicmapResponded = false;
+  try {
+    const url = new URL("https://corp-geo.mapshare.vic.gov.au/arcgis/rest/services/Geocoder/VMAddressEZIAdd/GeocodeServer/suggest");
+    const query = input.trim().replace(typedUnit, "$3 ");
+    url.searchParams.set("f", "json");
+    url.searchParams.set("text", query);
+    url.searchParams.set("maxSuggestions", "5");
+    const response = await fetch(url, { signal: timeout() });
+    if (response.ok) {
+      const data = await response.json();
+      if (Array.isArray(data.suggestions)) {
+        vicmapResponded = true;
+        const predictions = complete(data.suggestions.flatMap(({ text, isCollection }: { text?: string; isCollection?: boolean }) => {
+          if (isCollection || typeof text !== "string") return [];
+          const address = text.trim().replace(/\s+(\d{4})$/, " VIC $1");
+          return [preserveTypedUnit(input, address)];
+        }));
+        if (predictions.length) return { predictions, attribution: "Vicmap Address © State of Victoria (DTP), CC BY 4.0" };
+      }
+    }
+  } catch { /* Try the public Photon service or keep manual entry available. */ }
+
+  const fallback = await getAddressSuggestions(input);
+  if (vicmapResponded && fallback.unavailable) {
+    return { predictions: [], message: "No complete address matches found. Include your street number and suburb." };
+  }
+  return fallback;
 }
 
 async function googleAddress(placeId: string, key: string, legacy: boolean): Promise<string> {
