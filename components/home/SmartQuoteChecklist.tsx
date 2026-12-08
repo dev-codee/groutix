@@ -209,7 +209,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                 const complete = valid && Boolean(active);
                 const open = invalid || !collapsed[sectionId];
                 const inlineWork = group.id === "shower-work" ? group.fields[0] : undefined;
-                const full = ["shower", "shower-work", "shower-tiles", "other-details"].includes(group.id);
+                const full = ["shower", "shower-work", "joints", "shower-tiles", "shower-leak", "other-details"].includes(group.id);
                 const sectionWidth = group.id === "walls" ? "col-span-2" : group.id === "wall-height" ? "col-span-4" : full ? "col-span-full" : "col-span-3";
                 const renderField = (field: Field, inline = false) => (
                   <FieldControl field={field} id={id + prefix + field.key} answer={answers[field.key]} error={errors[prefix + field.key]} inline={inline}
@@ -230,8 +230,8 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                           <Image src={imagePath(reference.image)} alt={reference.alt} width={reference.wide ? 480 : 96} height={reference.wide ? 125 : 56}
                             unoptimized className={reference.wide ? "h-20 w-full rounded-md object-cover" : "h-14 w-24 rounded-md object-cover"} />
                         </div>}
-                        {group.fields.filter(field => field !== inlineWork && !field.inlineWith && smartFieldVisible(field, answers)).map(field => {
-                          const actions = group.fields.find(candidate => candidate.inlineWith === field.key && smartFieldVisible(candidate, answers));
+                        {group.fields.filter(field => field !== inlineWork && !field.inlineWith && (["shower-tiles", "shower-leak"].includes(group.id) || smartFieldVisible(field, answers))).map(field => {
+                          const actions = group.fields.find(candidate => candidate.inlineWith === field.key && (["shower-tiles", "shower-leak"].includes(group.id) || smartFieldVisible(candidate, answers)));
                           if (actions) return (
                             <div key={field.key} className={group.id === "shower-tiles" ? "col-span-1 min-w-0" : "col-span-full"}>
                               <p className="mb-1 text-xs font-semibold">{field.label}</p>
