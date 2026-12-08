@@ -176,15 +176,15 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
               {index === 0 && <span aria-hidden="true" className="font-bold">{type ? "✓" : areaError ? "!" : "○"}</span>}
             </div>
             <div role="group" aria-labelledby={id + prefix + "title"}
-              className={`grid grid-cols-5 gap-1.5 ${areaError ? "rounded-lg border border-red-600 bg-red-50 p-1.5" : ""}`}>
+              className={`grid grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,2fr)] items-center gap-1.5 ${areaError ? "rounded-lg border border-red-600 bg-red-50 p-1.5" : ""}`}>
               {SMART_QUOTE_AREAS.map(option => (
                 <button key={option} type="button" aria-pressed={type === option} data-checklist-invalid={areaError ? true : undefined}
                   title={option === "Others" ? "Kitchen, Bathtub, Vanity, Basin, Laundry etc." : undefined}
                   aria-describedby={areaError ? id + prefix + "type-error" : undefined}
                   onClick={() => choose(option)}
-                  className="relative flex min-w-0 items-center rounded-lg border border-[#d5e6fc] bg-white text-left text-xs font-semibold aria-pressed:border-green-600 aria-pressed:bg-green-50">
+                  className="relative flex min-h-9 min-w-0 items-center rounded-lg border border-[#d5e6fc] bg-white text-left text-xs font-semibold aria-pressed:border-green-600 aria-pressed:bg-green-50">
                   {type === option && <Check aria-hidden="true" className="absolute right-1 top-1 size-4 rounded-full bg-green-700 p-0.5 text-white" />}
-                  <span className="break-words px-2 py-2">{option === "Others" ? "Others (Kitchen, Bathtub, Vanity, Basin, Laundry etc.)" : option}</span>
+                  <span className="min-w-0 break-words px-1.5 py-1 leading-tight">{option === "Others" ? "Others (Kitchen, Bathtub, Vanity, Basin, Laundry etc.)" : option}</span>
                 </button>
               ))}
             </div>
