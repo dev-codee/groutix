@@ -2,7 +2,7 @@ import { SERVICE_TEMPLATES, uniqueTemplateForCode, type ServiceTemplate } from "
 import type { QuoteBalcony } from "@/lib/quoteBalconies";
 import { checklistToQuoteItems, isChecklistAreaItem, type ChecklistDoc } from "@/lib/checklist";
 import { additionalAreaLabel, describeJobChecklist, showerJointSides, type AdditionalShower } from "@/lib/quoteJobChecklist";
-import { parseSmartQuoteAreas, SMART_QUOTE_KEY, smartAreaNotes, smartBalconySize, type SmartQuoteArea } from "@/lib/smartQuoteChecklist";
+import { parseSmartQuoteAreas, SMART_QUOTE_KEY, smartBalconySize, type SmartQuoteArea } from "@/lib/smartQuoteChecklist";
 
 export interface MatchedQuoteItem {
   templateNo: string;
@@ -403,18 +403,18 @@ export function getQuoteMatchesForLead(lead: QuoteMatchingInput, templates: Serv
 function matchSmartArea(area: SmartQuoteArea, templates: ServiceTemplate[]): MatchedQuoteItem[] {
   const { type, answers } = area;
   if (!type) return [];
-  const fromTemplate = (template: ServiceTemplate | null, service: string, scope: string, qty = 1): MatchedQuoteItem => ({
+  const fromTemplate = (template: ServiceTemplate | null, service: string, scope = "", qty = 1): MatchedQuoteItem => ({
     templateNo: template?.no ?? "",
     code: template?.code ?? "",
     service: template?.service ?? service,
-    scope: [template?.scope, scope].filter(Boolean).join("\n"),
+    scope: template ? [template.scope, scope].filter(Boolean).join("\n") : "",
     price: template?.price ?? 0,
     qty,
     matchedFrom: "Customer checklist",
   });
   if (type === "Others") {
     const locations = Array.isArray(answers.locations) ? answers.locations.join(", ") : "";
-    return [fromTemplate(null, locations || "Other area", String(answers.details || ""))];
+    return [fromTemplate(null, locations || "Other area")];
   }
   let items: MatchedQuoteItem[];
   if (type === "Bathroom Floor") {
@@ -425,7 +425,7 @@ function matchSmartArea(area: SmartQuoteArea, templates: ServiceTemplate[]): Mat
     const scope = [answers.level, size && `${size} m²`, answers.details].filter(Boolean).join(" · ");
     const matched = matchJobItems({ quoteChecklist: { location: "Balcony", work: "Grout and silicone" } }, templates).find(item => item.code);
     items = matched ? [{ ...matched, scope: [matched.scope, scope].filter(Boolean).join("\n") }]
-      : [fromTemplate(null, type, smartAreaNotes(area))];
+      : [fromTemplate(null, type)];
   } else {
     const selective = answers.selective === "Yes";
     const heights = Array.isArray(answers.wallHeight) ? answers.wallHeight : [];
@@ -441,12 +441,12 @@ function matchSmartArea(area: SmartQuoteArea, templates: ServiceTemplate[]): Mat
       ...(work !== "Grout only" ? { verticalJoints: joints("vertical"), horizontalJoints: joints("horizontal") } : {}),
     } }, templates).map(item => {
       if (isJoint(item)) return { ...item, scope: [type, item.scope].filter(Boolean).join("\n") };
-      return item.code ? item : { ...item, scope: smartAreaNotes(area) };
+      return item.code ? item : { ...item, scope: "" };
     });
     // A full shower template would overstate selective work. Explicit joints
     // still have their own catalogue items.
     items = selective
-      ? [fromTemplate(null, `${type} — Selective ${work.toLowerCase()}`, smartAreaNotes(area)), ...suggestions.filter(isJoint)]
+      ? [fromTemplate(null, `${type} — Selective ${work.toLowerCase()}`), ...suggestions.filter(isJoint)]
       : suggestions;
   }
   if (type !== "Balcony") {

@@ -118,7 +118,7 @@ import {
   Minus,
   BookmarkPlus
 } from "lucide-react";
-import { useAdminBasePath, useAdminRole, useAdminUsername } from "@/components/admin/AdminProvider";
+import { useAdminBasePath, useAdminRole, useAdminUsername, useAdminWorkspace } from "@/components/admin/AdminProvider";
 import { useSiteContent } from "@/components/SiteContentProvider";
 import { prepareCustomerSms, smsReplyNotice, smsSegmentCount, SMS_MAX_CHARS } from "@/lib/smsMessage";
 import { InboxView } from "@/components/admin/views/InboxView";
@@ -234,6 +234,8 @@ type DashboardView =
 export default function CrmDashboardPage() {
   const { business } = useSiteContent();
   const basePath = useAdminBasePath();
+  const { workspaceName, otherWorkspaceUrl } = useAdminWorkspace();
+  const otherWorkspaceName = workspaceName === "Groutix" ? "Grout & Caulk" : "Groutix";
   const realRole = useAdminRole();
   const username = useAdminUsername();
   const router = useRouter();
@@ -4514,10 +4516,15 @@ export default function CrmDashboardPage() {
                 G
               </div>
               <div>
-                <div className="font-bold text-base leading-tight text-slate-900 tracking-tight">Groutix Portal</div>
+                <div className="font-bold text-base leading-tight text-slate-900 tracking-tight">{workspaceName} Portal</div>
                 <div className="text-[11px] font-medium text-slate-400">CRM &amp; Operations</div>
               </div>
             </div>
+            {otherWorkspaceUrl && (
+              <a href={otherWorkspaceUrl} className="block mt-3 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                Open {otherWorkspaceName} CRM
+              </a>
+            )}
 
             {/* Desktop Nav Links */}
             {renderNavLinks()}
@@ -4540,7 +4547,7 @@ export default function CrmDashboardPage() {
                       G
                     </div>
                     <div>
-                      <div className="font-bold text-base leading-tight text-slate-900 tracking-tight">Groutix Portal</div>
+                      <div className="font-bold text-base leading-tight text-slate-900 tracking-tight">{workspaceName} Portal</div>
                       <div className="text-[11px] font-medium text-slate-400">CRM &amp; Operations</div>
                     </div>
                   </div>
@@ -4553,6 +4560,11 @@ export default function CrmDashboardPage() {
                     <X className="w-5 h-5" />
                   </button>
                 </div>
+                {otherWorkspaceUrl && (
+                  <a href={otherWorkspaceUrl} className="block mt-3 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    Open {otherWorkspaceName} CRM
+                  </a>
+                )}
 
                 {/* Mobile Nav Links */}
                 {renderNavLinks(() => setMobileNavOpen(false))}

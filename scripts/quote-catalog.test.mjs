@@ -23,17 +23,30 @@ test("Smart Quote displays checklist answers once and keeps a separate customer 
   assert.equal(quoteCustomerMessage({ ...lead, message: "Gate code provided separately" }, checklist), "Gate code provided separately");
 });
 
-test("selective Main Bathroom scope keeps its details and matches both requested horizontal joints", () => {
+test("selective Main Bathroom work starts with a blank description and matches both requested horizontal joints", () => {
   const area = { type: "Main Bathroom", answers: {
     showerType: "Single Shower", wallHeight: ["To ceiling"], work: "Both", scope: "Walls Only",
     selective: "Yes", selectiveDetails: "1 wall 2 tiles height", vertical: "No", horizontal: "Both (Inside & Outside)",
   } };
   const selective = getMatchedQuoteItemsForLead(describeSmartQuote([area]));
   assert.deepEqual(Array.from(selective, item => item.code), ["", "C-H-I", "C-H-O"]);
-  assert.match(selective[0].scope, /1 wall 2 tiles height/);
+  assert.equal(selective[0].scope, "");
   assert.match(selective[1].scope, /^Main Bathroom\n/);
   const full = getMatchedQuoteItemsForLead(describeSmartQuote([{ ...area, answers: { ...area.answers, selective: "No" } }]));
   assert.deepEqual(Array.from(full, item => item.code), ["MB-SS-WO-TC-EG", "C-H-I", "C-H-O"]);
+});
+
+test("an unmatched Smart Quote ensuite starts with a blank description while its form answers stay on the lead", () => {
+  const lead = describeSmartQuote([{ type: "Ensuite", answers: {
+    showerType: "Single Shower", wallHeight: ["Above shower height but not to ceiling"], work: "Both",
+    scope: "Walls & Floor", vertical: "Both (Inside & Outside)", horizontal: "Both (Inside & Outside)",
+  } }]);
+  const items = getMatchedQuoteItemsForLead(lead);
+  const manual = items.find(item => item.service === "Ensuite shower — Grout and silicone");
+  assert.equal(manual?.code, "");
+  assert.equal(manual.scope, "");
+  assert.equal(items.filter(item => item.code && item.scope).length, 4);
+  assert.match(jobChecklistText(lead.quoteChecklist), /Above shower height but not to ceiling/);
 });
 
 test("each additional shower keeps its own answers, quantities and line items in the quote", () => {
