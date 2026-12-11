@@ -5,6 +5,7 @@ import { AdminProvider } from "@/components/admin/AdminProvider";
 
 // Keep the whole admin area out of search engines regardless of the URL used.
 const workspaceName = "Groutix";
+const groutAndCaulkDashboardUrl = "https://groutncaulk.com/admin";
 
 export const metadata: Metadata = {
   title: `Admin - ${workspaceName}`,
@@ -29,7 +30,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       role={role}
       username={username}
       workspaceName={workspaceName}
-      otherWorkspaceUrl={process.env.CRM_OTHER_WORKSPACE_URL}
+      otherWorkspaceUrl={process.env.CRM_OTHER_WORKSPACE_URL?.trim() || groutAndCaulkDashboardUrl}
     >
       <div className="admin-ui min-h-screen bg-slate-50 text-slate-900">{children}</div>
     </AdminProvider>
