@@ -5,8 +5,8 @@
 // and structured data | derives from it.
 
 export const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://www.groutix.com"
-).replace(/\/$/, "");
+  process.env.NEXT_PUBLIC_SITE_URL || "https://groutix.com"
+).replace(/\/+$/, "");
 
 // Default social-share image (swap for a branded 1200×630 image when you have one).
 export const OG_IMAGE = "/new_logo.jpeg";
