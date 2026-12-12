@@ -2,9 +2,19 @@ import type { Metadata } from "next";
 import { Roboto } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
-import { SITE_URL, OG_IMAGE, OG_SHARE_IMAGE, localBusinessJsonLd } from "@/lib/seo";
+
+import {
+  SITE_URL,
+  OG_SHARE_IMAGE,
+  localBusinessJsonLd,
+} from "@/lib/seo";
+
 import { getBusinessRating } from "@/lib/reviews";
-import { formatRating, formatReviewCount } from "@/lib/googleRating";
+import {
+  formatRating,
+  formatReviewCount,
+} from "@/lib/googleRating";
+
 import { getSiteContent } from "@/lib/siteContentServer";
 import { SiteContentProvider } from "@/components/SiteContentProvider";
 import SupportChatWidget from "@/components/SupportChatWidget";
@@ -17,22 +27,30 @@ const roboto = Roboto({
   display: "swap",
 });
 
-const TITLE_DEFAULT = "Shower Regrouting & Balcony Leak Repair Melbourne | Groutix";
-// Default description uses the live Google rating + review count (refreshed daily).
-const describe = (rating: { value: number; count: number }) =>
+const TITLE_DEFAULT =
+  "Shower Regrouting & Balcony Leak Repair Melbourne | Groutix";
+
+// Default description uses live Google rating and review count.
+const describe = (rating: {
+  value: number;
+  count: number;
+}) =>
   `Shower regrouting & balcony leak repair in Melbourne, fix leaking showers without costly retiling. 10-year warranty, ${formatRating(rating.value)}-star rated, ${formatReviewCount(rating.count)} reviews. Free quote today.`;
 
 export async function generateMetadata(): Promise<Metadata> {
   const DESCRIPTION = describe(await getBusinessRating());
+
   return {
     metadataBase: new URL(SITE_URL),
+
     title: {
       default: TITLE_DEFAULT,
       template: "%s | Groutix",
     },
+
     description: DESCRIPTION,
+
     keywords: [
-      // Top queries
       "shower regrouting near me",
       "grout repairs near me",
       "grout repair melbourne",
@@ -42,7 +60,6 @@ export async function generateMetadata(): Promise<Metadata> {
       "shower regrouting melbourne",
       "groutix reviews",
       "balcony regrouting melbourne",
-      // Original keywords
       "shower regrouting",
       "leaking shower repair",
       "tile resealing",
@@ -51,16 +68,21 @@ export async function generateMetadata(): Promise<Metadata> {
       "regrout shower",
       "balcony leak repair",
     ],
+
     applicationName: "Groutix",
     authors: [{ name: "Groutix" }],
     creator: "Groutix",
     publisher: "Groutix",
-    alternates: { canonical: "/" },
+
+    // Canonical URLs are defined by individual page metadata.
+    // Do not set a global homepage canonical here.
+
     icons: {
       icon: "/icon.jpeg?v=3",
       shortcut: "/icon.jpeg?v=3",
       apple: "/icon.jpeg?v=3",
     },
+
     openGraph: {
       type: "website",
       siteName: "Groutix",
@@ -68,14 +90,23 @@ export async function generateMetadata(): Promise<Metadata> {
       description: DESCRIPTION,
       url: SITE_URL,
       locale: "en_AU",
-      images: [{ url: OG_SHARE_IMAGE, width: 1920, height: 1440, alt: "Groutix shower regrouting and grout repair services" }],
+      images: [
+        {
+          url: OG_SHARE_IMAGE,
+          width: 1920,
+          height: 1440,
+          alt: "Groutix shower regrouting and grout repair services",
+        },
+      ],
     },
+
     twitter: {
       card: "summary_large_image",
       title: TITLE_DEFAULT,
       description: DESCRIPTION,
       images: [OG_SHARE_IMAGE],
     },
+
     robots: {
       index: true,
       follow: true,
@@ -87,7 +118,13 @@ export async function generateMetadata(): Promise<Metadata> {
         "max-video-preview": -1,
       },
     },
-    formatDetection: { telephone: true, address: true, email: true },
+
+    formatDetection: {
+      telephone: true,
+      address: true,
+      email: true,
+    },
+
     category: "Home Services",
   };
 }
@@ -97,14 +134,23 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [rating, content] = await Promise.all([getBusinessRating(), getSiteContent()]);
+  const [rating, content] = await Promise.all([
+    getBusinessRating(),
+    getSiteContent(),
+  ]);
+
   return (
-    <html lang="en-AU" className={`${roboto.className} h-full antialiased`}>
+    <html
+      lang="en-AU"
+      className={`${roboto.className} h-full antialiased`}
+    >
       <body className="min-h-full flex flex-col">
+
         <Script
           src="https://www.googletagmanager.com/gtag/js?id=G-GT047SQJNS"
           strategy="afterInteractive"
         />
+
         <Script
           id="google-analytics"
           strategy="afterInteractive"
@@ -113,6 +159,7 @@ export default async function RootLayout({
               window.dataLayer = window.dataLayer || [];
               function gtag(){dataLayer.push(arguments);}
               gtag('js', new Date());
+
               // Private journey links must not be recorded by analytics.
               if (!window.location.pathname.startsWith('/track/')) {
                 gtag('config', 'G-GT047SQJNS');
@@ -120,6 +167,7 @@ export default async function RootLayout({
             `,
           }}
         />
+
         <Script
           id="product-review-settings"
           strategy="afterInteractive"
@@ -131,26 +179,45 @@ export default async function RootLayout({
             `,
           }}
         />
+
         <Script
           src="https://cdn.productreview.com.au/assets/widgets/loader.js"
           strategy="afterInteractive"
         />
+
         {/* Site-wide LocalBusiness structured data */}
         <Script
           id="local-business-jsonld"
           type="application/ld+json"
           strategy="afterInteractive"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(localBusinessJsonLd(rating, content.business)),
+            __html: JSON.stringify(
+              localBusinessJsonLd(
+                rating,
+                content.business
+              )
+            ),
           }}
         />
-        {/* Live Google rating (refreshed daily) overrides the stored one, so footer/badges stay current */}
-        <SiteContentProvider content={{ ...content, business: { ...content.business, rating } }}>
+
+        {/* Live Google rating overrides the stored rating. */}
+        <SiteContentProvider
+          content={{
+            ...content,
+            business: {
+              ...content.business,
+              rating,
+            },
+          }}
+        >
           {children}
+
           <SupportChatWidget />
           <AnalyticsEvents />
           <QuoteModal />
+
         </SiteContentProvider>
+
       </body>
     </html>
   );
