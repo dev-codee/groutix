@@ -30,7 +30,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       role={role}
       username={username}
       workspaceName={workspaceName}
-      otherWorkspaceUrl={process.env.CRM_OTHER_WORKSPACE_URL?.trim() || groutAndCaulkDashboardUrl}
+      otherWorkspaceUrl={groutAndCaulkDashboardUrl}
     >
       <div className="admin-ui min-h-screen bg-slate-50 text-slate-900">{children}</div>
     </AdminProvider>
