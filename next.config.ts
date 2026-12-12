@@ -322,32 +322,7 @@ const nextConfig: NextConfig = {
         destination: '/',
         permanent: true,
       },
-      {
-        source: '/wp-includes/:path*',
-        destination: '/',
-        permanent: true,
-      },
-      {
-        source: '/wp-admin/:path*',
-        destination: '/',
-        permanent: true,
-      },
-      {
-        source: '/wp-json/:path*',
-        destination: '/',
-        permanent: true,
-      },
-      {
-        source: '/wp-login.php',
-        destination: '/',
-        permanent: true,
-      },
-      {
-        source: '/xmlrpc.php',
-        destination: '/',
-        permanent: true,
-      },
-    ];
+       ];
   },
 };
 
