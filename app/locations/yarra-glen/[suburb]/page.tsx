@@ -1,15 +1,27 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CityPageClient from "@/app/locations/CityPageClient";
 import type { SuburbGroup } from "@/app/locations/CityPageClient";
 import { getReviews, getBusinessRating } from "@/lib/reviews";
+import { YARRA_GLEN_SUBURB_SLUGS } from "@/lib/locationRoutes";
 
-// Helper to format suburb slug to readable name (e.g. fitzroy-north -> Fitzroy North)
+// Validate suburb against the central location allowlist.
+function isValidSuburb(slug: string): boolean {
+  return (
+    YARRA_GLEN_SUBURB_SLUGS as readonly string[]
+  ).includes(slug);
+}
+
+// Format suburb slug into a readable location name.
 function formatSuburbName(slug: string): string {
   return slug
     .split("-")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .map(
+      (word) =>
+        word.charAt(0).toUpperCase() + word.slice(1)
+    )
     .join(" ");
 }
 
@@ -17,17 +29,33 @@ type Props = {
   params: Promise<{ suburb: string }>;
 };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: Props): Promise<Metadata> {
   const { suburb } = await params;
+
+  if (!isValidSuburb(suburb)) {
+    notFound();
+  }
+
   const name = formatSuburbName(suburb);
+
   return {
     title: `Shower Regrouting ${name} | Yarra Glen`,
+
     description: `Specialist shower regrouting, grout repair and leaking shower services in ${name}, Yarra Glen. Professional wet-area repairs backed by a 10-year waterproof warranty.`,
-    alternates: { canonical: `/locations/yarra-glen/${suburb}` },
+
+    alternates: {
+      canonical: `/locations/yarra-glen/${suburb}`,
+    },
+
     openGraph: {
       title: `Shower Regrouting ${name} | Yarra Glen | Groutix`,
+
       description: `Local shower regrouting, grout repair and leaking shower solutions in ${name}, Yarra Glen. Free quotes and specialist workmanship.`,
+
       url: `/locations/yarra-glen/${suburb}`,
+
       type: "website",
     },
   };
@@ -35,15 +63,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 const yarraglenSuburbs: SuburbGroup[] = [
   {
-    "title": "Local Yarra Glen Suburbs",
-    "suburbs": [
+    title: "Local Yarra Glen Suburbs",
+    suburbs: [
       "Christmas Hills",
       "Dixons Creek",
       "Steels Creek",
       "Tarrawarra",
-      "Yarra Glen Central"
-    ]
-  }
+      "Yarra Glen Central",
+    ],
+  },
 ];
 
 function getSuburbExplanation(suburb: string): string {
@@ -54,12 +82,28 @@ In ${suburb}, everyday use, seasonal movement and ongoing exposure to steam and 
 GROUTIX provides specialist grout repair, shower regrouting, leaking shower repair and silicone replacement across ${suburb}. Our team restores tiled wet areas without unnecessary demolition, with full shower regrouting work backed by a 10-year waterproof warranty.`;
 }
 
-export default async function SuburbPage({ params }: Props) {
+export default async function SuburbPage({
+  params,
+}: Props) {
   const { suburb } = await params;
+
+  // Prevent invalid or unsupported suburb pages.
+  if (!isValidSuburb(suburb)) {
+    notFound();
+  }
+
   const suburbName = formatSuburbName(suburb);
-  const [reviews, rating] = await Promise.all([getReviews(4), getBusinessRating()]);
-  const apiKey = process.env.GOOGLE_PLACES_API_KEY || "";
-  const explanation = getSuburbExplanation(suburbName);
+
+  const [reviews, rating] = await Promise.all([
+    getReviews(4),
+    getBusinessRating(),
+  ]);
+
+  const apiKey =
+    process.env.GOOGLE_PLACES_API_KEY || "";
+
+  const explanation =
+    getSuburbExplanation(suburbName);
 
   const serviceAreaText = `GROUTIX provides shower regrouting, grout repair, silicone replacement and leaking shower repairs across ${suburbName} and the greater Yarra Glen region. We target failed grout joints and worn seals without turning a repair into a full renovation.
 
@@ -70,6 +114,7 @@ Our specialist team delivers practical wet-area repairs with quality materials, 
   return (
     <>
       <Navbar />
+
       <CityPageClient
         cityName={suburbName}
         heroHeading={`Shower Regrouting & Grout Repair in ${suburbName}`}
@@ -84,6 +129,7 @@ Our specialist team delivers practical wet-area repairs with quality materials, 
         googleMapsApiKey={apiKey}
         locationExplanation={explanation}
       />
+
       <Footer />
     </>
   );
