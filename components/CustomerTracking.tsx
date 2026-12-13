@@ -56,7 +56,9 @@ export default function CustomerTracking({ token }: { token: string }) {
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 sm:py-14">
       <div className="mx-auto max-w-2xl">
-        <Link href={groutCaulk ? "https://" + brand.domain : "/"} className="mb-8 inline-block text-2xl font-black text-primary">{brand.name}</Link>
+        <Link href={groutCaulk ? "https://" + brand.domain : "/"} className="mb-8 inline-block text-2xl font-black text-primary">
+          {groutCaulk ? <img src={brand.logo} alt={brand.name} className="h-12 w-auto object-contain" /> : brand.name}
+        </Link>
         <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-8">
           <div className="mb-5 flex items-start gap-3">
             <div className={`rounded-xl p-3 ${arrived ? "bg-emerald-50 text-emerald-600" : "bg-blue-50 text-primary"}`}>

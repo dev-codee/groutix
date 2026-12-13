@@ -1,7 +1,7 @@
 "use client";
 
 import { flexiGroutItem, flexiGroutText, isPolymerGrout } from "@/lib/flexiGrout";
-import { getLeadBrand, isLeadBrand, matchesLeadBrand, type LeadBrand } from "@/lib/leadBrand";
+import { brandCustomerCopy, getLeadBrand, isLeadBrand, matchesLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 import { invoiceNumberForJob } from "@/lib/documentNumbers";
 import { MailMessageActions } from "@/components/admin/MailMessageActions";
 import { conversationRecipient } from "@/lib/conversationRecipient";
@@ -589,6 +589,7 @@ export default function CrmDashboardPage() {
 
   const [messagesModalOpen, setMessagesModalOpen] = useState(false);
   const [activeMessageLead, setActiveMessageLead] = useState<Lead | null>(null);
+  const messageBrand = getLeadBrand(activeMessageLead?.leadBrand);
   const [convFullscreen, setConvFullscreen] = useState(false);
   const [convSize, setConvSize] = useState<"small" | "large">("large");
   const [convPos, setConvPos] = useState<{ x: number; y: number } | null>(null);
@@ -622,10 +623,10 @@ export default function CrmDashboardPage() {
   const previewTemplateRendered = useMemo(() => {
     if (!templatePreviewMode) return { subject: "", body: "" };
     return renderEmailTemplate(
-      { subject: formSubject || "Re: Groutix Enquiry", body: formBody || "" },
-      SAMPLE_TEMPLATE_CONTEXT
+      { subject: formSubject || `Re: ${messageBrand.name} Enquiry`, body: formBody || "" },
+      activeMessageLead ?? SAMPLE_TEMPLATE_CONTEXT
     );
-  }, [templatePreviewMode, formSubject, formBody]);
+  }, [templatePreviewMode, formSubject, formBody, activeMessageLead, messageBrand.name]);
   const [replyToEmail, setReplyToEmail] = useState("");
   const [replySubject, setReplySubject] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
@@ -846,6 +847,8 @@ export default function CrmDashboardPage() {
 
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
   const [activeInvoiceLead, setActiveInvoiceLead] = useState<Lead | null>(null);
+  const invoiceBrand = getLeadBrand(activeInvoiceLead?.leadBrand);
+  const groutCaulkInvoice = activeInvoiceLead?.leadBrand === "groutncaulk";
   const [invoiceCustomer, setInvoiceCustomer] = useState<Lead | null>(null);
   const [customerInvoices, setCustomerInvoices] = useState<Lead[]>([]);
   const [invoiceQuotes, setInvoiceQuotes] = useState<{ id: string; number?: string; title: string }[]>([]);
@@ -2644,7 +2647,7 @@ export default function CrmDashboardPage() {
     setReplySubject(`Re: ${getLeadBrand(currentLead.leadBrand).name} Enquiry - ${currentLead.name || "Customer"}`);
     setReplyText("");
     const firstName = currentLead.name ? currentLead.name.trim().split(/\s+/)[0] : "there";
-    setSmsText(`Hi ${firstName}, regarding your Groutix service: `);
+    setSmsText(`Hi ${firstName}, regarding your ${getLeadBrand(currentLead.leadBrand).name} service: `);
     setReplyAttachments([]);
     setMessagesModalOpen(true);
     setTimeout(() => {
@@ -3045,7 +3048,7 @@ export default function CrmDashboardPage() {
     let recipient: string;
     try { recipient = conversationRecipient(replyToEmail); }
     catch (error) { alert((error as Error).message); return; }
-    const subj = encodeURIComponent(replySubject.trim() || `Re: Groutix Enquiry - ${activeMessageLead.name || "Customer"}`);
+    const subj = encodeURIComponent(replySubject.trim() || `Re: ${messageBrand.name} Enquiry - ${activeMessageLead.name || "Customer"}`);
     const body = encodeURIComponent(replyText.trim());
     window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${subj}&body=${body}`;
   }
@@ -3064,7 +3067,7 @@ export default function CrmDashboardPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           toEmail: replyToEmail.trim(),
-          subject: replySubject.trim() || `Re: Groutix Enquiry - ${activeMessageLead.name || "Customer"}`,
+          subject: replySubject.trim() || `Re: ${messageBrand.name} Enquiry - ${activeMessageLead.name || "Customer"}`,
           text: replyText.trim(),
           attachments: replyAttachments,
         })
@@ -5216,7 +5219,7 @@ export default function CrmDashboardPage() {
             <div className={`bg-white shadow-2xl flex flex-col ${quoteFullscreen ? "w-screen h-dvh rounded-none p-4 sm:p-5 space-y-2.5 overflow-hidden" : "rounded-2xl max-w-7xl w-full h-[94vh] p-4 sm:p-5 space-y-2.5 my-auto overflow-hidden"}`}>
               <div className="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
                 <div>
-                  <h2 className="text-lg font-black text-slate-900">{isTechnician ? "Create Scope of Work" : "Create & Send Groutix Quotation"}</h2>
+                  <h2 className="text-lg font-black text-slate-900">{isTechnician ? "Create Scope of Work" : "Create & Send " + quoteBrand.name + " Quotation"}</h2>
                   <div className="text-xs text-slate-500">Customer: {activeQuoteLead.name}</div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -6599,7 +6602,7 @@ export default function CrmDashboardPage() {
                           {msg.channel === "email" && (msg.toEmail || msg.fromEmail) && (
                             <div className="text-[10px] break-all opacity-80">
                               {isCustomer ? `From: ${msg.fromEmail || "Customer"}` : `To: ${msg.toEmail}`}
-                              {isCustomer && msg.fromEmail && !activeMessageLead.deletedAt && <button type="button" className="ml-2 underline font-semibold" onClick={() => { setReplyToEmail(msg.fromEmail!); setMessageChannel("email"); setReplySubject(/^re:/i.test(msg.subject || "") ? msg.subject! : `Re: ${msg.subject || "Your Groutix enquiry"}`); }}>Reply to sender</button>}
+                              {isCustomer && msg.fromEmail && !activeMessageLead.deletedAt && <button type="button" className="ml-2 underline font-semibold" onClick={() => { setReplyToEmail(msg.fromEmail!); setMessageChannel("email"); setReplySubject(/^re:/i.test(msg.subject || "") ? msg.subject! : `Re: ${msg.subject || "Your " + messageBrand.name + " enquiry"}`); }}>Reply to sender</button>}
                             </div>
                           )}
                           <MailMessageActions leadId={activeMessageLead.id} deletedLead={Boolean(activeMessageLead.deletedAt)} message={msg} bodyId={bodyId} onUpdated={patch => {
@@ -7011,8 +7014,8 @@ export default function CrmDashboardPage() {
                             const data = await res.json();
                             if (data.inspectionUrl) {
                               const firstName = (lead.name || "there").trim().split(/\s+/)[0];
-                              setReplySubject(`Book Your Free Groutix Inspection — ${lead.name || "Customer"}`);
-                              setReplyText(`Hi ${firstName},\n\nThank you for your enquiry with Groutix!\n\nTo book your FREE inspection, please click the link below and choose a time that suits you:\n\n${data.inspectionUrl}\n\nIf you have any questions, feel free to reply to this email or call us on (03) 7023 8094.\n\nKind regards,\nGroutix Team\n📞 (03) 7023 8094\n✉️ info@groutix.com\n🌐 www.groutix.com`);
+                              setReplySubject(`Book Your Free ${messageBrand.name} Inspection — ${lead.name || "Customer"}`);
+                              setReplyText(brandCustomerCopy(`Hi ${firstName},\n\nThank you for your enquiry with Groutix!\n\nTo book your FREE inspection, please click the link below and choose a time that suits you:\n\n${data.inspectionUrl}\n\nIf you have any questions, feel free to reply to this email or call us on (03) 7023 8094.\n\nKind regards,\nGroutix Team\n📞 (03) 7023 8094\n✉️ info@groutix.com\n🌐 www.groutix.com`, lead.leadBrand));
                             }
                           } catch { /* silently fail */ }
                         }}
@@ -7032,7 +7035,7 @@ export default function CrmDashboardPage() {
                             if (data.jobUrl) {
                               const firstName = (lead.name || "there").trim().split(/\s+/)[0];
                               setReplySubject(`Confirm Your Job Booking — ${lead.name || "Customer"}`);
-                              setReplyText(`Hi ${firstName},\n\nGreat news! Your Groutix job is ready to be scheduled.\n\nTo confirm your booking date and time, please click the link below:\n\n${data.jobUrl}\n\nIf you have any questions, feel free to reply to this email or call us on (03) 7023 8094.\n\nKind regards,\nGroutix Team\n📞 (03) 7023 8094\n✉️ info@groutix.com\n🌐 www.groutix.com`);
+                              setReplyText(brandCustomerCopy(`Hi ${firstName},\n\nGreat news! Your Groutix job is ready to be scheduled.\n\nTo confirm your booking date and time, please click the link below:\n\n${data.jobUrl}\n\nIf you have any questions, feel free to reply to this email or call us on (03) 7023 8094.\n\nKind regards,\nGroutix Team\n📞 (03) 7023 8094\n✉️ info@groutix.com\n🌐 www.groutix.com`, lead.leadBrand));
                             }
                           } catch { /* silently fail */ }
                         }}
@@ -7077,7 +7080,7 @@ export default function CrmDashboardPage() {
                                 setSelectedTemplateId("");
                                 setReplyText("");
                                 setReplySubject(
-                                  `Re: Groutix Enquiry - ${activeMessageLeadLive?.name || activeMessageLead?.name || "Customer"}`
+                                  `Re: ${messageBrand.name} Enquiry - ${activeMessageLeadLive?.name || activeMessageLead?.name || "Customer"}`
                                 );
                               }}
                               className="text-[11px] text-slate-400 hover:text-slate-700 underline font-medium ml-1 cursor-pointer"
@@ -7250,19 +7253,19 @@ export default function CrmDashboardPage() {
                         <div className="bg-slate-100/90 p-3 sm:p-4 rounded-xl border border-slate-200 space-y-2">
                           <div className="flex items-center justify-between text-[10px] text-slate-500 font-bold">
                             <span>TO: {replyToEmail || "Enter a recipient"}</span>
-                            <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">Branded Groutix Template</span>
+                            <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">{messageBrand.name} template</span>
                           </div>
                           <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden text-xs">
                             {/* Logo Header */}
                             <div className="p-4 text-center border-b border-slate-100 bg-white">
-                              <img src={activeMessageLead?.leadBrand === "groutncaulk" ? getLeadBrand(activeMessageLead.leadBrand).logo : siteLogoUrl} alt={getLeadBrand(activeMessageLead?.leadBrand).name} className="h-8 mx-auto object-contain" />
+                              <img src={activeMessageLead?.leadBrand === "groutncaulk" ? messageBrand.logo : siteLogoUrl} alt={messageBrand.name} className="h-8 mx-auto object-contain" />
                             </div>
                             {/* Body */}
                             <div className="p-4 text-slate-700 leading-relaxed min-h-[90px]">
                               {replyText.trim() ? (
                                 <div
                                   dangerouslySetInnerHTML={{
-                                    __html: formatEmailReplyToHtml(replyText),
+                                    __html: formatEmailReplyToHtml(brandCustomerCopy(replyText, activeMessageLead?.leadBrand)),
                                   }}
                                 />
                               ) : (
@@ -7271,12 +7274,12 @@ export default function CrmDashboardPage() {
                             </div>
                             {/* Footer */}
                             <div className="p-3 bg-slate-50 border-t border-slate-200 text-center space-y-1.5">
-                              <div className="font-bold text-[11px] text-[#001f97]">Stay Sealed. Stay Smiling.</div>
+                              <div className="font-bold text-[11px] text-[#001f97]">{messageBrand.name}</div>
                               <div className="text-[10px] text-slate-500">
-                                📞 (03) 7023 8094 &nbsp;•&nbsp; ✉️ info@groutix.com &nbsp;•&nbsp; 🌐 www.groutix.com
+                                {messageBrand.phone} · {messageBrand.email} · {messageBrand.domain}
                               </div>
                               <div className="text-[9px] text-slate-400">
-                                &copy; {new Date().getFullYear()} Groutix. All rights reserved.
+                                &copy; {new Date().getFullYear()} {messageBrand.name}. All rights reserved.
                               </div>
                             </div>
                           </div>
@@ -7518,8 +7521,8 @@ export default function CrmDashboardPage() {
                             {/* Logo Header */}
                             <div className="p-6 text-center bg-white border-b-2 border-slate-100">
                               <img
-                                src={siteLogoUrl || "/new_logo.jpeg"}
-                                alt="Groutix"
+                                src={activeMessageLead?.leadBrand === "groutncaulk" ? messageBrand.logo : siteLogoUrl || messageBrand.logo}
+                                alt={messageBrand.name}
                                 className="h-10 mx-auto object-contain"
                               />
                             </div>
@@ -7539,16 +7542,16 @@ export default function CrmDashboardPage() {
 
                             {/* Branded Contact Footer */}
                             <div className="p-6 bg-slate-50 border-t border-slate-200 text-center space-y-3">
-                              <p className="font-bold text-sm text-[#001f97]">Stay Sealed. Stay Smiling.</p>
+                              <p className="font-bold text-sm text-[#001f97]">{messageBrand.name}</p>
                               <p className="text-[11px] text-slate-500 leading-relaxed max-w-sm mx-auto">
-                                You are receiving this email regarding your Groutix service inquiry. If you have any questions, simply reply directly to this email.
+                                You are receiving this email regarding your {messageBrand.name} service enquiry. Reply to this email if you have questions.
                               </p>
                               <div className="flex items-center justify-center gap-4 text-xs font-semibold text-[#001f97] flex-wrap">
-                                <a href="tel:+61370238094" className="hover:underline">📞 (03) 7023 8094</a>
+                                <a href={`tel:${messageBrand.phoneHref}`} className="hover:underline">{messageBrand.phone}</a>
                                 <span>•</span>
-                                <a href="mailto:info@groutix.com" className="hover:underline">✉️ info@groutix.com</a>
+                                <a href={`mailto:${messageBrand.email}`} className="hover:underline">{messageBrand.email}</a>
                                 <span>•</span>
-                                <a href="https://groutix.com" target="_blank" rel="noreferrer" className="hover:underline">🌐 www.groutix.com</a>
+                                <a href={`https://${messageBrand.domain}`} target="_blank" rel="noreferrer" className="hover:underline">{messageBrand.domain}</a>
                               </div>
                               <div className="pt-2 border-t border-slate-200 text-[10px] text-slate-400">
                                 &copy; {new Date().getFullYear()} Groutix. All rights reserved.
@@ -8602,15 +8605,14 @@ export default function CrmDashboardPage() {
                   {/* 1. Header: Logo & Right Column */}
                   <div className="flex items-start justify-between gap-4 pb-1">
                     <div>
-                      <img src={siteLogoUrl} alt="Groutix" className="h-10 object-contain" />
+                      <img src={groutCaulkInvoice ? invoiceBrand.logo : siteLogoUrl} alt={invoiceBrand.name} className="h-10 object-contain" />
                     </div>
                     <div className="text-right text-[10px] leading-tight text-slate-700 space-y-0.5">
-                      <div>Melbourne</div>
-                      <div>VIC</div>
-                      <div>(03) 7023 8094</div>
-                      <div>info@groutix.com</div>
+                      {groutCaulkInvoice ? <div>{invoiceBrand.address}</div> : <><div>Melbourne</div><div>VIC</div></>}
+                      <div>{invoiceBrand.phone}</div>
+                      <div>{invoiceBrand.email}</div>
                       <div className="pt-2 font-bold text-base text-[#d4af37]">Tax Invoice</div>
-                      <div className="font-bold text-slate-900">ACN: 687 415 005</div>
+                      <div className="font-bold text-slate-900">{invoiceBrand.registration}</div>
                       <div className="pt-1.5 text-slate-900">Invoice # {invoiceNumberForJob(activeInvoiceLead)}</div>
                       <div className="text-slate-600">{new Date().toLocaleDateString("en-AU", { timeZone: "Australia/Sydney", day: "2-digit", month: "short", year: "numeric" })}</div>
                     </div>
@@ -8631,7 +8633,7 @@ export default function CrmDashboardPage() {
                   <div className="space-y-0.5">
                     <div className="text-xs font-bold text-[#e5a910] uppercase tracking-wide">WORK COMPLETED</div>
                     {(() => {
-                      const workText = invoiceDescription || invoiceService || "Full shower epoxy regrouting, deep clean, and perimeter silicone reseal.";
+                      const workText = invoiceDescription || invoiceService || (groutCaulkInvoice ? "Flexi Grout and resealing" : "Full shower epoxy regrouting, deep clean, and perimeter silicone reseal.");
                       const lines = workText.split("\n").filter((l) => l.trim());
                       if (lines.length <= 1) {
                         return <div className="text-[11px] text-slate-700">{workText}</div>;
@@ -8715,10 +8717,10 @@ export default function CrmDashboardPage() {
                     {/* Coral/red payment box with dynamic values */}
                     <div className="border border-red-300 rounded-lg p-2.5 bg-red-50/20 max-w-sm text-[10px] space-y-0.5">
                       <div className="font-black text-[11px] text-slate-900 pb-0.5">PAYMENT INFORMATION</div>
-                      <div className="text-slate-700">• Bank Name: <span className="font-bold text-slate-900">{invoiceBankName || "ANZ"}</span></div>
+                      <div className="text-slate-700">• Bank Name: <span className="font-bold text-slate-900">{invoiceBankName || (groutCaulkInvoice ? "—" : "ANZ")}</span></div>
                       <div className="text-slate-700">• Account Name: <span className="font-bold text-slate-900">{invoiceAccountName || getLeadBrand(activeInvoiceLead?.leadBrand).legalName}</span></div>
                       <div className="text-slate-700">• Account Number: <span className="font-bold text-slate-900">{activeInvoiceLead?.leadBrand === "groutncaulk" ? invoiceAccountNumber : resolveInvoiceAccountNumber(invoiceAccountNumber)}</span></div>
-                      <div className="text-slate-700">• BSB: <span className="font-bold text-slate-900">{invoiceBsb || "013442"}</span></div>
+                      <div className="text-slate-700">• BSB: <span className="font-bold text-slate-900">{invoiceBsb || (groutCaulkInvoice ? "—" : "013442")}</span></div>
                     </div>
                   </div>
 
@@ -8726,15 +8728,15 @@ export default function CrmDashboardPage() {
                   <div className="text-center pt-2 space-y-0.5">
                     <div className="text-xs font-black text-[#1e4e8c] tracking-wide uppercase">TERMS &amp; CONDITIONS</div>
                     <div className="text-[10px] text-slate-600 space-y-0.5">
-                      <div>• Payment is due {invoiceDueDate || "within 7 days of invoice date"}</div>
+                      <div>• Payment is due {invoiceDueDate || (groutCaulkInvoice ? "as agreed with Grout & Caulk" : "within 7 days of invoice date")}</div>
                       <div>• Access our Terms &amp; Conditions</div>
                       <a
-                        href="https://groutix.com/terms-and-conditions/"
+                        href={invoiceBrand.termsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-blue-600 underline font-medium"
                       >
-                        https://groutix.com/terms-and-conditions/
+                        {invoiceBrand.termsUrl}
                       </a>
                     </div>
                   </div>

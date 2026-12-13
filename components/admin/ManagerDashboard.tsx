@@ -490,7 +490,6 @@ export function ManagerDashboard() {
       </div>
 
       {searchQuery.trim() ? <LeadsView /> : <>
-      {(role === "manager" || role === "super_admin" || role === "intake") && <ManagerNotesCard key={username} />}
       {(["groutix", "groutncaulk"] as const).map(brand => {
         const brandName = getLeadBrand(brand).name;
         const brandLeads = scopedLeads.filter(lead => matchesLeadBrand(lead, brand));
@@ -528,6 +527,8 @@ export function ManagerDashboard() {
                 </button>
               </div>
             </div>
+
+            {brand === "groutix" && (role === "manager" || role === "super_admin" || role === "intake") && <ManagerNotesCard key={username} />}
 
             {/* Status Cards Grid (Compact 2-row view without scrolling) */}
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 lg:grid-cols-10 xl:grid-cols-11 gap-1.5 sm:gap-2 pt-1">

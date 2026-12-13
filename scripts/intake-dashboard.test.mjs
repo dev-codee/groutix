@@ -55,7 +55,9 @@ test('Intake renders the exact Manager stage sequence, counts and click filters 
 test('dashboard keeps shared slots and opens the matching brand from every header action', () => {
   const h = harness('intake');
   const manager = harness('manager');
-  assert.ok(h.nodes.findIndex(n => n.type === h.Notes) < h.nodes.indexOf(sections(h)[0]));
+  assert.equal(h.nodes.filter(n => n.type === h.Notes).length, 1);
+  assert.ok(elements(sections(h)[0]).some(n => n.type === h.Notes));
+  assert.ok(!elements(sections(h)[1]).some(n => n.type === h.Notes));
   assert.ok(h.nodes.some(n => n.type === h.Leads));
   const titles = manager.nodes.filter(n => n.type === 'h2').map(n => text(n).trim());
   assert.deepEqual(titles, ['Today at a Glance · Groutix', 'Today at a Glance · Grout & Caulk', 'Available Slots (Working Days)']);

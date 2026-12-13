@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { PaymentReceipt } from "@/lib/paymentReceipt";
+import { getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 
 export function openPaymentReceipt(id: string) {
   window.dispatchEvent(new CustomEvent("groutix-payment-receipt", { detail: id }));
@@ -10,6 +11,8 @@ export function openPaymentReceipt(id: string) {
 export function PaymentReceiptModal() {
   const [id, setId] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
+  const [leadBrand, setLeadBrand] = useState<LeadBrand>();
+  const brand = getLeadBrand(leadBrand);
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -25,7 +28,7 @@ export function PaymentReceiptModal() {
     fetch(`/api/admin/invoice/receipt?id=${encodeURIComponent(id)}`, { signal: controller.signal }).then(async response => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load receipt.");
-      setReceipt(data.receipt); setEmail(data.email || ""); setSent(Boolean(data.sentAt));
+      setReceipt(data.receipt); setLeadBrand(data.leadBrand); setEmail(data.email || ""); setSent(Boolean(data.sentAt));
     }).catch(error => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
   }, [id]);
@@ -48,13 +51,13 @@ export function PaymentReceiptModal() {
       {!receipt && !error && <p className="py-8">Loading receipt…</p>}
       {receipt && <>
         <div className="border border-cyan-800 rounded-xl my-5 p-5 space-y-4">
-          <div className="flex justify-between gap-3 border-b border-amber-500 pb-4"><strong className="text-2xl text-blue-950">GROUTIX</strong><span className="text-teal-800 font-bold">PAYMENT RECEIVED</span></div>
+          <div className="flex justify-between gap-3 border-b border-amber-500 pb-4"><img src={brand.logo} alt={brand.name} className="h-10 w-auto object-contain" /><span className="text-teal-800 font-bold">PAYMENT RECEIVED</span></div>
           <dl className="grid sm:grid-cols-2 gap-4 text-sm">
             {[["Receipt no.", receipt.number], ["Date received", new Date(receipt.receivedAt).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" })], ["Invoice no.", receipt.invoiceNumber], ["Customer", receipt.customerName], ["Service address", receipt.address || "—"]].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="font-semibold break-words">{value}</dd></div>)}
           </dl>
           <div className="bg-cyan-50 rounded-lg p-4"><p className="text-sm font-semibold text-cyan-900">AMOUNT RECEIVED</p><p className="text-3xl font-bold text-slate-900">AUD ${receipt.total.toFixed(2)}</p></div>
           <div className="flex justify-between text-sm"><span>Invoice total: ${receipt.total.toFixed(2)}</span><strong>Balance due: $0.00</strong></div>
-          <p className="text-sm text-slate-600">This receipt confirms full payment to Groutix Pty Ltd. Thank you for choosing Groutix.</p>
+          <p className="text-sm text-slate-600">This receipt confirms full payment to {brand.legalName}. Thank you for choosing {brand.name}.</p>
         </div>
         <p className="text-sm text-slate-600 mb-4">{email ? `Email receipt to ${email}` : "Add a customer email address to send this receipt."}</p>
         {sent && <p role="status" className="text-green-700 mb-3">Receipt emailed successfully.</p>}

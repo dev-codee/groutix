@@ -118,15 +118,18 @@ export default function BookingPage() {
   }
 
   const heading = type === "inspection" ? "Book your FREE inspection" : "Book your job";
+  const brand = getLeadBrand(data?.leadBrand);
 
   return (
     <div className="max-w-lg mx-auto px-4 py-10">
       <div className="flex items-center gap-3 mb-6">
-        <div className="w-11 h-11 rounded-xl bg-[#001f97] text-white flex items-center justify-center font-black text-xl">
-          G
-        </div>
+        {data?.leadBrand === "groutncaulk" ? (
+          <img src={brand.logo} alt={brand.name} className="h-11 w-auto object-contain" />
+        ) : (
+          <div className="w-11 h-11 rounded-xl bg-[#001f97] text-white flex items-center justify-center font-black text-xl">G</div>
+        )}
         <div>
-          <div className="font-black text-lg text-[#001f97] leading-tight">{getLeadBrand(data?.leadBrand).name}</div>
+          <div className="font-black text-lg text-[#001f97] leading-tight">{brand.name}</div>
           <div className="text-xs text-slate-400">Professional Re-Grouting Services</div>
         </div>
       </div>
@@ -283,7 +286,7 @@ export default function BookingPage() {
       </div>
 
       <p className="text-center text-xs text-slate-400 mt-6">
-        Stay Sealed. Stay Smiling. · groutix.com
+        {data?.leadBrand === "groutncaulk" ? <a href={`https://${brand.domain}`} className="underline">{brand.domain}</a> : "Stay Sealed. Stay Smiling. · groutix.com"}
       </p>
     </div>
   );
