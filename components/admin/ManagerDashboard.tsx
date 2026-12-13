@@ -7,7 +7,9 @@ import { savedLeadBookingMinutes } from "@/lib/bookingDuration";
 
 import { useState, useMemo, useCallback } from "react";
 import {
-  CalendarDays, Search, Wrench, Briefcase, Mail, Plus, CheckCircle2, ArrowRight, ShieldCheck, Camera, ClipboardList, ChevronRight, Truck, ChevronLeft, Phone, Inbox, ShieldAlert, UserPlus, PieChart, XCircle, Bell, HelpCircle, ChevronDown, Check, Menu, Eye
+  CalendarDays, Search, Wrench, Briefcase, Mail, Plus, CheckCircle2, ArrowRight, ShieldCheck, Camera,
+  ClipboardList, ChevronRight, Truck, ChevronLeft, Phone, Inbox, ShieldAlert, UserPlus, PieChart,
+  XCircle, Bell, HelpCircle, ChevronDown, Menu, Eye,
 } from "lucide-react";
 import { ManagerNotesCard } from "@/components/admin/ManagerNotesCard";
 import { LeadsView } from "@/components/admin/views/LeadsView";
@@ -15,8 +17,7 @@ import { useAdminPageCtx } from "@/components/admin/AdminPageContext";
 import { formatApptDate, formatApptTime } from "@/lib/scheduling";
 import { dayHours, formatHHmm, toMinutes, WEEKDAY_NAMES } from "@/lib/bookingRules";
 import { useBookingRules } from "@/lib/useBookingRules";
-import { getLeadBrand, matchesLeadBrand, type LeadBrand } from "@/lib/leadBrand";
-import type { Lead } from "@/components/admin/types";
+import { getLeadBrand, matchesLeadBrand } from "@/lib/leadBrand";
 
 declare global {
   interface Window {
@@ -490,18 +491,16 @@ export function ManagerDashboard() {
 
       {searchQuery.trim() ? <LeadsView /> : <>
       {(role === "manager" || role === "super_admin" || role === "intake") && <ManagerNotesCard key={username} />}
-      {(["groutix", "groutncaulk"] as const satisfies readonly LeadBrand[]).map(brand => {
+      {(["groutix", "groutncaulk"] as const).map(brand => {
         const brandName = getLeadBrand(brand).name;
         const brandLeads = scopedLeads.filter(lead => matchesLeadBrand(lead, brand));
         return (
           <section key={brand} aria-label={`Today at a Glance – ${brandName}`} className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5 space-y-4">
             {/* Top Header Row */}
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-xl sm:text-2xl font-black text-[#0B1E68] tracking-tight">
-                  Today at a Glance <span className="text-slate-500">· {brandName}</span>
-                </h2>
-              </div>
+              <h2 className="text-xl sm:text-2xl font-black text-[#0B1E68] tracking-tight">
+                Today at a Glance <span className="text-slate-500">· {brandName}</span>
+              </h2>
 
               <div className="flex items-center gap-2 flex-wrap">
                 <button
@@ -522,7 +521,7 @@ export function ManagerDashboard() {
 
                 <button
                   type="button"
-                  onClick={openInbox}
+                  onClick={() => openInbox(brand)}
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1E1B4B] hover:bg-indigo-950 text-white text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
                 >
                   <Mail className="w-3.5 h-3.5 text-blue-300" /> Open Inbox
@@ -536,23 +535,23 @@ export function ManagerDashboard() {
                 const statusFilter = c.statuses.join("|");
                 const count = statusFilter ? brandLeads.filter(lead => matchesQuoteStatusFilter(lead, statusFilter)).length : brandLeads.length;
                 return (
-                <button
-                  key={c.label}
-                  type="button"
-                  onClick={() => openLeadsFiltered(c.statuses, brand)}
-                  className={`flex flex-col items-center justify-between p-1.5 sm:p-2 rounded-xl border ${c.cardBg} transition-all hover:scale-[1.03] hover:shadow-xs cursor-pointer text-center group/card min-w-0 w-full min-h-[62px] shadow-2xs`}
-                  title={`${c.label}: ${count} leads (click to view)`}
-                >
-                  <div className={`p-1 rounded-md ${c.iconBg} mb-0.5 shrink-0 transition-transform group-hover/card:scale-110 [&>svg]:w-3.5 [&>svg]:h-3.5`}>
-                    {c.icon}
-                  </div>
-                  <span className="text-[10px] font-bold leading-tight truncate w-full px-0.5 text-slate-700" title={c.label}>
-                    {c.label}
-                  </span>
-                  <span className={`text-base font-black tabular-nums leading-none mt-0.5 ${c.countColor}`}>
-                    {count}
-                  </span>
-                </button>
+                  <button
+                    key={c.label}
+                    type="button"
+                    onClick={() => openLeadsFiltered(c.statuses, brand)}
+                    className={`flex flex-col items-center justify-between p-1.5 sm:p-2 rounded-xl border ${c.cardBg} transition-all hover:scale-[1.03] hover:shadow-xs cursor-pointer text-center group/card min-w-0 w-full min-h-[62px] shadow-2xs`}
+                    title={`${c.label}: ${count} leads (click to view)`}
+                  >
+                    <div className={`p-1 rounded-md ${c.iconBg} mb-0.5 shrink-0 transition-transform group-hover/card:scale-110 [&>svg]:w-3.5 [&>svg]:h-3.5`}>
+                      {c.icon}
+                    </div>
+                    <span className={`text-[10px] font-bold leading-tight truncate w-full px-0.5 ${c.label === "Completed" ? "text-white" : "text-slate-700"}`} title={c.label}>
+                      {c.label}
+                    </span>
+                    <span className={`text-base font-black tabular-nums leading-none mt-0.5 ${c.countColor}`}>
+                      {count}
+                    </span>
+                  </button>
                 );
               })}
             </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { getLeadBrand } from "@/lib/leadBrand";
+
 import { isProgressStatus } from "@/lib/adminHelpers";
 
 import { BookingTimingEditor } from "@/components/admin/BookingTimingEditor";
@@ -123,6 +125,7 @@ export function LeadEditModal({
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h2 className="text-lg font-black text-slate-900">
             {editingLead?.id ? "Edit Customer Lead" : "Add New Customer Lead"}
+            {editingLead?.leadBrand && <span className="ml-2 text-sm font-semibold text-slate-500">{getLeadBrand(editingLead.leadBrand).name}</span>}
           </h2>
           <button
             disabled={saving}

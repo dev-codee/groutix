@@ -4874,7 +4874,7 @@ export default function CrmDashboardPage() {
               </div>
             )}
             {currentView === "leads" && <LeadsView />}
-            {currentView === "inbox" && <InboxView leadBrand={leadBrandFilter} />}
+            {currentView === "inbox" && <InboxView key={leadBrandFilter ?? "all"} leadBrand={leadBrandFilter} />}
 
             {/* =========================================================================
               VIEW: QUOTES
@@ -4901,12 +4901,13 @@ export default function CrmDashboardPage() {
              ========================================================================= */}
             {currentView === "dispatch" && (
               <DispatchView
+                key={leadBrandFilter ?? "all"}
                 leadBrand={leadBrandFilter}
-                initialTab={dispatchInitialTab}
-                initialTechFilter={dispatchInitialTechFilter}
-                initialDate={dispatchInitialDate}
-                initialLeadId={dispatchInitialLeadId}
-                initialAction={dispatchInitialAction}
+                initialTab={leadBrandFilter ? "all" : dispatchInitialTab}
+                initialTechFilter={leadBrandFilter ? "all" : dispatchInitialTechFilter}
+                initialDate={leadBrandFilter ? undefined : dispatchInitialDate}
+                initialLeadId={leadBrandFilter ? undefined : dispatchInitialLeadId}
+                initialAction={leadBrandFilter ? undefined : dispatchInitialAction}
                 onOpenLead={(id: string) => {
                   const lead = leads.find((l) => l.id === id);
                   if (lead) {
