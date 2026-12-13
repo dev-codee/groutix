@@ -1,7 +1,17 @@
 import Image from "next/image";
+import { GROUT_CAULK_CURING_NOTICE, type LeadBrand } from "@/lib/leadBrand";
 
 /** Compact notice shared by the staff preview and customer quotation. */
-export function QuoteCuringNotice() {
+export function QuoteCuringNotice({ leadBrand }: { leadBrand?: LeadBrand }) {
+  if (leadBrand === "groutncaulk") {
+    return (
+      <div className="my-2 max-w-[480px] break-inside-avoid rounded-lg border border-[#103D3A] px-3 py-2 text-sm text-slate-800">
+        <p className="font-bold text-[#103D3A]">Curing time</p>
+        {GROUT_CAULK_CURING_NOTICE.map(line => <p key={line}>{line}</p>)}
+      </div>
+    );
+  }
+
   return (
     <div className="relative my-2 w-full max-w-[480px] break-inside-avoid">
       <Image

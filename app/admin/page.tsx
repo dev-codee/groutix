@@ -236,8 +236,7 @@ type DashboardView =
 export default function CrmDashboardPage() {
   const { business } = useSiteContent();
   const basePath = useAdminBasePath();
-  const { workspaceName, otherWorkspaceUrl } = useAdminWorkspace();
-  const otherWorkspaceName = workspaceName === "Groutix" ? "Grout & Caulk" : "Groutix";
+  const { workspaceName } = useAdminWorkspace();
   const realRole = useAdminRole();
   const username = useAdminUsername();
   const router = useRouter();
@@ -4552,11 +4551,6 @@ export default function CrmDashboardPage() {
                 <div className="text-[11px] font-medium text-slate-400">CRM &amp; Operations</div>
               </div>
             </div>
-            {otherWorkspaceUrl && (
-              <a href={otherWorkspaceUrl} className="block mt-3 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                Open {otherWorkspaceName} CRM
-              </a>
-            )}
 
             {/* Desktop Nav Links */}
             {renderNavLinks()}
@@ -4592,11 +4586,6 @@ export default function CrmDashboardPage() {
                     <X className="w-5 h-5" />
                   </button>
                 </div>
-                {otherWorkspaceUrl && (
-                  <a href={otherWorkspaceUrl} className="block mt-3 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                    Open {otherWorkspaceName} CRM
-                  </a>
-                )}
 
                 {/* Mobile Nav Links */}
                 {renderNavLinks(() => setMobileNavOpen(false))}
@@ -6117,7 +6106,7 @@ export default function CrmDashboardPage() {
                       </tbody>
                     </table>
 
-                    {!isTechnician && <QuoteCuringNotice />}
+                    {!isTechnician && <QuoteCuringNotice leadBrand={activeQuoteLead?.leadBrand} />}
 
                     {/* 5. Totals with Round Figure Final Price */}
                     {!isTechnician && (

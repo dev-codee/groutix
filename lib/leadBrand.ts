@@ -31,11 +31,16 @@ export const leadBrands = {
     email: "info@groutncaulk.com",
     domain: "groutncaulk.com",
     address: "33 MacKenzie St, Melbourne VIC 3000",
-    logo: "/grout-and-caulk-logo.jpg",
+    logo: "/grout-and-caulk-wordmark.png",
     termsUrl: "https://groutncaulk.com/terms",
     filePrefix: "Grout_and_Caulk",
   },
 } as const;
+
+export const GROUT_CAULK_CURING_NOTICE = [
+  "Use the work area after 24 hours for silicone and 4 days for Flexi Grout or injection resin.",
+  "Avoid water and foot traffic on repaired tiles for 4 days.",
+] as const;
 
 export function getLeadBrand(brand?: LeadBrand) {
   return leadBrands[brand === "groutncaulk" ? brand : "groutix"];

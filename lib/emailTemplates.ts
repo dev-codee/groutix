@@ -725,7 +725,9 @@ export function renderEmailHtml(
 ): { subject: string; body: string; html: string } {
   const rendered = renderEmailTemplate(template, lead);
   const formattedHtml = formatEmailContentToHtml(rendered.body);
-  const fullHtml = buildBrandedEmailHtml(formattedHtml, logoUrl || "/new_logo.jpeg");
+  const leadBrand = lead?.leadBrand;
+  const logo = leadBrand === "groutncaulk" ? getLeadBrand(leadBrand).logo : logoUrl;
+  const fullHtml = brandCustomerCopy(buildBrandedEmailHtml(formattedHtml, logo), leadBrand, true);
   return {
     subject: rendered.subject,
     body: rendered.body,

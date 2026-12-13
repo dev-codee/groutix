@@ -161,11 +161,11 @@ export async function sendEmail(args: SendEmailArgs): Promise<void> {
 
   if (groutCaulk && !cleanedHtml.includes(brand.logo)) {
     const logoUrl = await getEmailLogoUrl(args.leadBrand);
-    if (cleanedHtml.includes("/new_logo.jpeg")) {
-      cleanedHtml = cleanedHtml.replace(/https?:\/\/[^"\s<>]+\/new_logo\.jpeg(?:\?[^"\s<>]*)?/g, logoUrl);
-    } else {
-      cleanedHtml = wrapEmailHtml(cleanedHtml, undefined, logoUrl);
-    }
+    const updatedHtml = cleanedHtml.replace(
+      /(\bsrc=["'])(?:https?:\/\/[^/"'\s<>]+)?\/(?:new_logo\.jpeg|site_logo\.(?:jpe?g|png)|grout-and-caulk-logo\.(?:jpe?g|webp))(?:\?[^"']*)?(?=["'])/gi,
+      `$1${logoUrl}`,
+    );
+    cleanedHtml = updatedHtml === cleanedHtml ? wrapEmailHtml(cleanedHtml, undefined, logoUrl) : updatedHtml;
   }
 
   const mailOptions: nodemailer.SendMailOptions = {

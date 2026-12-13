@@ -421,7 +421,7 @@ export default function QuoteSignPage({ params }: { params: Promise<{ id: string
 
               <QuoteScopeDetails jobDescription={quote.jobDescription} items={quote.items} />
 
-              <QuoteCuringNotice />
+              <QuoteCuringNotice leadBrand={quote.leadBrand} />
 
               {/* Itemized Pricing Table */}
               <div className="space-y-2">

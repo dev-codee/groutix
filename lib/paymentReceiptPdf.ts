@@ -26,7 +26,8 @@ export async function buildPaymentReceiptPdf(receipt: PaymentReceipt, leadBrand?
   };
   page.drawRectangle({ x: 22, y: 22, width: 551, height: 798, borderColor: navy, borderWidth: 1 });
   try {
-    const logo = await doc.embedJpg(await fs.readFile(path.join(process.cwd(), "public", brand.logo.slice(1))));
+    const logoBytes = await fs.readFile(path.join(process.cwd(), "public", brand.logo.slice(1)));
+    const logo = brand.logo.endsWith(".png") ? await doc.embedPng(logoBytes) : await doc.embedJpg(logoBytes);
     const dims = logo.scaleToFit(245, 90);
     page.drawImage(logo, { x: 43, y: 715, ...dims });
   } catch { text(brand.name, 43, 750, 30, true); }

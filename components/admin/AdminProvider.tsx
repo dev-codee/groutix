@@ -11,7 +11,6 @@ type AdminContextValue = {
   role: Role;
   username: string;
   workspaceName: string;
-  otherWorkspaceUrl?: string;
 };
 
 const AdminContext = createContext<AdminContextValue>({
@@ -26,18 +25,16 @@ export function AdminProvider({
   role,
   username,
   workspaceName,
-  otherWorkspaceUrl,
   children,
 }: {
   basePath: string;
   role: Role;
   username: string;
   workspaceName: string;
-  otherWorkspaceUrl?: string;
   children: React.ReactNode;
 }) {
   return (
-    <AdminContext.Provider value={{ basePath, role, username, workspaceName, otherWorkspaceUrl }}>
+    <AdminContext.Provider value={{ basePath, role, username, workspaceName }}>
       {children}
     </AdminContext.Provider>
   );
@@ -56,6 +53,6 @@ export function useAdminUsername(): string {
 }
 
 export function useAdminWorkspace() {
-  const { workspaceName, otherWorkspaceUrl } = useContext(AdminContext);
-  return { workspaceName, otherWorkspaceUrl };
+  const { workspaceName } = useContext(AdminContext);
+  return { workspaceName };
 }

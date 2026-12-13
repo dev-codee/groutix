@@ -8,6 +8,7 @@ function elements(node) {
 }
 function harness(role) {
   const filters = [], added = [], inboxes = [], views = [];
+  let slotsExpanded = true;
   const Notes = () => null, Leads = () => null;
   const ctx = {
     role, username: 'staff', scopedLeads: [
@@ -23,12 +24,16 @@ function harness(role) {
     setCurrentView: (view, options) => views.push([view, options?.brand]),
   };
   const { ManagerDashboard } = loadTs('components/admin/ManagerDashboard.tsx', {
-    react: { useState: value => [value, () => {}], useRef: current => ({ current }), useMemo: fn => fn(), useCallback: fn => fn, useEffect: () => {} },
+    react: {
+      useState: value => value === true ? [slotsExpanded, update => { slotsExpanded = update(slotsExpanded); }] : [value, () => {}],
+      useRef: current => ({ current }), useMemo: fn => fn(), useCallback: fn => fn, useEffect: () => {},
+    },
     '@/components/admin/AdminPageContext': { useAdminPageCtx: () => ctx },
     '@/components/admin/ManagerNotesCard': { ManagerNotesCard: Notes },
     '@/components/admin/views/LeadsView': { LeadsView: Leads },
   });
-  return { nodes: elements(ManagerDashboard()), filters, added, inboxes, views, Notes, Leads };
+  const render = () => elements(ManagerDashboard());
+  return { nodes: render(), render, filters, added, inboxes, views, Notes, Leads };
 }
 const sections = h => h.nodes.filter(n => n.type === 'section' && n.props['aria-label']?.startsWith('Today at a Glance'));
 const cards = section => elements(section).filter(n => n.type === 'button' && /leads \(click to view\)$/.test(n.props.title || ''));
@@ -71,6 +76,32 @@ test('dashboard keeps shared slots and opens the matching brand from every heade
   assert.deepEqual(manager.added, ['groutix', 'groutncaulk']);
   assert.deepEqual(manager.inboxes, ['groutix', 'groutncaulk']);
   assert.deepEqual(manager.views, [['dispatch', 'groutix'], ['dispatch', 'groutncaulk']]);
+});
+test('the dashboard starts with Today at a Glance and can hide and reopen the shared slot details', () => {
+  const manager = harness('manager');
+  const firstContent = manager.nodes.slice(1).find(node => typeof node.type === 'string');
+  assert.match(firstContent.props['aria-label'], /^Today at a Glance.*Groutix$/);
+  const readSlots = nodes => {
+    const section = nodes.find(node => node.props['aria-labelledby'] === 'available-slots-title');
+    const children = elements(section);
+    return {
+      toggle: children.find(node => node.props['aria-controls']?.includes('available-slots-content')),
+      filters: children.find(node => node.props.id === 'available-slots-filters'),
+      content: children.find(node => node.props.id === 'available-slots-content'),
+    };
+  };
+  const initial = readSlots(manager.nodes);
+  assert.equal(initial.toggle.props['aria-expanded'], true);
+  assert.equal(initial.content.props.hidden, false);
+  initial.toggle.props.onClick();
+  const collapsed = readSlots(manager.render());
+  assert.equal(collapsed.toggle.props['aria-expanded'], false);
+  assert.equal(collapsed.filters.props.className, 'hidden');
+  assert.equal(collapsed.content.props.hidden, true);
+  collapsed.toggle.props.onClick();
+  const reopened = readSlots(manager.render());
+  assert.equal(reopened.toggle.props['aria-expanded'], true);
+  assert.equal(reopened.content.props.hidden, false);
 });
 test('Intake can access the requested screens and personal notes while administration stays restricted', () => {
   const { canView, canAccessApi } = loadTs('lib/roles.ts');

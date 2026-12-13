@@ -86,7 +86,7 @@ test("editing a Grout & Caulk item does not change the Groutix library", async (
 
 test("Grout & Caulk communications omit Groutix EFT details and preserve signed portal links", () => {
   const { prepareCustomerSms } = loadTs("lib/smsMessage.ts");
-  const { renderEmailTemplate, EMAIL_TEMPLATES } = loadTs("lib/emailTemplates.ts");
+  const { renderEmailTemplate, renderEmailHtml, EMAIL_TEMPLATES } = loadTs("lib/emailTemplates.ts");
   const link = "https://groutix.com/q/quote-ref?t=test-token";
   const message = prepareCustomerSms("Groutix: Your quote is ready: " + link, {}, "groutncaulk");
   assert.match(message, /^Grout & Caulk:/);
@@ -97,11 +97,14 @@ test("Grout & Caulk communications omit Groutix EFT details and preserve signed 
   assert.match(caulk.body, /use the payment details on your Grout & Caulk invoice/);
   assert.doesNotMatch(caulk.body, /063-000|Commonwealth Bank|Groutix/i);
   assert.match(renderEmailTemplate(payment, {}).body, /063-000/);
+  const preview = renderEmailHtml(payment, { leadBrand: "groutncaulk" }, "/new_logo.jpeg");
+  assert.match(preview.html, /src="\/grout-and-caulk-wordmark\.png"/);
+  assert.doesNotMatch(preview.html, /new_logo\.jpeg|groutix/i);
 });
 
 test("Grout & Caulk quote, invoice and receipt use the correct logo, contacts and payment defaults", async () => {
   const drawn = [];
-  let images = 0;
+  const images = [];
   const record = async () => {
     const doc = await pdf.PDFDocument.create();
     const addPage = doc.addPage.bind(doc);
@@ -111,7 +114,7 @@ test("Grout & Caulk quote, invoice and receipt use the correct logo, contacts an
       const drawImage = page.drawImage.bind(page);
       const drawLine = page.drawLine.bind(page);
       page.drawText = (text, options) => { drawn.push(text); return draw(text, options); };
-      page.drawImage = (image, options) => { images++; return drawImage(image, options); };
+      page.drawImage = (image, options) => { images.push([image.width, image.height]); return drawImage(image, options); };
       page.drawLine = options => drawLine({ ...options, start: { ...options.start }, end: { ...options.end } });
       return page;
     };
@@ -122,7 +125,7 @@ test("Grout & Caulk quote, invoice and receipt use the correct logo, contacts an
     "./settings": {
       getSiteSettings: async () => { throw new Error("Expected brand-specific logo lookup"); },
       getLogoFilePath: settings => "public/" + settings.logoFile,
-      isLogoPng: () => false,
+      isLogoPng: settings => settings.logoFile.endsWith(".png"),
     },
   };
   const { buildQuotePdfBase64 } = loadTs("lib/quotePdf.ts", overrides, { Uint8Array });
@@ -135,13 +138,19 @@ test("Grout & Caulk quote, invoice and receipt use the correct logo, contacts an
     items: [{ service: "Silicone replacement", price: 110 }], subtotal: 100, gst: 10, total: 110,
   };
   await buildQuotePdfBase64(details);
+  assert.ok(images.length > 0);
+  const quoteImages = images.length;
   await buildQuotePdfBase64({ ...details, docType: "invoice" });
+  assert.equal(images.length, quoteImages + 1);
   await buildPaymentReceiptPdf({
     number: "RECEIPT-1", receivedAt: "2026-12-13T12:00:00Z", invoiceNumber: "TEST-1",
     customerName: "Test Customer", address: "10 Test Road", total: 110,
   }, leadBrand);
   const text = drawn.join("\n");
-  assert.ok(images >= 3);
+  assert.equal(images.length, quoteImages + 2);
+  assert.ok(images.every(([width, height]) => width === 585 && height === 132));
+  assert.match(text, /Curing time[\s\S]*4 days for Flexi Grout/);
+  assert.doesNotMatch(text, /Epoxy Grout|Polymer Grout/i);
   assert.match(text, /ABN: 52 687 415 005/);
   assert.match(text, /https:\/\/groutncaulk\.com\/terms/);
   assert.doesNotMatch(text, /groutix|8094|013442|669909988/i);

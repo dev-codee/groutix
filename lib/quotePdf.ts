@@ -1,4 +1,4 @@
-import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
+import { brandCustomerCopy, getLeadBrand, GROUT_CAULK_CURING_NOTICE, type LeadBrand } from "@/lib/leadBrand";
 import { flexiGroutItem, flexiGroutText } from "@/lib/flexiGrout";
 import { invoiceAccountNumber } from "./invoicePayment";
 // Server-side quotation PDF builder (pdf-lib — pure JS, safe on serverless).
@@ -505,7 +505,19 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
   }
 
   // Keep the curing notice compact and together beneath the quotation's scope.
-  if (!input.docType || input.docType === "quote") {
+  const isQuote = !input.docType || input.docType === "quote";
+  if (isQuote && groutCaulk) {
+    const height = 56;
+    ensureQuoteRoom(height + 12);
+    y -= 6;
+    const teal = rgb(0.063, 0.239, 0.227);
+    page1.drawRectangle({ x: MARGIN, y: y - height, width: contentW, height, borderWidth: 0.75, borderColor: teal });
+    page1.drawText("Curing time", { x: MARGIN + 12, y: y - 17, size: 10, font: bold, color: teal });
+    GROUT_CAULK_CURING_NOTICE.forEach((line, index) => {
+      page1.drawText(line, { x: MARGIN + 12, y: y - 32 - index * 12, size: 9, font, color: INK });
+    });
+    y -= height + 6;
+  } else if (isQuote) {
     const notice = await doc.embedJpg(fs.readFileSync(path.join(process.cwd(), "public/groutix-curing-time.jpeg")));
     const width = Math.min(360, contentW);
     const height = width * notice.height / notice.width;
