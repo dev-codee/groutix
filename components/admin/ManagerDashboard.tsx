@@ -7,9 +7,9 @@ import { savedLeadBookingMinutes } from "@/lib/bookingDuration";
 
 import { useState, useMemo, useCallback } from "react";
 import {
-  CalendarDays, Search, Wrench, Briefcase, Mail, Plus, CheckCircle2, ArrowRight, ShieldCheck, Camera,
+  CalendarDays, Wrench, Briefcase, Mail, Plus, CheckCircle2, ArrowRight, ShieldCheck, Camera,
   ClipboardList, ChevronRight, Truck, ChevronLeft, Phone, Inbox, ShieldAlert, UserPlus, PieChart,
-  XCircle, Bell, HelpCircle, ChevronDown, Menu, Eye,
+  XCircle, ChevronDown, Eye,
 } from "lucide-react";
 import { ManagerNotesCard } from "@/components/admin/ManagerNotesCard";
 import { LeadsView } from "@/components/admin/views/LeadsView";
@@ -30,7 +30,6 @@ export function ManagerDashboard() {
     role,
     scopedLeads,
     assignableTechnicians,
-    unreadReplyCount,
     setCurrentView,
     openLeadsFiltered,
     openDispatch,
@@ -41,11 +40,11 @@ export function ManagerDashboard() {
     inspectionStaff = [],
     isTechnicianName,
     globalSearch: searchQuery,
-    setGlobalSearch: setSearchQuery,
   } = useAdminPageCtx();
 
   const [rosterWeekOffset, setRosterWeekOffset] = useState(0);
   const [rosterRoleFilter, setRosterRoleFilter] = useState<"all" | "inspectors" | "technicians">("all");
+  const [slotsExpanded, setSlotsExpanded] = useState(true);
 
   const bookingRules = staffBookingRules(useBookingRules());
   const _now = useMemo(() => new Date(), []);
@@ -65,9 +64,6 @@ export function ManagerDashboard() {
     const [d, m, y] = dayKey.split("/");
     return y && m && d ? `${y}-${m}-${d}` : "";
   };
-  const fmtScheduleDate = (d: Date) =>
-    d.toLocaleDateString("en-AU", { timeZone: "Australia/Sydney", weekday: "short", day: "numeric", month: "short", year: "numeric" });
-  
   const rosterDays = useMemo(() => {
     const list = [];
     let step = 0;
@@ -427,68 +423,6 @@ export function ManagerDashboard() {
 
   return (
     <div className="-mt-2 sm:-mt-4 space-y-4">
-      {/* 1. Dynamic Header Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        {/* Left: Search input */}
-        <div className="flex items-center gap-3 flex-1 min-w-[280px]">
-          <button type="button" className="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 cursor-pointer">
-            <Menu className="w-5 h-5" />
-          </button>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (searchQuery.trim()) {
-                setSearchQuery(searchQuery.trim());
-                setCurrentView("leads");
-              }
-            }}
-            className="relative flex-1 max-w-xl"
-          >
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search job #, name, phone, email, service..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50/90 border border-slate-200/90 rounded-xl focus:outline-hidden focus:border-blue-500 focus:bg-white transition-all text-slate-800 placeholder-slate-400"
-            />
-          </form>
-        </div>
-
-        {/* Right: Live Date selector, notification, help & user info */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white text-xs font-semibold text-slate-700 shadow-2xs cursor-pointer hover:bg-slate-50">
-            <CalendarDays className="w-4 h-4 text-blue-600" />
-            <span>{fmtScheduleDate(_now)}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-          </div>
-
-          <button type="button" onClick={() => openInbox()} className="relative p-2 text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-100 cursor-pointer transition-colors" title="Open Inbox">
-            <Bell className="w-4 h-4" />
-            {unreadReplyCount > 0 && (
-              <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
-                {unreadReplyCount}
-              </span>
-            )}
-          </button>
-
-          <button type="button" className="p-2 text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-100 cursor-pointer transition-colors" title="Help">
-            <HelpCircle className="w-4 h-4" />
-          </button>
-
-          <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
-            <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shadow-xs">
-              {(username || "Manager")[0].toUpperCase()}
-            </div>
-            <div className="hidden sm:block text-left">
-              <div className="text-xs font-bold text-slate-900 leading-tight">{username || "Manager"}</div>
-              <div className="text-[10px] text-slate-400 font-medium leading-tight capitalize">{role || "Administrator"}</div>
-            </div>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-          </div>
-        </div>
-      </div>
-
       {searchQuery.trim() ? <LeadsView /> : <>
       {(["groutix", "groutncaulk"] as const).map(brand => {
         const brandName = getLeadBrand(brand).name;
@@ -561,22 +495,26 @@ export function ManagerDashboard() {
       })}
 
       {role === "intake" ? <LeadsView /> : <>
-      {/* 4. Dynamic Available Slots (Next 7 Days) Schedule Grid */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5 space-y-4">
-        {/* Header with Title, Role Filters, Legend & Date Navigator */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+      <section aria-labelledby="available-slots-title" className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="available-slots-title" className="text-base font-black text-slate-900 tracking-tight">
+            Available Slots (Working Days)
+          </h2>
+          <button
+            type="button"
+            aria-expanded={slotsExpanded}
+            aria-controls="available-slots-filters available-slots-content"
+            onClick={() => setSlotsExpanded(expanded => !expanded)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            {slotsExpanded ? "Hide Available Slots" : "Show Available Slots"}
+            <ChevronDown className={`h-3.5 w-3.5 ${slotsExpanded ? "rotate-180" : ""}`} aria-hidden="true" />
+          </button>
+        </div>
+        <div id="available-slots-filters" className={slotsExpanded ? "flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-3" : "hidden"}>
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div>
-              <h2 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
-                Available Slots (Working Days)
-              </h2>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Technician &amp; inspector work availability and booking status at a glance (Mon–Sat).
-              </p>
-            </div>
-
             {/* Quick Role Filter Pills */}
-            <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/60 self-start sm:self-auto sm:ml-2">
+            <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/60 self-start sm:self-auto">
               <button
                 type="button"
                 onClick={() => setRosterRoleFilter("all")}
@@ -654,7 +592,7 @@ export function ManagerDashboard() {
         </div>
 
         {/* Dynamic Available Slots Table Grid (Matching Image 2 Compact Hourly Design) */}
-        <div className="overflow-x-auto">
+        <div id="available-slots-content" hidden={!slotsExpanded} className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse min-w-[760px]">
             <thead>
               <tr className="border-b border-slate-200 text-slate-600 font-bold bg-slate-50/50">
@@ -757,7 +695,7 @@ export function ManagerDashboard() {
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
       {/* 5. Dynamic Footer */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-2 px-1 text-xs text-slate-400 font-medium">
