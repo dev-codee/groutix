@@ -105,7 +105,7 @@ test('quote builder replaces only on request, handles real API success, and reta
   const requests = [];
   const feedback = [];
   const context = {
-    quoteItems: items, templateSaveInFlight: { current: false }, quoteSaveSession: { current: 1 },
+    quoteItems: items, activeQuoteLead: null, templateSaveInFlight: { current: false }, quoteSaveSession: { current: 1 },
     window: { confirm: () => confirmed, dispatchEvent() {} }, CustomEvent: class {},
     setSavingTemplateIndex() {}, setTemplateSaveFeedback: value => feedback.push(value),
     setQuoteItems: update => { items = typeof update === 'function' ? update(items) : update; },

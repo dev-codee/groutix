@@ -319,6 +319,7 @@ export async function POST(req: NextRequest) {
   // 1) Save to DB immediately so we never lose a lead.
   const nowIso = new Date().toISOString();
   const submissionId = await recordSubmission({
+    leadBrand: "groutix",
     type: "quote",
     customerType,
     agency: agency || undefined,

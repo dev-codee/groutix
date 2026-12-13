@@ -1,5 +1,6 @@
 "use client";
 
+import { getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 import { useEffect, useRef, useState, use } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
@@ -69,7 +70,7 @@ type PageState = {
   photos: Photo[];
 };
 
-type Customer = { name: string; email: string; address: string; service: string; areas: string };
+type Customer = { leadBrand?: LeadBrand; name: string; email: string; address: string; service: string; areas: string };
 
 const CLOUD_NAME = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || "hsg6orfs";
 const UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET || "groutix";
@@ -336,6 +337,7 @@ export default function ChecklistPage({ params }: { params: Promise<{ id: string
   const [loading, setLoading] = useState(Boolean(id && token));
   const [error, setError] = useState<string | null>(id && token ? null : "This quote request link is missing or invalid.");
   const [customer, setCustomer] = useState<Customer | null>(null);
+  const brand = getLeadBrand(customer?.leadBrand);
   const [form, setForm] = useState<ChecklistForm>(DEFAULT_CHECKLIST_FORM);
   const [pages, setPages] = useState<PageState[]>([blankPage()]);
   const [timeframe, setTimeframe] = useState("");
@@ -410,10 +412,10 @@ export default function ChecklistPage({ params }: { params: Promise<{ id: string
     finally { setSubmitting(false); }
   }
   if (loading) return <div className="min-h-screen flex items-center justify-center text-slate-600">Loading your quote request…</div>;
-  if (error) return <div className="min-h-screen flex items-center justify-center p-4"><div className={`${card} max-w-md text-center`}><AlertCircle className="w-9 h-9 text-rose-600 mx-auto"/><h1 className="text-xl font-bold">Quote request notice</h1><p>{error}</p><a className="text-[#001f97] font-semibold" href="tel:+61370238094">Call (03) 7023 8094</a></div></div>;
+  if (error) return <div className="min-h-screen flex items-center justify-center p-4"><div className={`${card} max-w-md text-center`}><AlertCircle className="w-9 h-9 text-rose-600 mx-auto"/><h1 className="text-xl font-bold">Quote request notice</h1><p>{error}</p><a className="text-[#001f97] font-semibold" href={"tel:" + brand.phoneHref}>Call {brand.phone}</a></div></div>;
   if (done) return <div className="min-h-screen flex items-center justify-center p-4"><div className={`${card} max-w-lg text-center`}><CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto"/><h1 className="text-2xl font-black">Thank you!</h1><p className="text-sm text-slate-600">Your quote request has been received. Our team will review the details and photos, then contact you about a preliminary quote or next steps.</p><p className="font-bold text-[#001f97]">Stay Sealed. Stay Smiling.</p></div></div>;
   return <div className="min-h-screen py-8 px-4 sm:px-6"><div className="max-w-3xl mx-auto space-y-6">
-    <header className="flex items-center justify-between bg-white rounded-2xl p-5 border border-slate-200"><Image src="/new_logo.jpeg" alt="Groutix" width={150} height={44} className="h-11 w-auto object-contain"/><a href="tel:+61370238094" className="text-sm font-bold text-[#001f97] inline-flex gap-1.5 items-center"><Phone className="w-4 h-4"/>(03) 7023 8094</a></header>
+    <header className="flex items-center justify-between bg-white rounded-2xl p-5 border border-slate-200"><Image src={brand.logo} alt={brand.name} width={150} height={44} className="h-11 w-auto object-contain"/><a href={"tel:" + brand.phoneHref} className="text-sm font-bold text-[#001f97] inline-flex gap-1.5 items-center"><Phone className="w-4 h-4"/>{brand.phone}</a></header>
     <div className={card}><p className="text-xs font-bold uppercase tracking-wide text-[#001f97]">{form.title}</p><h1 className="text-2xl font-black text-slate-900">Let’s restore your space.</h1><p className="text-sm text-slate-600">{customer?.name ? `Hi ${customer.name.split(" ")[0]}, ` : ""}{form.intro} Allow about 3–5 minutes per area. Choose “Not sure” whenever you need our advice.</p></div>
     {pages.map((page, index) => <section key={page.id} className={card}>
       <div className="flex items-center justify-between"><h2 className="text-lg font-black text-[#001f97]">{form.pageTitle} {index + 1}{page.service ? ` · ${page.service}` : ""}</h2>{pages.length > 1 && <button type="button" className="text-xs font-semibold text-rose-600 inline-flex gap-1 items-center" onClick={() => setPages(prev => prev.filter((_, i) => i !== index))}><Trash2 className="w-4 h-4"/>Remove</button>}</div>
@@ -453,6 +455,6 @@ export default function ChecklistPage({ params }: { params: Promise<{ id: string
     <section className={card}><h2 className="text-lg font-black text-[#001f97]">You’re almost done</h2><p className="text-sm text-slate-600">A few final details will help us prepare your quote.</p>{question("Preferred timeframe", <Chips options={[["Urgent", "As soon as possible"], ["Two weeks", "Within two weeks"], ["Month", "Within a month"], ["Flexible", "Flexible"], ["Pricing", "Just gathering quotes"]]} value={timeframe} onChange={v => { pingStarted(); setTimeframe(v); }}/>) }{question("Property type", <Chips options={[["House", "House / townhouse"], ["Apartment", "Apartment / unit"], ["Commercial", "Commercial property"]]} value={propertyType} onChange={v => { pingStarted(); setPropertyType(v); }}/>) }{question("Access or parking restrictions", <textarea className={inputCls} rows={2} placeholder="Apartment access, stairs, paid parking…" value={accessNotes} onChange={e => setAccessNotes(e.target.value)}/>)}{question("Additional information", <textarea className={inputCls} rows={3} placeholder="Anything else we should know?" value={additionalInformation} onChange={e => setAdditionalInformation(e.target.value)}/>)}<p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">Remote quotes are based on the information and photos provided. Final pricing and suitability may require further assessment or verification before work begins.</p></section>
     {submitError && <p role="alert" className="text-sm text-rose-600 inline-flex gap-2 items-center"><AlertCircle className="w-4 h-4"/>{submitError}</p>}
     <button type="button" disabled={submitting} onClick={handleSubmit} className="w-full rounded-2xl bg-[#001f97] p-4 text-white font-black disabled:opacity-60 inline-flex items-center justify-center gap-2">{submitting ? <Loader2 className="w-5 h-5 animate-spin"/> : <CheckCircle2 className="w-5 h-5"/>}{submitting ? "Submitting…" : "Submit my quote request"}</button>
-    <footer className="text-center text-xs text-slate-400 pb-10">Groutix Australia Pty Ltd · (03) 7023 8094 · info@groutix.com</footer>
+    <footer className="text-center text-xs text-slate-400 pb-10">{brand.legalName} · {brand.phone} · {brand.email}</footer>
   </div></div>;
 }

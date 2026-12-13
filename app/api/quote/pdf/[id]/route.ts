@@ -1,3 +1,4 @@
+import { getLeadBrand } from "@/lib/leadBrand";
 import { quoteNumberForJob } from "@/lib/documentNumbers";
 import { getQuoteSubmission as getSubmission } from "@/lib/customerQuotes";
 import { NextRequest, NextResponse } from "next/server";
@@ -34,6 +35,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   try {
     const pdfBase64 = await buildQuotePdfBase64({
+      leadBrand: lead.leadBrand,
       quoteNumber,
       date: new Date().toLocaleDateString("en-AU", { timeZone: "Australia/Sydney", day: "2-digit", month: "short", year: "numeric" }),
       customerName: lead.name,
@@ -51,7 +53,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       specialNotes:
         lead.quoteTerms && lead.quoteTerms.length < 500 && !/^Groutix terms/i.test(lead.quoteTerms)
           ? lead.quoteTerms
-          : DEFAULT_QUOTE_CONDITIONS,
+          : (lead.leadBrand === "groutncaulk" ? "Grout & Caulk terms and conditions apply." : DEFAULT_QUOTE_CONDITIONS),
       terms: GROUTIX_OFFICIAL_TERMS,
       customerSignatureImage: lead.quoteSignature,
       customerSignedAt: lead.quoteSignedAt
@@ -69,7 +71,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="Groutix_Quote_${quoteNumber}.pdf"`,
+        "Content-Disposition": `attachment; filename="${getLeadBrand(lead.leadBrand).filePrefix}_Quote_${quoteNumber}.pdf"`,
       },
     });
   } catch (err) {

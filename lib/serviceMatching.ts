@@ -3,6 +3,8 @@ import type { QuoteBalcony } from "@/lib/quoteBalconies";
 import { checklistToQuoteItems, isChecklistAreaItem, type ChecklistDoc } from "@/lib/checklist";
 import { additionalAreaLabel, describeJobChecklist, showerJointSides, type AdditionalShower } from "@/lib/quoteJobChecklist";
 import { parseSmartQuoteAreas, SMART_QUOTE_KEY, smartBalconySize, type SmartQuoteArea } from "@/lib/smartQuoteChecklist";
+import { flexiGroutCatalog } from "@/lib/flexiGrout";
+import type { LeadBrand } from "@/lib/leadBrand";
 
 export interface MatchedQuoteItem {
   templateNo: string;
@@ -330,6 +332,7 @@ type JobMatchingInput = {
 };
 
 type QuoteMatchingInput = JobMatchingInput & {
+  leadBrand?: LeadBrand;
   checklist?: ChecklistDoc;
   checklistSubmittedAt?: string;
   additionalShowers?: AdditionalShower[];
@@ -351,6 +354,7 @@ function findAreaTemplate(area: string, templates: ServiceTemplate[]) {
 }
 
 export function getQuoteMatchesForLead(lead: QuoteMatchingInput, templates: ServiceTemplate[] = SERVICE_TEMPLATES) {
+  if (lead.leadBrand === "groutncaulk") templates = flexiGroutCatalog(templates);
   const detailed = lead.checklist;
   const newerJobChecklist = lead.quoteChecklist && detailed?.submittedAt && lead.checklistSubmittedAt
     && lead.checklistSubmittedAt > detailed.submittedAt;

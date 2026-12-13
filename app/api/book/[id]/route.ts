@@ -141,6 +141,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   return NextResponse.json({
     durationMinutes,
+    leadBrand: lead.leadBrand,
     customer: { name: lead.name || "", address: lead.address || "" },
     type,
     area: {
@@ -291,7 +292,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   );
 
   // Confirmation to the customer (email + SMS, both best-effort).
-  const logoUrl = await getEmailLogoUrl();
+  const logoUrl = await getEmailLogoUrl(lead.leadBrand);
   const title = type === "inspection" ? "Your Inspection is Booked" : "Your Job is Booked";
   const html = wrapEmailHtml(
     `
@@ -309,9 +310,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     `${title} — ${whenLabel}`,
     logoUrl
   );
-  if (isEmailConfigured() && lead.email) {
+  if (isEmailConfigured(lead.leadBrand) && lead.email) {
     try {
-      await sendEmail({
+      await sendEmail({ leadBrand: lead.leadBrand,
         toEmail: lead.email,
         fromName: FROM_NAME,
         fromEmail: FROM_EMAIL,
@@ -324,7 +325,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
   }
   if (lead.phone) {
-    await sendSms({
+    await sendSms({ leadBrand: lead.leadBrand,
       to: lead.phone,
       body: `Groutix: Your ${type} is booked for ${whenLabel} (Ref: ${reference}). To reschedule, please email or call us using the contact details below.`,
     });

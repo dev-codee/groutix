@@ -1,3 +1,5 @@
+import { getLeadBrand } from "@/lib/leadBrand";
+import { invoiceDraftForLead } from "./invoiceDraft";
 import { invoiceNumberForJob } from "./documentNumbers";
 // Server-side automation helpers fired on pipeline transitions (see the
 // submissions PATCH route). Each is idempotent and best-effort — it logs and
@@ -50,7 +52,7 @@ export async function autoSendInvoice(leadId: string): Promise<void> {
       await appendActivity(leadId, { time: new Date().toISOString(), actor: "system", action: "Invoice requires quote selection", detail: "Open customer invoices and select the accepted quote to invoice." });
       return;
     }
-    if (lead.invoiceSentAt || lead.invoiceStatus === "Paid" || lead.paymentReceipt || !isEmailConfigured()) return;
+    if (lead.invoiceSentAt || lead.invoiceStatus === "Paid" || lead.paymentReceipt || !isEmailConfigured(lead.leadBrand)) return;
     if (!lead.email) {
       await appendActivity(leadId, {
         time: new Date().toISOString(),
@@ -74,6 +76,15 @@ export async function autoSendInvoice(leadId: string): Promise<void> {
     const gst = total - subtotal;
     const service = lead.service || "Regrouting & waterproof resealing";
     const invoiceNumber = invoiceNumberForJob(lead);
+    const groutCaulk = lead.leadBrand === "groutncaulk";
+    const draft = invoiceDraftForLead(lead);
+    if (groutCaulk && ![draft.bankName, draft.accountName, draft.accountNumber, draft.bsb, draft.dueDate].every(field => field.trim())) {
+      await appendActivity(leadId, { time: new Date().toISOString(), actor: "system", action: "Invoice needs payment details", detail: "Enter and verify Grout & Caulk payment details in Manage Invoices." });
+      return;
+    }
+    const bankName = groutCaulk ? draft.bankName : "ANZ";
+    const accountName = groutCaulk ? draft.accountName : "Groutix Pty Ltd";
+    const bsb = groutCaulk ? draft.bsb : "013442";
 
     const html = `
       <h2 style="margin:0 0 4px;color:#001f97;font-size:24px;">Your Groutix Tax Invoice</h2>
@@ -91,12 +102,13 @@ export async function autoSendInvoice(leadId: string): Promise<void> {
       <p style="margin:0 0 12px;">Payment status: <b style="color:#b91c1c;">UNPAID</b></p>
       <div style="margin:16px 0;padding:14px;border:1px solid #fca5a5;border-radius:8px;background:#fff5f5;font-size:13px;line-height:1.6;color:#1e293b;">
         <div style="font-weight:800;color:#0f172a;font-size:13px;margin-bottom:4px;">PAYMENT INFORMATION</div>
-        <div>• Bank Name: <b>ANZ</b></div>
-        <div>• Account Name: <b>Groutix Pty Ltd</b></div>
-        <div>• BSB: <b>013442</b></div>
+        <div>• Bank Name: <b>${esc(bankName)}</b></div>
+        <div>• Account Name: <b>${esc(accountName)}</b></div>
+        <div>• BSB: <b>${esc(bsb)}</b></div>
+        ${groutCaulk ? `<div>• Account Number: <b>${esc(draft.accountNumber)}</b></div>` : ""}
       </div>
       <div style="margin:16px 0;padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:12px;color:#64748b;line-height:1.5;">
-        <div>• Payment is due within 7 days of invoice date.</div>
+        <div>• Payment is due ${groutCaulk ? esc(draft.dueDate) : "within 7 days of invoice date"}.</div>
         <div>• Access our Terms &amp; Conditions: <a href="https://groutix.com/terms-and-conditions/" target="_blank" style="color:#001f97;font-weight:700;text-decoration:underline;">https://groutix.com/terms-and-conditions/</a></div>
       </div>
       <p style="margin:16px 0 0;color:#64748b;font-size:13px;">Questions about this invoice? Reply to this email, visit <a href="https://groutix.com" target="_blank" style="color:#001f97;font-weight:600;text-decoration:underline;">groutix.com</a>, or call us on <a href="tel:+61370238094" style="color:#001f97;font-weight:700;text-decoration:none;">(03) 7023 8094</a>.</p>
@@ -105,6 +117,8 @@ export async function autoSendInvoice(leadId: string): Promise<void> {
     const attachments = [];
     try {
       const pdfBase64 = await buildQuotePdfBase64({
+        leadBrand: lead.leadBrand,
+        ...(groutCaulk ? { bankName, accountName, accountNumber: draft.accountNumber, bsb, dueDate: draft.dueDate } : {}),
         docType: "invoice",
         statusLabel: "Unpaid",
         quoteNumber: invoiceNumber,
@@ -120,7 +134,7 @@ export async function autoSendInvoice(leadId: string): Promise<void> {
         total,
       });
       attachments.push({
-        name: `Groutix_Invoice_${invoiceNumber}.pdf`,
+        name: `${getLeadBrand(lead.leadBrand).filePrefix}_Invoice_${invoiceNumber}.pdf`,
         content: pdfBase64,
         contentType: "application/pdf",
       });
@@ -128,9 +142,9 @@ export async function autoSendInvoice(leadId: string): Promise<void> {
       console.error("auto-invoice PDF failed (sending without attachment):", err);
     }
 
-    if (isEmailConfigured()) {
-      const logoUrl = await getEmailLogoUrl();
-      await sendEmail({
+    if (isEmailConfigured(lead.leadBrand)) {
+      const logoUrl = await getEmailLogoUrl(lead.leadBrand);
+      await sendEmail({ leadBrand: lead.leadBrand,
         toEmail: lead.email,
         fromName: FROM_NAME,
         fromEmail: FROM_EMAIL,
@@ -161,7 +175,7 @@ export async function autoSendInvoice(leadId: string): Promise<void> {
 
     if (lead.phone) {
       const firstName = (lead.name || "there").trim().split(/\s+/)[0];
-      await sendSms({
+      await sendSms({ leadBrand: lead.leadBrand,
         to: lead.phone,
         body: `Groutix: Hi ${firstName}, your tax invoice ${invoiceNumber} ($${total.toFixed(2)}) has been emailed. Thank you for your business!`,
       });
@@ -180,7 +194,8 @@ export async function autoSendWarranty(leadId: string): Promise<void> {
   try {
     const lead = await getSubmission(leadId);
     if (!lead) return;
-    if (lead.warranty?.sentAt || !isEmailConfigured()) return;
+    if (lead.leadBrand === "groutncaulk") return;
+    if (lead.warranty?.sentAt || !isEmailConfigured(lead.leadBrand)) return;
     if (!lead.email) {
       await appendActivity(leadId, {
         time: new Date().toISOString(),
@@ -224,9 +239,9 @@ export async function autoSendWarranty(leadId: string): Promise<void> {
       </div>
       <p style="margin:16px 0 0;color:#166534;font-size:13px;">Issued under Clause 12 of the <a href="https://groutix.com/terms-conditions" style="color:#001f97;font-weight:700;">Groutix Terms &amp; Conditions</a>. Please retain this certificate and your tax invoice. Need assistance? Visit <a href="https://groutix.com" target="_blank" style="color:#001f97;font-weight:700;text-decoration:underline;">groutix.com</a> or call <a href="tel:+61370238094" style="color:#001f97;font-weight:700;text-decoration:none;">(03) 7023 8094</a>.</p>`;
 
-    if (isEmailConfigured()) {
-      const logoUrl = await getEmailLogoUrl();
-      await sendEmail({
+    if (isEmailConfigured(lead.leadBrand)) {
+      const logoUrl = await getEmailLogoUrl(lead.leadBrand);
+      await sendEmail({ leadBrand: lead.leadBrand,
         toEmail: lead.email,
         fromName: FROM_NAME,
         fromEmail: FROM_EMAIL,

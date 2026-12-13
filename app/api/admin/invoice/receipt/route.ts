@@ -1,3 +1,4 @@
+import { getLeadBrand } from "@/lib/leadBrand";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyRequestSession } from "@/lib/adminAuth";
 import { getInvoiceSubmission as getSubmission, updateInvoiceSubmission as updateSubmission, appendInvoiceActivity as appendActivity } from "@/lib/customerInvoices";
@@ -12,8 +13,8 @@ export async function GET(req: NextRequest) {
   const lead = await getSubmission(req.nextUrl.searchParams.get("id") || "");
   if (!lead?.paymentReceipt) return NextResponse.json({ error: "No payment receipt has been recorded for this invoice." }, { status: 404 });
   if (req.nextUrl.searchParams.get("pdf") !== "1") return NextResponse.json({ receipt: lead.paymentReceipt, email: lead.email, sentAt: lead.receiptSentAt });
-  const pdf = await buildPaymentReceiptPdf(lead.paymentReceipt);
-  return new NextResponse(new Uint8Array(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="Groutix_${lead.paymentReceipt.number}.pdf"`, "Cache-Control": "no-store" } });
+  const pdf = await buildPaymentReceiptPdf(lead.paymentReceipt, lead.leadBrand);
+  return new NextResponse(new Uint8Array(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${getLeadBrand(lead.leadBrand).filePrefix}_${lead.paymentReceipt.number}.pdf"`, "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: NextRequest) {
@@ -28,8 +29,8 @@ export async function POST(req: NextRequest) {
   if (!isEmailConfigured()) return NextResponse.json({ error: "Email service is not configured." }, { status: 503 });
   const receipt = lead.paymentReceipt;
   try {
-    const pdf = await buildPaymentReceiptPdf(receipt);
-    await sendEmail({ toEmail: lead.email, subject: "Groutix payment receipt", html: `<p>Thank you for your payment of AUD $${receipt.total.toFixed(2)}.</p><p>Your payment receipt is attached. Your invoice is paid in full.</p><p>Thank you for choosing Groutix.</p>`, attachments: [{ name: `Groutix_${receipt.number}.pdf`, content: pdf.toString("base64"), contentType: "application/pdf" }] });
+    const pdf = await buildPaymentReceiptPdf(receipt, lead.leadBrand);
+    await sendEmail({ leadBrand: lead.leadBrand, toEmail: lead.email, subject: "Groutix payment receipt", html: `<p>Thank you for your payment of AUD $${receipt.total.toFixed(2)}.</p><p>Your payment receipt is attached. Your invoice is paid in full.</p><p>Thank you for choosing Groutix.</p>`, attachments: [{ name: `${getLeadBrand(lead.leadBrand).filePrefix}_${receipt.number}.pdf`, content: pdf.toString("base64"), contentType: "application/pdf" }] });
   } catch (error) {
     console.error("Receipt email failed", error);
     return NextResponse.json({ error: "Could not email the receipt. Please try again." }, { status: 502 });

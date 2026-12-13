@@ -33,8 +33,8 @@ export async function sendChecklistEmail(
     if (!toEmail) return false;
     const name = options.name || lead.name;
     const firstName = (name || "").trim().split(/\s+/)[0].replace(/[&<>"']/g, "") || "there";
-    const logoUrl = await getEmailLogoUrl();
-    await sendEmail({
+    const logoUrl = await getEmailLogoUrl(lead.leadBrand);
+    await sendEmail({ leadBrand: lead.leadBrand,
       toEmail,
       fromName: "Groutix",
       fromEmail: FROM_EMAIL,

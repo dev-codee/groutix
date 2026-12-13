@@ -1,6 +1,7 @@
 // Client-safe SMS formatting, shared by the sender and the CRM preview.
 import { formatBusinessPhone, normalizeBusinessPhoneText } from "@/lib/phone";
 import { BUSINESS } from "@/lib/seo";
+import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "./leadBrand";
 
 export const SMS_MAX_CHARS = 1600;
 
@@ -33,8 +34,15 @@ export function smsReplyNotice(contact: SmsContact = {}): string {
 }
 
 /** Refresh an existing generated footer so preparing a message twice is safe. */
-export function prepareCustomerSms(text: string, contact: SmsContact = {}): string {
+export function prepareCustomerSms(text: string, contact: SmsContact = {}, leadBrand?: LeadBrand): string {
   const message = text.replace(/\n\nThis SMS is read-only\. Please do not reply\. Email [^\r\n]+ or call [^\r\n]+\.$/, "");
+  if (leadBrand === "groutncaulk") {
+    const brand = getLeadBrand(leadBrand);
+    const cleaned = brandCustomerCopy(cleanSmsText(message), leadBrand);
+    if (!cleaned) return "";
+    const body = /grout & caulk/i.test(cleaned) ? cleaned : `${brand.name}: ${cleaned}`;
+    return `${body}\n\nThis SMS is read-only. Please do not reply. Email ${brand.email} or call ${brand.phone}.`;
+  }
   const cleaned = prepareSinglePartSms(message);
   return cleaned ? `${cleaned}\n\n${cleanSmsText(smsReplyNotice(contact))}` : "";
 }

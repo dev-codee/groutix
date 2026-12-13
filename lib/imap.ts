@@ -6,6 +6,8 @@ import { sendReplyNotification, getNotifyRecipients } from "@/lib/email";
 import { uploadBufferToCloudinary, isCloudinaryConfigured } from "@/lib/cloudinary";
 import { stripQuotedReply } from "@/lib/emailClean";
 import { needsPdfRecovery } from "@/lib/pdfAttachment";
+import { getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
+import type { Filter } from "mongodb";
 
 type SyncState = { key: string; uidValidity: string; lastUid: number };
 export type EmailSyncResult = { error?: string; syncedCount: number; hasMore?: boolean; step?: string };
@@ -15,7 +17,18 @@ let activeSync: Promise<EmailSyncResult> | null = null;
 // Retain the existing entry point, but use a durable UID cursor, not Seen flags.
 export function syncUnreadEmails(): Promise<EmailSyncResult> {
   if (activeSync) return activeSync;
-  activeSync = syncEmails().finally(() => { activeSync = null; });
+  const mailboxes: LeadBrand[] = [];
+  if (process.env.SMTP_USER && process.env.SMTP_PASS) mailboxes.push("groutix");
+  if (process.env.GROUTNCAULK_SMTP_USER && process.env.GROUTNCAULK_SMTP_PASS) mailboxes.push("groutncaulk");
+  if (!mailboxes.length) return Promise.resolve({ error: "not_configured", syncedCount: 0 });
+  activeSync = Promise.all(mailboxes.map(syncEmails)).then(results => {
+    const failure = results.find(result => result.error);
+    return {
+      syncedCount: results.reduce((total, result) => total + result.syncedCount, 0),
+      hasMore: results.some(result => result.hasMore),
+      ...(failure ? { error: failure.error, step: failure.step } : {}),
+    };
+  }).finally(() => { activeSync = null; });
   return activeSync;
 }
 
@@ -30,13 +43,15 @@ async function bounded<T>(operation: Promise<T>, timeoutMs: number): Promise<T> 
   } finally { if (timer) clearTimeout(timer); }
 }
 
-async function syncEmails(): Promise<EmailSyncResult> {
-  const user = process.env.SMTP_USER || "";
-  const pass = process.env.SMTP_PASS || "";
+async function syncEmails(brand: LeadBrand): Promise<EmailSyncResult> {
+  const groutCaulk = brand === "groutncaulk";
+  const user = (groutCaulk ? process.env.GROUTNCAULK_SMTP_USER : process.env.SMTP_USER) || "";
+  const pass = (groutCaulk ? process.env.GROUTNCAULK_SMTP_PASS : process.env.SMTP_PASS) || "";
   if (!user || !pass) return { error: "not_configured", syncedCount: 0 };
 
   const client = new ImapFlow({
-    host: process.env.IMAP_HOST || "imap.gmail.com", port: 993, secure: true,
+    host: groutCaulk ? process.env.GROUTNCAULK_IMAP_HOST || "mail.spacemail.com" : process.env.IMAP_HOST || "imap.gmail.com",
+    port: 993, secure: true,
     auth: { user, pass }, logger: false, connectionTimeout: 10000, socketTimeout: 15000,
   });
   let step = "connecting";
@@ -71,7 +86,7 @@ async function syncEmails(): Promise<EmailSyncResult> {
       // Oldest first ensures a busy inbox cannot starve older replies.
       const uids = (Array.isArray(found) ? found : []).filter(uid => uid > lastUid).sort((a, b) => a - b);
       const batch = uids.slice(0, 100);
-      const staffEmails = new Set([user, process.env.SMTP_FROM || "", ...getNotifyRecipients()]
+      const staffEmails = new Set([user, getLeadBrand(brand).email, (groutCaulk ? process.env.GROUTNCAULK_SMTP_FROM : process.env.SMTP_FROM) || "", ...getNotifyRecipients()]
         .map(value => (value.match(/<([^>]+)>/)?.[1] || value).trim().toLowerCase()).filter(Boolean));
       let processed = 0;
 
@@ -82,7 +97,10 @@ async function syncEmails(): Promise<EmailSyncResult> {
         const fromEmail = envelope && envelope.envelope?.from?.[0]?.address?.trim().toLowerCase();
         if (fromEmail && !staffEmails.has(fromEmail)) {
           const emailMatch = { $regex: `^${escapeRegex(fromEmail)}$`, $options: "i" };
-          const filter = { $or: [{ email: emailMatch }, { "tenants.email": emailMatch }, { "messages.toEmail": emailMatch }] };
+          const filter: Filter<SubmissionDoc> = {
+            leadBrand: groutCaulk ? "groutncaulk" : { $ne: "groutncaulk" },
+            $or: [{ email: emailMatch }, { "tenants.email": emailMatch }, { "messages.toEmail": emailMatch }],
+          };
           const [activeLeads, deletedLeads] = await Promise.all([
             col.find(filter).sort({ createdAt: -1 }).toArray(),
             bin.find(filter).sort({ createdAt: -1 }).toArray(),

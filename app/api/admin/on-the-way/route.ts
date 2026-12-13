@@ -88,7 +88,7 @@ async function notify(req: NextRequest) {
     : { text: null, minutes: null, source: "unavailable", reason: "An arrival notification does not need an ETA.", nextStep: "" };
   let trackingUrl = report.trackingUrl;
   try {
-    if (eventType === "en_route" && !trackingUrl) trackingUrl = await startCustomerTracking(leadId, session.username, lat, lng, booking);
+    if (eventType === "en_route" && !trackingUrl) trackingUrl = await startCustomerTracking(leadId, session.username, lat, lng, booking, lead.leadBrand);
     if (eventType === "arrived") await stopCustomerTracking(leadId, booking);
   } catch { report.warnings.push(eventType === "arrived" ? "Could not stop the tracking session. Refresh the booking and check tracking status." : "The live tracking link could not be created. Check database availability, then retry the failed notification."); }
   report.trackingUrl = trackingUrl;
@@ -161,13 +161,13 @@ async function notify(req: NextRequest) {
       report.channels[channel] = { status: "failed", reason: "The customer’s contact details are invalid.", nextStep: `Correct the ${channel === "sms" ? "phone number" : "email address"} in the lead, then retry.`, retryable: true };
       await saveNotificationAttempt(requestId, report, true); continue;
     }
-    if (channel === "email" && !isEmailConfigured()) {
+    if (channel === "email" && !isEmailConfigured(lead.leadBrand)) {
       report.channels.email = notificationFailure("email", "not_configured", true);
       await saveNotificationAttempt(requestId, report, true); continue;
     }
     let html = "";
     if (channel === "email") {
-      try { html = wrapEmailHtml(emailContentHtml, emailSubject, await getEmailLogoUrl()); }
+      try { html = wrapEmailHtml(emailContentHtml, emailSubject, await getEmailLogoUrl(lead.leadBrand)); }
       catch { report.channels.email = { status: "failed", reason: "The email could not be prepared.", nextStep: "Check site content and database availability, then retry email.", retryable: true }; await saveNotificationAttempt(requestId, report, true); continue; }
     }
     report.channels[channel] = { status: "sending", reason: "Waiting for provider confirmation.", nextStep: "Check this attempt’s result before sending again.", retryable: false };
@@ -175,13 +175,13 @@ async function notify(req: NextRequest) {
     let smsText = smsBody;
     try {
       if (channel === "sms") {
-        const result = await sendSms({ to: contact, body: smsBody, campaign: "Groutix CRM" });
+        const result = await sendSms({ leadBrand: lead.leadBrand, to: contact, body: smsBody, campaign: "Groutix CRM" });
         if (result.ok) {
           smsText = result.body || smsBody;
           report.channels.sms = { status: "accepted", reason: "Accepted by the SMS provider for delivery.", nextStep: "Final handset delivery is not confirmed here.", retryable: false };
         } else report.channels.sms = notificationFailure("sms", result.uncertain ? "unconfirmed" : result.error, result.skipped);
       } else {
-        await sendEmail({ fromName: "Groutix", toEmail: contact, subject: emailSubject, html, attempts: 1, requireAcceptance: true });
+        await sendEmail({ leadBrand: lead.leadBrand, fromName: "Groutix", toEmail: contact, subject: emailSubject, html, attempts: 1, requireAcceptance: true });
         report.channels.email = { status: "accepted", reason: "Accepted by the email server for delivery.", nextStep: "Inbox delivery is not confirmed here; check for bounces.", retryable: false };
       }
     } catch (err) { report.channels[channel] = notificationFailure(channel, err); }

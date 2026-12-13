@@ -1,3 +1,4 @@
+import { getLeadBrand } from "@/lib/leadBrand";
 import { quoteNumberForJob } from "@/lib/documentNumbers";
 import { getQuoteSubmission as getSubmission, quoteLeadId } from "@/lib/customerQuotes";
 import { NextRequest, NextResponse } from "next/server";
@@ -55,9 +56,10 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
   const isScope = sp.get("type") === "scope";
   const docType = isScope ? ("scope" as const) : ("quote" as const);
-  const filename = isScope ? `Groutix_Scope_Of_Work_${quoteNumber}.pdf` : `Groutix_Quote_${quoteNumber}.pdf`;
+  const filename = isScope ? `${getLeadBrand(lead.leadBrand).filePrefix}_Scope_Of_Work_${quoteNumber}.pdf` : `${getLeadBrand(lead.leadBrand).filePrefix}_Quote_${quoteNumber}.pdf`;
 
   const base64 = await buildQuotePdfBase64({
+    leadBrand: lead.leadBrand,
     quoteNumber,
     docType,
     date: new Date().toLocaleDateString("en-AU", {

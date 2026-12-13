@@ -1,3 +1,5 @@
+import { flexiGroutCatalog, flexiGroutItem, isPolymerGrout, FlexiGroutQuoteError } from "./flexiGrout";
+import type { LeadBrand } from "./leadBrand";
 import { ObjectId, type Collection } from "mongodb";
 import { getDb, isMongoConfigured } from "@/lib/mongodb";
 import { SERVICE_TEMPLATES, type ServiceTemplate } from "@/lib/serviceTemplates";
@@ -29,11 +31,11 @@ export type QuoteTemplateJSON = ServiceTemplate & {
 };
 
 // In-memory fallback if MongoDB is not configured or in development
-let memoryCustomTemplates: QuoteTemplateJSON[] = [];
+const memoryTemplates: Record<LeadBrand, QuoteTemplateJSON[]> = { groutix: [], groutncaulk: [] };
 
-async function collection(): Promise<Collection<CustomQuoteTemplateDoc>> {
+async function collection(brand: LeadBrand): Promise<Collection<CustomQuoteTemplateDoc>> {
   const db = await getDb();
-  return db.collection<CustomQuoteTemplateDoc>("quote_templates");
+  return db.collection<CustomQuoteTemplateDoc>(brand === "groutncaulk" ? "groutncaulk_quote_templates" : "quote_templates");
 }
 
 export function toQuoteTemplateJSON(doc: CustomQuoteTemplateDoc): QuoteTemplateJSON {
@@ -56,12 +58,13 @@ export function toQuoteTemplateJSON(doc: CustomQuoteTemplateDoc): QuoteTemplateJ
 /**
  * List all saved custom templates from the database.
  */
-export async function listCustomQuoteTemplates(): Promise<QuoteTemplateJSON[]> {
+export async function listCustomQuoteTemplates(brand: LeadBrand = "groutix"): Promise<QuoteTemplateJSON[]> {
+  const memoryCustomTemplates = memoryTemplates[brand];
   if (!isMongoConfigured()) {
     return memoryCustomTemplates;
   }
   try {
-    const col = await collection();
+    const col = await collection(brand);
     const docs = await col.find({}).sort({ createdAt: -1 }).toArray();
     return docs.map(toQuoteTemplateJSON);
   } catch (err) {
@@ -73,8 +76,8 @@ export async function listCustomQuoteTemplates(): Promise<QuoteTemplateJSON[]> {
 /**
  * Get all quote templates (Standard built-in templates + Saved custom templates).
  */
-export async function getAllQuoteTemplates(): Promise<QuoteTemplateJSON[]> {
-  const custom = await listCustomQuoteTemplates();
+export async function getAllQuoteTemplates(brand: LeadBrand = "groutix"): Promise<QuoteTemplateJSON[]> {
+  const custom = await listCustomQuoteTemplates(brand);
   const standard: QuoteTemplateJSON[] = SERVICE_TEMPLATES.map((t) => ({
     ...t,
     ...custom.find(item => item.replacesNo === t.no && item.code === t.code),
@@ -87,7 +90,8 @@ export async function getAllQuoteTemplates(): Promise<QuoteTemplateJSON[]> {
   for (const code of ["MB", "MB SINGLE SHOWER WALLS & FLOOR", "MB SHOWER WALLS-FLOOR", "CT - GROUTIX TO SUPPLY & INSTA"]) {
     standardCodes.add(code);
   }
-  return [...custom.filter((template) => !template.replacesNo && (template.isLibraryCopy || !standardCodes.has(template.code.toUpperCase()))), ...standard];
+  const templates = [...custom.filter((template) => !template.replacesNo && (template.isLibraryCopy || !standardCodes.has(template.code.toUpperCase()))), ...standard];
+  return brand === "groutncaulk" ? flexiGroutCatalog(templates) : templates;
 }
 
 /**
@@ -103,7 +107,12 @@ export async function saveCustomQuoteTemplate(data: {
   category?: string;
   description?: string;
   isLibraryCopy?: boolean;
-}): Promise<QuoteTemplateJSON> {
+}, brand: LeadBrand = "groutix"): Promise<QuoteTemplateJSON> {
+  if (brand === "groutncaulk") {
+    if (isPolymerGrout(data)) throw new FlexiGroutQuoteError("Use Flexi Grout for Grout & Caulk items.");
+    data = flexiGroutItem(data);
+  }
+  const memoryCustomTemplates = memoryTemplates[brand];
   const now = new Date();
   const code = (data.code || "CUSTOM").trim().toUpperCase();
   const service = (data.service || "Custom Service Item").trim();
@@ -114,7 +123,7 @@ export async function saveCustomQuoteTemplate(data: {
 
   if (isMongoConfigured()) {
     try {
-      const col = await collection();
+      const col = await collection(brand);
 
       if (data.id && ObjectId.isValid(data.id)) {
         const objId = new ObjectId(data.id);
@@ -197,10 +206,16 @@ export async function replaceQuoteTemplate(data: {
   service: string;
   scope: string;
   price: number;
-}): Promise<QuoteTemplateJSON | null> {
+}, brand: LeadBrand = "groutix"): Promise<QuoteTemplateJSON | null> {
+  if (brand === "groutncaulk") {
+    if (isPolymerGrout({ ...data, code: data.targetCode })) throw new FlexiGroutQuoteError("Use Flexi Grout for Grout & Caulk items.");
+    data = flexiGroutItem(data);
+  }
+  const memoryCustomTemplates = memoryTemplates[brand];
   const standard = SERVICE_TEMPLATES.find(item => item.no === data.targetNo && item.code === data.targetCode);
+  if (brand === "groutncaulk" && standard && isPolymerGrout(standard)) return null;
   const now = new Date();
-  const col = isMongoConfigured() ? await collection() : null;
+  const col = isMongoConfigured() ? await collection(brand) : null;
   const previous = col
     ? await col.findOne(standard ? { replacesNo: standard.no } : { no: data.targetNo, code: data.targetCode, replacesNo: { $exists: false } })
     : memoryCustomTemplates.find(item => standard ? item.replacesNo === standard.no : item.no === data.targetNo && item.code === data.targetCode && !item.replacesNo);
@@ -240,12 +255,13 @@ export async function replaceQuoteTemplate(data: {
 /**
  * Delete a custom template from the database.
  */
-export async function deleteCustomQuoteTemplate(idOrNo: string): Promise<boolean> {
+export async function deleteCustomQuoteTemplate(idOrNo: string, brand: LeadBrand = "groutix"): Promise<boolean> {
+  const memoryCustomTemplates = memoryTemplates[brand];
   if (!idOrNo) return false;
 
   if (isMongoConfigured()) {
     try {
-      const col = await collection();
+      const col = await collection(brand);
       if (ObjectId.isValid(idOrNo)) {
         const res = await col.deleteOne({ _id: new ObjectId(idOrNo) });
         if (res.deletedCount > 0) return true;
@@ -259,8 +275,8 @@ export async function deleteCustomQuoteTemplate(idOrNo: string): Promise<boolean
 
   // Memory fallback
   const beforeLen = memoryCustomTemplates.length;
-  memoryCustomTemplates = memoryCustomTemplates.filter(
+  memoryTemplates[brand] = memoryCustomTemplates.filter(
     (t) => t.id !== idOrNo && t.no !== idOrNo
   );
-  return memoryCustomTemplates.length < beforeLen;
+  return memoryTemplates[brand].length < beforeLen;
 }

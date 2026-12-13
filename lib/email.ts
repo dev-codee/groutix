@@ -7,6 +7,7 @@ import { formatEmailPresentation } from "./emailPresentation";
 import nodemailer from "nodemailer";
 import { normalizeBusinessPhoneText } from "@/lib/phone";
 import { getAdminBasePath } from "@/lib/adminAuth";
+import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "./leadBrand";
 
 export type EmailAttachment = {
   name: string;
@@ -15,6 +16,7 @@ export type EmailAttachment = {
 };
 
 export type SendEmailArgs = {
+  leadBrand?: LeadBrand;
   fromName?: string;
   fromEmail?: string;
   toEmail: string;
@@ -28,17 +30,30 @@ export type SendEmailArgs = {
 };
 
 let cachedTransporter: nodemailer.Transporter | null = null;
+let groutCaulkTransporter: nodemailer.Transporter | null = null;
 
 /** Internal CRM alerts are opt-in; customer emails are always sent normally. */
 export function isInternalEmailAlertEnabled(): boolean {
   return process.env.CRM_EMAIL_ALERTS_ENABLED === "true";
 }
 
-export function isEmailConfigured(): boolean {
+export function isEmailConfigured(leadBrand?: LeadBrand): boolean {
+  if (leadBrand === "groutncaulk") return Boolean(process.env.GROUTNCAULK_SMTP_USER && process.env.GROUTNCAULK_SMTP_PASS);
   return Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
 }
 
-function getTransporter(): nodemailer.Transporter {
+function getTransporter(leadBrand?: LeadBrand): nodemailer.Transporter {
+  if (leadBrand === "groutncaulk") {
+    if (!isEmailConfigured(leadBrand)) throw new Error("Grout & Caulk email service is not configured.");
+    const port = Number(process.env.GROUTNCAULK_SMTP_PORT || 465);
+    groutCaulkTransporter ??= nodemailer.createTransport({
+      host: process.env.GROUTNCAULK_SMTP_HOST || "mail.spacemail.com",
+      port, secure: port === 465, requireTLS: port !== 465,
+      auth: { user: process.env.GROUTNCAULK_SMTP_USER!, pass: process.env.GROUTNCAULK_SMTP_PASS! },
+      pool: true, maxConnections: 3, connectionTimeout: 12000, greetingTimeout: 12000, socketTimeout: 20000,
+    });
+    return groutCaulkTransporter;
+  }
   if (cachedTransporter) return cachedTransporter;
 
   const host = process.env.SMTP_HOST || "smtp.gmail.com";
@@ -113,12 +128,14 @@ export function cleanEmailText(content: string): string {
  * Send an email via Google Workspace / SMTP with retry logic.
  */
 export async function sendEmail(args: SendEmailArgs): Promise<void> {
+  const brand = getLeadBrand(args.leadBrand);
+  const groutCaulk = args.leadBrand === "groutncaulk";
   const user = process.env.SMTP_USER || "info@groutix.com";
   const defaultFrom = process.env.SMTP_FROM || user;
-  const fromAddress = args.fromEmail || defaultFrom;
-  const fromName = args.fromName || "Groutix";
+  const fromAddress = groutCaulk ? process.env.GROUTNCAULK_SMTP_FROM || brand.email : args.fromEmail || defaultFrom;
+  const fromName = groutCaulk ? brand.name : args.fromName || brand.name;
 
-  const cleanedSubject = cleanEmailText(args.subject);
+  const cleanedSubject = brandCustomerCopy(cleanEmailText(args.subject), args.leadBrand);
   let cleanedHtml = cleanEmailText(args.html);
 
   // Guarantee that every outgoing email contains the official contact number ((03) 7023 8094)
@@ -142,13 +159,22 @@ export async function sendEmail(args: SendEmailArgs): Promise<void> {
     }
   }
 
+  if (groutCaulk && !cleanedHtml.includes(brand.logo)) {
+    const logoUrl = await getEmailLogoUrl(args.leadBrand);
+    if (cleanedHtml.includes("/new_logo.jpeg")) {
+      cleanedHtml = cleanedHtml.replace(/https?:\/\/[^"\s<>]+\/new_logo\.jpeg(?:\?[^"\s<>]*)?/g, logoUrl);
+    } else {
+      cleanedHtml = wrapEmailHtml(cleanedHtml, undefined, logoUrl);
+    }
+  }
+
   const mailOptions: nodemailer.SendMailOptions = {
     from: `"${fromName}" <${fromAddress}>`,
     to: args.toEmail,
-    replyTo: args.replyTo || fromAddress,
+    replyTo: groutCaulk ? brand.email : args.replyTo || fromAddress,
     messageId: args.messageId,
     subject: cleanedSubject,
-    html: formatEmailPresentation(cleanedHtml),
+    html: formatEmailPresentation(brandCustomerCopy(cleanedHtml, args.leadBrand, true)),
     attachments: args.attachments?.map((att) => ({
       filename: att.name,
       content: Buffer.from(att.content, "base64"),
@@ -156,7 +182,7 @@ export async function sendEmail(args: SendEmailArgs): Promise<void> {
     })),
   };
 
-  const transporter = getTransporter();
+  const transporter = getTransporter(args.leadBrand);
 
   // Attempt send with retry
   let lastErr: unknown;
@@ -304,8 +330,9 @@ function escapeHtml(s: string): string {
  * Returns the current logo URL (with cache-busting) for use in emails.
  * Falls back to the default if DB is unavailable.
  */
-export async function getEmailLogoUrl(): Promise<string> {
+export async function getEmailLogoUrl(leadBrand?: LeadBrand): Promise<string> {
   const base = process.env.NEXT_PUBLIC_SITE_URL || "https://www.groutix.com";
+  if (leadBrand === "groutncaulk") return `${base.replace(/\/$/, "")}${getLeadBrand(leadBrand).logo}`;
   try {
     const { getSiteSettings, getLogoPublicUrl } = await import("./settings");
     const settings = await getSiteSettings();

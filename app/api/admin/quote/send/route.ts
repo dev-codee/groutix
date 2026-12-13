@@ -1,3 +1,5 @@
+import { flexiGroutItem, flexiGroutQuoteError, flexiGroutText } from "@/lib/flexiGrout";
+import { getLeadBrand } from "@/lib/leadBrand";
 import { quoteNumberForJob } from "@/lib/documentNumbers";
 import { quoteScopeValidationError } from "@/lib/quoteScope";
 import { quoteUnitPriceExGst } from "@/lib/quotePricing";
@@ -30,10 +32,6 @@ function esc(v: string) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isEmailConfigured()) {
-    return NextResponse.json({ error: "Email service is not configured." }, { status: 500 });
-  }
-
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const actor = session?.username || "staff";
@@ -56,12 +54,17 @@ export async function POST(req: NextRequest) {
     await releaseCustomerQuoteSend(reference);
     return NextResponse.json({ error: lead ? "This lead has no email address." : "Lead not found." }, { status: 400 });
   }
+  if (!isEmailConfigured(lead.leadBrand)) {
+    await releaseCustomerQuoteSend(reference);
+    return NextResponse.json({ error: "Email service is not configured for this lead’s brand." }, { status: 503 });
+  }
 
   // The quote reference shares its job's number.
   const quoteNumber = quoteNumberForJob(lead);
 
-  const items = Array.isArray(lead.quoteItems) ? lead.quoteItems : [];
-  const scopeError = quoteScopeValidationError(items, lead.quoteScope);
+  const savedItems = Array.isArray(lead.quoteItems) ? lead.quoteItems : [];
+  const items = lead.leadBrand === "groutncaulk" ? savedItems.map(flexiGroutItem) : savedItems;
+  const scopeError = (lead.leadBrand === "groutncaulk" ? flexiGroutQuoteError(items, lead.quoteScope) : null) || quoteScopeValidationError(items, lead.quoteScope);
   if (scopeError) {
     await releaseCustomerQuoteSend(reference);
     return NextResponse.json({ error: scopeError }, { status: 400 });
@@ -78,11 +81,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Add a quote amount greater than zero before sending." }, { status: 400 });
   }
 
-  const jobDescription =
+  const savedDescription =
     lead.quoteScope ||
     lead.message ||
     lead.issue ||
     (items[0]?.scope || items[0]?.description || "");
+  const jobDescription = lead.leadBrand === "groutncaulk" ? flexiGroutText(savedDescription) : savedDescription;
 
   const itemRows =
     items.length > 0
@@ -133,6 +137,7 @@ export async function POST(req: NextRequest) {
   const attachments: EmailAttachment[] = [];
   try {
     const pdfBase64 = await buildQuotePdfBase64({
+      leadBrand: lead.leadBrand,
       quoteNumber,
       date: new Date().toLocaleDateString("en-AU", {
         timeZone: "Australia/Sydney",
@@ -155,11 +160,11 @@ export async function POST(req: NextRequest) {
       specialNotes:
         lead.quoteTerms && lead.quoteTerms.length < 500 && !/^Groutix terms/i.test(lead.quoteTerms)
           ? lead.quoteTerms
-          : DEFAULT_QUOTE_CONDITIONS,
+          : (lead.leadBrand === "groutncaulk" ? "Grout & Caulk terms and conditions apply." : DEFAULT_QUOTE_CONDITIONS),
       terms: GROUTIX_OFFICIAL_TERMS,
     });
     attachments.push({
-      name: `Groutix_Quote_${quoteNumber}.pdf`,
+      name: `${getLeadBrand(lead.leadBrand).filePrefix}_Quote_${quoteNumber}.pdf`,
       content: pdfBase64,
       contentType: "application/pdf",
     });
@@ -168,9 +173,9 @@ export async function POST(req: NextRequest) {
     console.error("quote PDF generation failed (sending without attachment):", err);
   }
 
-  const logoUrl = await getEmailLogoUrl();
+  const logoUrl = await getEmailLogoUrl(lead.leadBrand);
   try {
-    await sendEmail({
+    await sendEmail({ leadBrand: lead.leadBrand,
       toEmail: lead.email,
       fromName: FROM_NAME,
       fromEmail: FROM_EMAIL,
@@ -210,7 +215,7 @@ export async function POST(req: NextRequest) {
   if (lead.phone) {
     const firstName = (lead.name || "there").trim().split(/\s+/)[0];
     const quoteUrl = buildQuoteSignUrl(reference);
-    await sendSms({
+    await sendSms({ leadBrand: lead.leadBrand,
       to: lead.phone,
       body: `Groutix: Hi ${firstName}, your quote ${quoteNumber} ($${total.toFixed(2)}) is ready. View & accept your quote here: ${quoteUrl}`,
     });

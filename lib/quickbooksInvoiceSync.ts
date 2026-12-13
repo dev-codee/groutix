@@ -5,6 +5,7 @@ import { saveInvoiceCustomerId, appendInvoiceActivity as appendActivity, updateI
 
 /** Sync a saved invoice only; never send email or change its payment/workflow status. */
 export async function syncInvoiceToQuickbooks(lead: SubmissionJSON, actor: string) {
+  if (lead.leadBrand === "groutncaulk") throw new Error("Grout & Caulk needs a QuickBooks connection for its business.");
   if (lead.qboInvoiceId) return { item: lead, alreadySynced: true };
   if (!isQboConfigured()) throw new Error("QuickBooks is not configured. Ask a manager to connect it in Settings.");
   if (!lead.invoiceNumber || !lead.invoiceAmount || lead.invoiceAmount <= 0) {

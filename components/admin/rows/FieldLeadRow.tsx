@@ -1,4 +1,5 @@
 "use client";
+import { LeadBrandBadge } from "../LeadBrandBadge";
 import { getVisitStepActive, getStepActive, isVisitStepUnavailable } from "@/lib/adminHelpers";
 import { InspectionBookingDates } from "../InspectionBookingDates";
 import { InspectionCompletionButtons } from "../InspectionCompletionControls";
@@ -83,6 +84,7 @@ export function FieldLeadRow({ l }: { l: Lead }) {
                 {l.name || "Unnamed Customer"}
               </button>
             )}
+            <LeadBrandBadge brand={l.leadBrand} />
             <span className="text-slate-300 font-normal">|</span>
             <div className="text-right"><InspectionBookingDates lead={l} empty={<span className="text-slate-500 font-medium" title={l.createdAt ? `Lead received ${formatApptDate(l.createdAt)} ${formatApptTime(l.createdAt)}` : undefined}>No inspection scheduled</span>} /></div>
             {l.status === "Completed" && (

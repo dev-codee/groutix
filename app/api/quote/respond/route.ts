@@ -2,8 +2,8 @@ import { getQuoteSubmission as getSubmission, updateQuoteSubmission as updateSub
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyQuoteToken } from "@/lib/quoteToken";
-import { buildBookingUrl } from "@/lib/bookingToken";
 import { QUOTE_STATUSES } from "@/lib/pipeline";
+import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 
 // Public endpoint the customer hits when they click "Accept" / "Decline" in the
 // quotation email. No login — the link is authorised by an HMAC token tied to
@@ -16,12 +16,10 @@ function page(
   title: string,
   message: string,
   tone: "ok" | "info" | "warn",
-  cta?: { url: string; label: string }
+  brand?: LeadBrand
 ): Response {
   const accent = tone === "ok" ? "#16a34a" : tone === "warn" ? "#dc2626" : "#001f97";
-  const ctaHtml = cta
-    ? `<a href="${cta.url}" style="display:inline-block;margin-top:24px;background:#001f97;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:14px 30px;border-radius:10px;">${cta.label}</a>`
-    : "";
+  const company = getLeadBrand(brand);
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -35,13 +33,14 @@ function page(
       <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(2,6,23,.08);">
         <tr><td style="height:6px;background:${accent};"></td></tr>
         <tr><td style="padding:40px 40px 8px;text-align:center;">
-          <div style="font-size:26px;font-weight:800;color:#001f97;letter-spacing:-.5px;">GROUTIX</div>
+          ${brand === "groutncaulk"
+            ? `<img src="${company.logo}" alt="Grout &amp; Caulk" width="150" style="max-width:100%;height:auto;">`
+            : '<div style="font-size:26px;font-weight:800;color:#001f97;letter-spacing:-.5px;">GROUTIX</div>'}
         </td></tr>
         <tr><td style="padding:8px 40px 40px;text-align:center;">
           <h1 style="margin:16px 0 8px;font-size:22px;color:${accent};">${title}</h1>
           <p style="margin:0;font-size:15px;line-height:1.6;color:#475569;">${message}</p>
-          ${ctaHtml}
-          <p style="margin:28px 0 0;font-size:13px;color:#94a3b8;">Stay Sealed. Stay Smiling.</p>
+          ${brand === "groutncaulk" ? "" : '<p style="margin:28px 0 0;font-size:13px;color:#94a3b8;">Stay Sealed. Stay Smiling.</p>'}
           <a href="https://www.groutix.com" style="display:inline-block;margin-top:20px;color:#001f97;text-decoration:none;font-size:13px;font-weight:600;">www.groutix.com</a>
         </td></tr>
       </table>
@@ -49,7 +48,7 @@ function page(
   </table>
 </body>
 </html>`;
-  return new Response(html, {
+  return new Response(brandCustomerCopy(html, brand, true), {
     status: 200,
     headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
   });
@@ -79,12 +78,12 @@ export async function GET(req: NextRequest) {
   const isQuoteStage = QUOTE_STATUSES.includes(lead.status || "");
   if (!isQuoteStage) {
     if (lead.status === "Lost") {
-      return page("Already recorded", "You've already declined this quotation. If this was a mistake, just reply to your email and we'll sort it out.", "info");
+      return page("Already recorded", "You've already declined this quotation. If this was a mistake, just reply to your email and we'll sort it out.", "info", lead.leadBrand);
     }
     return page(
       "Thank you!",
       "Your response has already been recorded and our team is taking care of your booking. We'll be in touch shortly.",
-      "ok"
+      "ok", lead.leadBrand
     );
   }
 
@@ -99,7 +98,7 @@ export async function GET(req: NextRequest) {
     status: "Lost",
     quoteDeclinedAt: now,
   });
-  if (!saved) return page("Response not saved", "This quotation changed while you were responding. Refresh the page to see its current status.", "info");
+  if (!saved) return page("Response not saved", "This quotation changed while you were responding. Refresh the page to see its current status.", "info", lead.leadBrand);
   await appendActivity(id, {
     time: now,
     actor: "customer",
@@ -109,6 +108,6 @@ export async function GET(req: NextRequest) {
   return page(
     "Response recorded",
     "Thanks for letting us know. If your plans change or you'd like to revisit the quote, simply reply to your email — we're here to help.",
-    "info"
+    "info", lead.leadBrand
   );
 }

@@ -9,6 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, { params }: Ctx) {
   const { id } = await params;
   const lead = (await getSubmission(id).catch(() => null)) || null;
+  if (lead?.leadBrand === "groutncaulk") return new Response("Grout & Caulk warranty terms and certificate template are required.", { status: 409 });
 
   const sp = req.nextUrl.searchParams;
 

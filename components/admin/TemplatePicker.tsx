@@ -1,5 +1,6 @@
 "use client";
 
+import { flexiGroutCatalog, flexiGroutItem, isFlexiGrout, isPolymerGrout } from "@/lib/flexiGrout";
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import {
   Search,
@@ -33,6 +34,7 @@ import { ItemCodeChecklist } from "@/components/admin/ItemCodeChecklist";
 import { matchesItemCodeChecklist, standaloneItemCodes, type ItemCodeSelection } from "@/lib/itemCodeChecklist";
 
 interface TemplatePickerProps {
+  flexiOnly?: boolean;
   selectedTemplateNo?: string | number;
   selectedTemplateCode?: string;
   onSelectTemplate: (template: ServiceTemplate | null) => void;
@@ -52,7 +54,9 @@ export function TemplatePicker({
   triggerClassName,
   modalTitle = "Groutix Template & Item Library",
   showItemCodeChecklist = true,
+  flexiOnly = false,
 }: TemplatePickerProps) {
+  const libraryUrl = flexiOnly ? "/api/admin/quote-templates?brand=groutncaulk" : "/api/admin/quote-templates";
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [itemCodeSelection, setItemCodeSelection] = useState<ItemCodeSelection>({});
@@ -60,9 +64,10 @@ export function TemplatePicker({
   const [expandedScopeNo, setExpandedScopeNo] = useState<string | null>(null);
 
   // Dynamic template list (standard + saved custom from DB)
-  const [allTemplates, setAllTemplates] = useState<QuoteTemplateJSON[]>(() =>
+  const [rawTemplates, setAllTemplates] = useState<QuoteTemplateJSON[]>(() =>
     SERVICE_TEMPLATES.map((t) => ({ ...t, isCustom: false }))
   );
+  const allTemplates = useMemo(() => flexiOnly ? flexiGroutCatalog(rawTemplates) : rawTemplates, [flexiOnly, rawTemplates]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
@@ -80,21 +85,21 @@ export function TemplatePicker({
 
   useEffect(() => {
     const onLibraryUpdated = (event: Event) => {
-      const template = (event as CustomEvent<QuoteTemplateJSON>).detail;
-      if (!template?.no) return;
+      const template = (event as CustomEvent<QuoteTemplateJSON & { leadBrand?: string }>).detail;
+      if (!template?.no || (template.leadBrand === "groutncaulk") !== flexiOnly) return;
       setAllTemplates(items => items.some(item => item.no === template.no)
         ? items.map(item => item.no === template.no ? template : item)
         : [template, ...items]);
     };
     window.addEventListener("quote-library-updated", onLibraryUpdated);
     return () => window.removeEventListener("quote-library-updated", onLibraryUpdated);
-  }, []);
+  }, [flexiOnly]);
 
   // Load custom templates from API whenever the picker modal is opened
   const fetchTemplates = useCallback(async () => {
     setLoadingTemplates(true);
     try {
-      const res = await fetch("/api/admin/quote-templates");
+      const res = await fetch(libraryUrl);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.templates) && data.templates.length > 0) {
@@ -106,7 +111,7 @@ export function TemplatePicker({
     } finally {
       setLoadingTemplates(false);
     }
-  }, []);
+  }, [libraryUrl]);
 
   useEffect(() => {
     if (isOpen) {
@@ -139,18 +144,17 @@ export function TemplatePicker({
     e.preventDefault();
     if (!newService.trim()) return;
 
+    const entered = { code: newCode.trim() || "CUSTOM", service: newService.trim(), price: parseFloat(newPrice) || 0, category: newCategory, scope: newScope.trim() };
+    if (flexiOnly && isPolymerGrout(entered)) {
+      setActionFeedback("Choose a Flexi Grout item for Grout & Caulk.");
+      return;
+    }
     setSavingNew(true);
     try {
-      const res = await fetch("/api/admin/quote-templates", {
+      const res = await fetch(libraryUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code: newCode.trim() || "CUSTOM",
-          service: newService.trim(),
-          price: parseFloat(newPrice) || 0,
-          category: newCategory,
-          scope: newScope.trim(),
-        }),
+        body: JSON.stringify(flexiOnly ? flexiGroutItem(entered) : entered),
       });
 
       if (res.ok) {
@@ -164,7 +168,7 @@ export function TemplatePicker({
           setNewPrice("");
           setNewScope("");
           // Auto select the newly created template
-          handleSelect(result.template);
+          handleSelect(flexiOnly ? flexiGroutItem(result.template) : result.template);
           setTimeout(() => setActionFeedback(null), 4000);
         }
       }
@@ -187,7 +191,7 @@ export function TemplatePicker({
 
     setDeletingId(idToDelete);
     try {
-      const res = await fetch(`/api/admin/quote-templates?id=${encodeURIComponent(idToDelete)}`, {
+      const res = await fetch(libraryUrl + (flexiOnly ? "&id=" : "?id=") + encodeURIComponent(idToDelete), {
         method: "DELETE",
       });
 
@@ -226,6 +230,8 @@ export function TemplatePicker({
       if (selectedCategory !== "All") {
         if (selectedCategory === "Saved") {
           if (!template.isCustom) return false;
+        } else if (selectedCategory === "Flexi") {
+          if (!isFlexiGrout(template)) return false;
         } else if (selectedCategory === "Epoxy") {
           const isEpoxy = code.includes("eg") || service.includes("epoxy") || scope.includes("epoxy");
           if (!isEpoxy) return false;
@@ -301,7 +307,7 @@ export function TemplatePicker({
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-base leading-tight">
-                    {modalTitle}
+                    {flexiOnly ? "Grout & Caulk Item Library" : modalTitle}
                   </h3>
                   <div className="text-xs text-slate-500">
                     Search, use, create, and manage reusable service templates ({allTemplates.length} total)
@@ -402,7 +408,7 @@ export function TemplatePicker({
                     <option value="Bathroom">Bathroom</option>
                     <option value="Balcony">Balcony</option>
                     <option value="Splashback">Splashback</option>
-                    <option value="Epoxy">Epoxy Regrouting</option>
+                    {flexiOnly ? <option value="Flexi Grout">Flexi Grouting</option> : <option value="Epoxy">Epoxy Regrouting</option>}
                     <option value="Clean & Seal">Clean &amp; Seal</option>
                   </select>
                 </div>
@@ -440,7 +446,7 @@ export function TemplatePicker({
 
             {/* Search Controls */}
             <div className="p-4 space-y-3 border-b border-slate-100 bg-white">
-              {showItemCodeChecklist && <ItemCodeChecklist selection={itemCodeSelection} otherCodes={otherItemCodes} onChange={(selection) => {
+              {showItemCodeChecklist && <ItemCodeChecklist selection={itemCodeSelection} flexiOnly={flexiOnly} otherCodes={otherItemCodes} onChange={(selection) => {
                 setItemCodeSelection(selection);
                 if (selection.standalone) {
                   setSearchQuery("");
@@ -452,7 +458,7 @@ export function TemplatePicker({
                 <input
                   ref={searchInputRef}
                   type="text"
-                  placeholder="Search by code (e.g. BALCONY, MB-SS, CUST), title (e.g. shower, epoxy, leaking), scope, or price..."
+                  placeholder={flexiOnly ? "Search by code, Flexi Grout, scope, or price..." : "Search by code (e.g. BALCONY, MB-SS, CUST), title (e.g. shower, epoxy, leaking), scope, or price..."}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-10 pr-10 py-2.5 bg-slate-50/70 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all"
@@ -520,16 +526,16 @@ export function TemplatePicker({
 
                 <button
                   type="button"
-                  onClick={() => setSelectedCategory("Epoxy")}
+                  onClick={() => setSelectedCategory(flexiOnly ? "Flexi" : "Epoxy")}
                   className={`px-2.5 py-1 rounded-lg font-semibold whitespace-nowrap transition-all text-[11px] ${
-                    selectedCategory === "Epoxy"
+                    selectedCategory === (flexiOnly ? "Flexi" : "Epoxy")
                       ? "bg-amber-600 text-white shadow-xs"
                       : "bg-amber-50 text-amber-800 hover:bg-amber-100"
                   }`}
                 >
-                  Epoxy Only
+                  {flexiOnly ? "Flexi Grout" : "Epoxy Only"}
                 </button>
-                <button
+                {!flexiOnly && <button
                   type="button"
                   onClick={() => setSelectedCategory("Polymer")}
                   className={`px-2.5 py-1 rounded-lg font-semibold whitespace-nowrap transition-all text-[11px] ${
@@ -539,7 +545,7 @@ export function TemplatePicker({
                   }`}
                 >
                   Polymer Only
-                </button>
+                </button>}
               </div>
 
               <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
@@ -639,9 +645,9 @@ export function TemplatePicker({
                                 Custom Saved
                               </span>
                             )}
-                            {t.service.toLowerCase().includes("epoxy") && !isCustom && (
+                            {(flexiOnly ? isFlexiGrout(t) : t.service.toLowerCase().includes("epoxy")) && !isCustom && (
                               <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200/60">
-                                Epoxy
+                                {flexiOnly ? "Flexi Grout" : "Epoxy"}
                               </span>
                             )}
                             <span className="text-[10px] text-slate-400">#{t.no}</span>

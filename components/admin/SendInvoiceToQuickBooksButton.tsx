@@ -16,6 +16,7 @@ export function SendInvoiceToQuickBooksButton({ lead, onSynced, onChooseInvoice 
   const [synced, setSynced] = useState(false);
   const inFlight = useRef(false);
   if (!["finance", "manager", "super_admin"].includes(role)) return null;
+  if (lead.leadBrand === "groutncaulk") return null;
   const choosingInvoice = Boolean(onChooseInvoice && lead.customerInvoiceCount && !lead.invoiceParentId);
   const alreadySynced = !choosingInvoice && (synced || Boolean(lead.qboInvoiceId));
   const saved = choosingInvoice || Boolean(lead.invoiceNumber && lead.invoiceAmount && lead.invoiceAmount > 0);

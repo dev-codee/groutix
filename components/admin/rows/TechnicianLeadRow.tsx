@@ -1,4 +1,5 @@
 "use client";
+import { LeadBrandBadge } from "../LeadBrandBadge";
 import { getVisitStepActive, getStepActive, isVisitStepUnavailable } from "@/lib/adminHelpers";
 
 import { customerDrivingDirections, customerPropertyAddress } from "@/lib/customerNavigation";
@@ -101,6 +102,7 @@ export function TechnicianLeadRow({ l }: { l: Lead }) {
                 {l.name || "Unnamed Customer"}
               </button>
             )}
+            <LeadBrandBadge brand={l.leadBrand} />
             <span className="text-slate-300 font-normal">|</span>
             <span className="text-slate-500 whitespace-nowrap font-medium shrink-0">{dateTimeDisplay}</span>
             {l.status === "Completed" && (

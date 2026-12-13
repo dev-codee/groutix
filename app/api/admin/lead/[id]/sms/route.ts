@@ -47,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   try {
     // 1. Send the SMS via Texto/configured provider
-    const result = await sendSms({
+    const result = await sendSms({ leadBrand: lead.leadBrand,
       to: lead.phone,
       body: bodyText,
       campaign: "Groutix CRM",

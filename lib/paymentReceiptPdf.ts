@@ -1,9 +1,11 @@
+import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { PaymentReceipt } from "./paymentReceipt";
 
-export async function buildPaymentReceiptPdf(receipt: PaymentReceipt) {
+export async function buildPaymentReceiptPdf(receipt: PaymentReceipt, leadBrand?: LeadBrand) {
+  const brand = getLeadBrand(leadBrand);
   const doc = await PDFDocument.create();
   const page = doc.addPage([595.28, 841.89]);
   const regular = await doc.embedFont(StandardFonts.Helvetica);
@@ -24,14 +26,14 @@ export async function buildPaymentReceiptPdf(receipt: PaymentReceipt) {
   };
   page.drawRectangle({ x: 22, y: 22, width: 551, height: 798, borderColor: navy, borderWidth: 1 });
   try {
-    const logo = await doc.embedJpg(await fs.readFile(path.join(process.cwd(), "public/new_logo.jpeg")));
+    const logo = await doc.embedJpg(await fs.readFile(path.join(process.cwd(), "public", brand.logo.slice(1))));
     const dims = logo.scaleToFit(245, 90);
     page.drawImage(logo, { x: 43, y: 715, ...dims });
-  } catch { text("GROUTIX", 43, 750, 30, true); }
-  text("Melbourne VIC\n", 365, 780, 11);
-  text("(03) 7023 8094", 365, 760, 11);
-  text("info@groutix.com", 365, 740, 11);
-  text("ACN: 687 415 005", 365, 720, 11);
+  } catch { text(brand.name, 43, 750, 30, true); }
+  text(leadBrand === "groutncaulk" ? brand.address : "Melbourne VIC", 365, 780, 11);
+  text(brand.phone, 365, 760, 11);
+  text(brand.email, 365, 740, 11);
+  text(brand.registration, 365, 720, 11);
   page.drawRectangle({ x: 43, y: 698, width: 509, height: 3, color: gold });
   text("PAYMENT RECEIPT", 43, 654, 29, true);
   text("FULL PAYMENT RECEIVED", 43, 626, 13, true);
@@ -48,8 +50,8 @@ export async function buildPaymentReceiptPdf(receipt: PaymentReceipt) {
   field("TOTAL RECEIVED (AUD)", `$${receipt.total.toFixed(2)}`, 220, 245, 155);
   field("BALANCE DUE (AUD)", "$0.00", 410, 245, 140);
   text("PAYMENT ACKNOWLEDGEMENT", 43, 169, 12, true);
-  text("This receipt confirms full payment of the invoice above to Groutix Pty Ltd.", 43, 145, 11);
+  text(brandCustomerCopy("This receipt confirms full payment of the invoice above to Groutix Pty Ltd.", leadBrand), 43, 145, 11);
   text("Please retain this receipt for your records.", 43, 124, 11);
-  text("Thank you for choosing Groutix.", 43, 70, 17, true);
+  text(brandCustomerCopy("Thank you for choosing Groutix.", leadBrand), 43, 70, 17, true);
   return Buffer.from(await doc.save());
 }

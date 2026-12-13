@@ -1,3 +1,5 @@
+import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
+import { flexiGroutText } from "@/lib/flexiGrout";
 import { formatEmailPresentation } from "./emailPresentation";
 import { formatAppt, formatArrivalWindow } from "./scheduling";
 import { CATEGORIZED_EMAIL_TEMPLATES } from "./categorizedEmailTemplates";
@@ -12,6 +14,7 @@ export interface EmailTemplate {
 }
 
 export interface TemplateContext {
+  leadBrand?: LeadBrand;
   id?: string;
   jobNo?: string;
   name?: string;
@@ -429,10 +432,11 @@ export function renderEmailTemplate(
       ? `AUD $${Number(ctx.quoteAmount).toFixed(2)}`
       : "as stated on your invoice";
 
-  const companyName = ctx.companyName || "Groutix";
-  const companyPhone = ctx.companyPhone || "(03) 7023 8094";
-  const companyEmail = ctx.companyEmail || "info@groutix.com";
-  const companyWebsite = ctx.companyWebsite || "www.groutix.com";
+  const brand = getLeadBrand(ctx.leadBrand);
+  const companyName = ctx.companyName || brand.name;
+  const companyPhone = ctx.companyPhone || brand.phone;
+  const companyEmail = ctx.companyEmail || brand.email;
+  const companyWebsite = ctx.companyWebsite || (ctx.leadBrand === "groutncaulk" ? brand.domain : "www.groutix.com");
 
   // Normalized tag lookup: keys lowercase without underscores or hyphens
   const tagLookup: Record<string, string> = {
@@ -527,10 +531,24 @@ export function renderEmailTemplate(
     });
   };
 
-  return {
-    subject: applyReplacements(template.subject),
-    body: applyReplacements(template.body),
+  let body = template.body;
+  if (ctx.leadBrand === "groutncaulk") {
+    if (template.id === "invoice_reminder") {
+      body = body?.replace(/Payment Options:[\s\S]*?(?=If you have already)/, "Please use the payment details on your Grout & Caulk invoice.\n\n");
+    }
+    if (template.id === "quote_followup") {
+      body = body?.replace(/A quick reminder of the Groutix difference:[\s\S]*?(?=We currently)/, "");
+    }
+    if (template.id === "job_complete_care") {
+      body = body?.replace(/^Your work is protected under our comprehensive Groutix Warranty\..*$/m,
+        "Please retain the job documents and contact us if you have any questions about the completed work.");
+    }
+  }
+  const localize = (copy?: string) => {
+    const rendered = brandCustomerCopy(applyReplacements(copy), ctx.leadBrand);
+    return ctx.leadBrand === "groutncaulk" ? flexiGroutText(rendered) : rendered;
   };
+  return { subject: localize(template.subject), body: localize(body) };
 }
 
 /**

@@ -1,4 +1,6 @@
 import { quoteNumberForJob, invoiceNumberForJob } from "./documentNumbers";
+import type { LeadBrand } from "./leadBrand";
+import { prepareFlexiGroutQuote } from "./flexiGrout";
 import { savedWorkSegments } from "./bookingSpan";
 import { isPrimaryBooking, canonicalLeadBookings } from "./leadBookings";
 import { withBookingCalendarLock } from "./bookingCalendarLock";
@@ -167,6 +169,7 @@ export interface SubmissionDoc {
   heard?: string;
   sourcePage?: string;
   source?: string;
+  leadBrand?: LeadBrand;
   issue?: string;
   assigned?: string;
   // Field technician (from the technicians roster) dispatched to physically do
@@ -406,19 +409,30 @@ export async function getNextJobNo(): Promise<string> {
  * caller (a public form route) can carry on delivering the email.
  */
 export async function recordSubmission(
-  doc: Omit<SubmissionDoc, "_id" | "createdAt" | "status"> & { status?: SubmissionStatus }
+  doc: Omit<SubmissionDoc, "_id" | "createdAt" | "status"> & { status?: SubmissionStatus },
+  id?: ObjectId,
 ): Promise<string | null> {
   if (!isMongoConfigured()) return null;
   try {
     const col = await collection();
     const isLeadOrQuote = !doc.type || doc.type === "quote" || doc.type === "lead";
+    if (id && await col.findOne({ _id: id }, { projection: { _id: 1 } })) return id.toHexString();
     const jobNo = doc.jobNo || (isLeadOrQuote ? await getNextJobNo() : undefined);
-    const res = await col.insertOne(normalizeApptFields({
+    const entry = normalizeApptFields({
       ...doc,
       jobNo,
       status: doc.status ?? "New",
       createdAt: new Date(),
-    }));
+    });
+    if (id) {
+      try {
+        await col.updateOne({ _id: id }, { $setOnInsert: entry }, { upsert: true });
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000 || !await col.findOne({ _id: id }, { projection: { _id: 1 } })) throw error;
+      }
+      return id.toHexString();
+    }
+    const res = await col.insertOne(entry);
     return res.insertedId.toString();
   } catch (err) {
     console.error("recordSubmission failed (non-fatal):", err);
@@ -738,6 +752,7 @@ async function withBookings(items: SubmissionJSON[], prefetched?: Pick<Dashboard
 // Explicit read model: new stored documents/history must not silently enlarge
 // every dashboard refresh. Editors always load the complete lead separately.
 const dashboardFields = [
+  "leadBrand",
   "dashboardSummary", "recordedWorkflowSteps", "hasQuoteSignature", "hasCustomerUnread", "hasCustomerReplied", "type", "status",
   "previousStatus", "createdAt", "jobNo", "name", "phone", "email",
   "service", "enquiry", "message", "address", "city", "state",
@@ -1013,7 +1028,11 @@ export async function updateSubmission(
 ): Promise<boolean> {
   if (!ObjectId.isValid(id)) return false;
   const col = await collection(false);
-  const { _id, ...safeUpdates } = updates;
+  const { _id, leadBrand, ...safeUpdates } = updates;
+  if ("quoteItems" in safeUpdates || "quoteScope" in safeUpdates) {
+    const current = await col.findOne({ _id: new ObjectId(id), leadBrand: "groutncaulk" }, { projection: { _id: 1 } });
+    if (current) Object.assign(safeUpdates, prepareFlexiGroutQuote(safeUpdates));
+  }
   // Optional fields with undefined values mean "leave unchanged", not null.
   for (const key of Object.keys(safeUpdates) as (keyof typeof safeUpdates)[]) {
     if (safeUpdates[key] === undefined) delete safeUpdates[key];

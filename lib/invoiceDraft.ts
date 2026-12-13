@@ -1,3 +1,5 @@
+import type { LeadBrand } from "./leadBrand";
+import { flexiGroutText } from "./flexiGrout";
 import { invoiceBalance } from "./invoiceBalance";
 import { invoiceNumberForJob } from "./documentNumbers";
 import { invoiceAccountNumber } from "./invoicePayment";
@@ -18,7 +20,7 @@ export interface InvoiceDraft {
   dueDate: string;
 }
 
-type InvoiceLead = { amountPaid?: number; sourceQuoteNumber?: string; paymentReceipt?: { total?: number }; sourceQuoteId?: string; invoiceSentAt?: string; qboInvoiceId?: string; id: string; jobNo?: string; invoiceNumber?: string; invoiceAmount?: number; invoiceStatus?: string; invoiceDraft?: InvoiceDraft; quoteAmount?: number; service?: string; quoteScope?: string; notes?: string; message?: string; technicianNotes?: string; scopeNotes?: string; status?: string };
+type InvoiceLead = { leadBrand?: LeadBrand; amountPaid?: number; sourceQuoteNumber?: string; paymentReceipt?: { total?: number }; sourceQuoteId?: string; invoiceSentAt?: string; qboInvoiceId?: string; id: string; jobNo?: string; invoiceNumber?: string; invoiceAmount?: number; invoiceStatus?: string; invoiceDraft?: InvoiceDraft; quoteAmount?: number; service?: string; quoteScope?: string; notes?: string; message?: string; technicianNotes?: string; scopeNotes?: string; status?: string };
 export function invoiceDraftForLead(lead: InvoiceLead): InvoiceDraft {
   // Older quote invoices stored the entire scope here. Present a short summary
   // for those too; the source snapshot and allocated lines stay available internally.
@@ -26,16 +28,19 @@ export function invoiceDraftForLead(lead: InvoiceLead): InvoiceDraft {
     ...lead.invoiceDraft, description: "",
     extraWorkTitle: lead.invoiceDraft.extraWorkTitle || "Additional Work",
   };
+  const description = lead.quoteScope || lead.notes || lead.message || "• Full removal of failed grout\n• Chemical cleaning and substrate prep\n• Regrouting with commercial epoxy grout\n• Sanitary mould-resistant silicone joints";
   return lead.invoiceDraft ? {
     ...lead.invoiceDraft,
     extraWorkTitle: lead.invoiceDraft.extraWorkTitle || "Additional Work",
   } : {
     service: lead.service || "Complete Shower Regrouting & Waterproof Resealing",
-    description: lead.quoteScope || lead.notes || lead.message || "• Full removal of failed grout\n• Chemical cleaning and substrate prep\n• Regrouting with commercial epoxy grout\n• Sanitary mould-resistant silicone joints",
+    description: lead.leadBrand === "groutncaulk" ? flexiGroutText(description) : description,
     extraWorkTitle: "Additional Work",
     extraWork: lead.technicianNotes || lead.scopeNotes || "", extraCharge: 0,
     basePrice: lead.invoiceAmount ?? lead.quoteAmount ?? 850, gst: 10,
-    bankName: "ANZ", accountName: "Groutix Pty Ltd", accountNumber: invoiceAccountNumber(), bsb: "013442", dueDate: "Within 7 days of invoice date",
+    ...(lead.leadBrand === "groutncaulk"
+      ? { bankName: "", accountName: "Grout & Caulk", accountNumber: "", bsb: "", dueDate: "" }
+      : { bankName: "ANZ", accountName: "Groutix Pty Ltd", accountNumber: invoiceAccountNumber(), bsb: "013442", dueDate: "Within 7 days of invoice date" }),
   };
 }
 
@@ -59,7 +64,9 @@ export function invoiceChanges(lead: InvoiceLead, input: InvoiceInput) {
     extraWork: input.extraWork ?? defaults.extraWork, extraCharge,
     basePrice: Math.round((total - extraCharge) * 100) / 100, gst: gstRate,
     bankName: input.bankName ?? defaults.bankName, accountName: input.accountName ?? defaults.accountName,
-    accountNumber: invoiceAccountNumber(input.accountNumber ?? defaults.accountNumber), bsb: input.bsb ?? defaults.bsb, dueDate: input.dueDate ?? defaults.dueDate,
+    accountNumber: lead.leadBrand === "groutncaulk"
+      ? (input.accountNumber ?? defaults.accountNumber).replace(/\s+/g, "")
+      : invoiceAccountNumber(input.accountNumber ?? defaults.accountNumber), bsb: input.bsb ?? defaults.bsb, dueDate: input.dueDate ?? defaults.dueDate,
   };
   if (lead.sourceQuoteId || lead.invoiceSentAt || lead.qboInvoiceId || lead.paymentReceipt || lead.invoiceStatus === "Paid" || Number(lead.amountPaid || 0) > 0) {
     const fields: (keyof InvoiceDraft)[] = ["service", "description", "basePrice", "gst"];

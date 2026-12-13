@@ -1,3 +1,4 @@
+import { getLeadBrand } from "@/lib/leadBrand";
 import type { Metadata } from "next";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
 import { initialChecklistRevision, verifyJobChecklistLink } from "@/lib/quoteChecklistLink";
@@ -24,11 +25,11 @@ export default async function JobChecklistPage({ params, searchParams }: {
     <main className="public-page min-h-screen bg-slate-100 px-3 py-6 sm:px-6 sm:py-10">
       <div className="mx-auto max-w-3xl">
         {!lead || !token || !revision ? (
-          <p role="alert" className="rounded-lg bg-white p-5 text-slate-800">This checklist link is invalid. Please ask Groutix to resend it.</p>
+          <p role="alert" className="rounded-lg bg-white p-5 text-slate-800">This checklist link is invalid. Please ask the sender to resend it.</p>
         ) : (lead.quoteChecklistRevision ?? initialChecklistRevision) !== revision ? (
           <div className="rounded-lg bg-white p-5 text-slate-800">
             <h1 className="text-lg font-bold">Checklist received</h1>
-            <p className="mt-1 text-sm">Groutix already received this checklist.</p>
+            <p className="mt-1 text-sm">{getLeadBrand(lead.leadBrand).name} already received this checklist.</p>
           </div>
         ) : completed ? (
           <section className="rounded-lg bg-white p-5 text-slate-800">

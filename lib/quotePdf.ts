@@ -1,3 +1,5 @@
+import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
+import { flexiGroutItem, flexiGroutText } from "@/lib/flexiGrout";
 import { invoiceAccountNumber } from "./invoicePayment";
 // Server-side quotation PDF builder (pdf-lib — pure JS, safe on serverless).
 // Produces the official branded Groutix A4 quote with customer details,
@@ -21,6 +23,7 @@ export interface QuotePdfItem {
 }
 
 export interface QuotePdfInput {
+  leadBrand?: LeadBrand;
   quoteNumber: string;
   date: string;
   customerName?: string;
@@ -168,13 +171,23 @@ function wrapScopeLines(text: string, font: PDFFont, size: number, maxWidth: num
 }
 
 export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string> {
+  if (input.leadBrand === "groutncaulk") {
+    input = {
+      ...input,
+      items: input.items.map(flexiGroutItem),
+      jobDescription: input.jobDescription && flexiGroutText(input.jobDescription),
+      specialNotes: input.specialNotes && flexiGroutText(input.specialNotes),
+    };
+  }
   if (input.docType === "invoice") {
     return buildInvoicePdfBase64(input);
   }
 
+  const brand = getLeadBrand(input.leadBrand);
+  const groutCaulk = input.leadBrand === "groutncaulk";
   const doc = await PDFDocument.create();
-  doc.setTitle(`Groutix Quotation ${input.quoteNumber}`);
-  doc.setProducer("Groutix CRM");
+  doc.setTitle(`${brand.name} Quotation ${input.quoteNumber}`);
+  doc.setProducer(brand.name + " CRM");
 
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -190,7 +203,7 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
 
   let logoImg: any = null;
   try {
-    const logoSettings = await getSiteSettings();
+    const logoSettings = groutCaulk ? { logoFile: brand.logo.slice(1) } : await getSiteSettings();
     const logoPath = getLogoFilePath(logoSettings);
     if (fs.existsSync(logoPath)) {
       const logoBytes = fs.readFileSync(logoPath);
@@ -215,7 +228,7 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
         height: drawH,
       });
     } else {
-      targetPage.drawText("GROUTIX", {
+      targetPage.drawText(brand.name.toUpperCase(), {
         x: MARGIN,
         y: A4.h - MARGIN - 20,
         size: 24,
@@ -242,26 +255,26 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
 
     const addrLines = input.businessAddress
       ? input.businessAddress.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
-      : ["Melbourne", "VIC"];
+      : groutCaulk ? [brand.address] : ["Melbourne", "VIC"];
     for (const line of addrLines) {
       drawR(line, font, 9, INK);
       ry -= 12;
     }
-    drawR(input.businessPhone || "(03) 7023 8094", font, 9, INK);
+    drawR(input.businessPhone || brand.phone, font, 9, INK);
     ry -= 12;
-    drawR(input.businessEmail || "info@groutix.com", font, 9, INK);
+    drawR(input.businessEmail || brand.email, font, 9, INK);
     ry -= 18;
 
     if (input.docType === "scope") {
       drawR("Scope of Work", bold, 12, GOLD);
       ry -= 14;
-      drawR("ACN: 687 415 005", bold, 9, INK);
+      drawR(brand.registration, bold, 9, INK);
       ry -= 20;
       drawR(`Job # ${input.quoteNumber}`, font, 9, INK);
     } else {
       drawR(input.docType === "invoice" ? "Tax Invoice" : "Quote", bold, 12, GOLD);
       ry -= 14;
-      drawR("ACN: 687 415 005", bold, 9, INK);
+      drawR(brand.registration, bold, 9, INK);
       ry -= 20;
       drawR(`${input.docType === "invoice" ? "Invoice" : "Quote"} # ${input.quoteNumber}`, font, 9, INK);
     }
@@ -273,7 +286,7 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
   // Draw centered «final_note» and fixed footer at the bottom of the page
   const drawQuoteFooter = (targetPage: any) => {
     // 1. Fixed Footer
-    const fixedText = "Thank you for choosing Groutix. Stay Sealed. Stay Smiling.";
+    const fixedText = brandCustomerCopy("Thank you for choosing Groutix. Stay Sealed. Stay Smiling.", input.leadBrand);
     const fixedSz = 9;
     const fixedW = font.widthOfTextAtSize(fixedText, fixedSz);
     targetPage.drawText(fixedText, {
@@ -543,7 +556,8 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
 
   // ── PAGES 2+: Full Text of All 20 Terms & Conditions Across Pages ──
   const termsContent = (
-    input.terms && input.terms.length > 500 ? input.terms : GROUTIX_QUOTE_TERMS
+    groutCaulk ? "Grout & Caulk terms and conditions\n" + brand.termsUrl :
+      input.terms && input.terms.length > 500 ? input.terms : GROUTIX_QUOTE_TERMS
   ).trim();
 
   if (termsContent) {
@@ -575,7 +589,7 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
         continue;
       }
 
-      const isMainTitle = /^Groutix terms and conditions/i.test(raw);
+      const isMainTitle = /^(Groutix|Grout & Caulk) terms and conditions/i.test(raw);
       const isClauseHeading = /^\d{1,2}\s+[A-Za-z]/.test(raw);
 
       const f = isMainTitle || isClauseHeading ? bold : font;
@@ -673,7 +687,7 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
       });
       if (signature) {
         ty -= 9;
-        curPage.drawText("Digitally accepted & signed online via Groutix Secure Portal", {
+        curPage.drawText("Digitally accepted & signed online via " + brand.name + " Secure Portal", {
           x: MARGIN,
           y: ty,
           size: 7,
@@ -695,10 +709,12 @@ export async function buildQuotePdfBase64(input: QuotePdfInput): Promise<string>
  * and service warranty link on page 2.
  */
 export async function buildInvoicePdfBase64(input: QuotePdfInput): Promise<string> {
+  const brand = getLeadBrand(input.leadBrand);
+  const groutCaulk = input.leadBrand === "groutncaulk";
   const doc = await PDFDocument.create();
   const invoiceNumber = input.quoteNumber || "INV-0001";
-  doc.setTitle(`Groutix Tax Invoice ${invoiceNumber}`);
-  doc.setProducer("Groutix CRM");
+  doc.setTitle(`${brand.name} Tax Invoice ${invoiceNumber}`);
+  doc.setProducer(brand.name + " CRM");
 
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -716,7 +732,7 @@ export async function buildInvoicePdfBase64(input: QuotePdfInput): Promise<strin
   let y = A4.h - 45;
 
   const drawInvoiceFooter = (targetPage: any) => {
-    const noteText = "Thank you for choosing Groutix. Stay Sealed. Stay Smiling.";
+    const noteText = brandCustomerCopy("Thank you for choosing Groutix. Stay Sealed. Stay Smiling.", input.leadBrand);
     const cleaned = cleanPdfText(noteText);
     const sz = 9;
     const w = font.widthOfTextAtSize(cleaned, sz);
@@ -763,7 +779,7 @@ export async function buildInvoicePdfBase64(input: QuotePdfInput): Promise<strin
   // 1. Logo (Top-Left)
   let logoDrawn = false;
   try {
-    const logoSettings2 = await getSiteSettings();
+    const logoSettings2 = groutCaulk ? { logoFile: brand.logo.slice(1) } : await getSiteSettings();
     const logoPath = getLogoFilePath(logoSettings2);
     if (fs.existsSync(logoPath)) {
       const logoBytes = fs.readFileSync(logoPath);
@@ -783,7 +799,7 @@ export async function buildInvoicePdfBase64(input: QuotePdfInput): Promise<strin
   }
 
   if (!logoDrawn) {
-    text("GROUTIX", MARGIN, y - 10, { font: bold, size: 24, color: BRAND });
+    text(brand.name.toUpperCase(), MARGIN, y - 10, { font: bold, size: 24, color: BRAND });
   }
 
   // 2. Top-Right Header Column — right-aligned, matching quote PDF style
@@ -798,19 +814,19 @@ export async function buildInvoicePdfBase64(input: QuotePdfInput): Promise<strin
 
   const bizLines = input.businessAddress
     ? input.businessAddress.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
-    : ["Melbourne", "VIC"];
+    : groutCaulk ? [brand.address] : ["Melbourne", "VIC"];
   for (const bl of bizLines) {
     drawR(bl, font, 9, INK);
     ry -= 12;
   }
-  drawR(input.businessPhone || "(03) 7023 8094", font, 9, INK);
+  drawR(input.businessPhone || brand.phone, font, 9, INK);
   ry -= 12;
-  drawR(input.businessEmail || "info@groutix.com", font, 9, INK);
+  drawR(input.businessEmail || brand.email, font, 9, INK);
   ry -= 18;
 
   drawR("Tax Invoice", bold, 12, GOLD);
   ry -= 14;
-  drawR("ACN: 687 415 005", bold, 9, INK);
+  drawR(brand.registration, bold, 9, INK);
   ry -= 20;
   drawR(`Invoice # ${invoiceNumber}`, font, 9, INK);
   ry -= 14;
@@ -1005,22 +1021,22 @@ export async function buildInvoicePdfBase64(input: QuotePdfInput): Promise<strin
   iy -= 14;
   page.drawCircle({ x: bulletX, y: iy + 2.5, size: 1.5, color: INK });
   text("Bank Name: ", textX, iy, { size: 8.5, color: INK });
-  text(input.bankName || "ANZ", textX + font.widthOfTextAtSize("Bank Name: ", 8.5), iy, { font: bold, size: 8.5, color: INK });
+  text(input.bankName || (groutCaulk ? "-" : "ANZ"), textX + font.widthOfTextAtSize("Bank Name: ", 8.5), iy, { font: bold, size: 8.5, color: INK });
 
   iy -= 12;
   page.drawCircle({ x: bulletX, y: iy + 2.5, size: 1.5, color: INK });
   text("Account Name: ", textX, iy, { size: 8.5, color: INK });
-  text(input.accountName || "Groutix Pty Ltd", textX + font.widthOfTextAtSize("Account Name: ", 8.5), iy, { font: bold, size: 8.5, color: INK });
+  text(input.accountName || (groutCaulk ? brand.name : "Groutix Pty Ltd"), textX + font.widthOfTextAtSize("Account Name: ", 8.5), iy, { font: bold, size: 8.5, color: INK });
 
   iy -= 12;
   page.drawCircle({ x: bulletX, y: iy + 2.5, size: 1.5, color: INK });
   text("Account Number: ", textX, iy, { size: 8.5, color: INK });
-  text(invoiceAccountNumber(input.accountNumber), textX + font.widthOfTextAtSize("Account Number: ", 8.5), iy, { font: bold, size: 8.5, color: INK });
+  text(groutCaulk ? input.accountNumber || "-" : invoiceAccountNumber(input.accountNumber), textX + font.widthOfTextAtSize("Account Number: ", 8.5), iy, { font: bold, size: 8.5, color: INK });
 
   iy -= 12;
   page.drawCircle({ x: bulletX, y: iy + 2.5, size: 1.5, color: INK });
   text("BSB: ", textX, iy, { size: 8.5, color: INK });
-  text(input.bsb || "013442", textX + font.widthOfTextAtSize("BSB: ", 8.5), iy, { font: bold, size: 8.5, color: INK });
+  text(input.bsb || (groutCaulk ? "-" : "013442"), textX + font.widthOfTextAtSize("BSB: ", 8.5), iy, { font: bold, size: 8.5, color: INK });
 
   y = boxY - 26;
 
@@ -1032,7 +1048,7 @@ export async function buildInvoicePdfBase64(input: QuotePdfInput): Promise<strin
   y -= 16;
 
   const tcStartX = (A4.w - 210) / 2;
-  const dueDateStr = input.dueDate || "within 7 days of invoice date";
+  const dueDateStr = input.dueDate || (groutCaulk ? "as agreed with Grout & Caulk" : "within 7 days of invoice date");
   page.drawCircle({ x: tcStartX, y: y + 2.5, size: 1.5, color: INK });
   text(`Payment is due ${dueDateStr}`, tcStartX + 8, y, { size: 9, color: INK });
   y -= 12;
@@ -1041,7 +1057,7 @@ export async function buildInvoicePdfBase64(input: QuotePdfInput): Promise<strin
   text("Access our Terms & Conditions", tcStartX + 8, y, { size: 9, color: INK });
   y -= 11;
 
-  const tcLink = "https://groutix.com/terms-and-conditions/.";
+  const tcLink = groutCaulk ? brand.termsUrl : "https://groutix.com/terms-and-conditions/.";
   text(tcLink, tcStartX + 8, y, { size: 9, color: LINK_BLUE });
   page.drawLine({
     start: { x: tcStartX + 8, y: y - 1 },

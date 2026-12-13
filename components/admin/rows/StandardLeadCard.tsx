@@ -1,4 +1,5 @@
 "use client";
+import { LeadBrandBadge } from "../LeadBrandBadge";
 import { InspectionBookingDates } from "../InspectionBookingDates";
 
 import { openInvoicePayment } from "../InvoicePaymentModal";
@@ -189,6 +190,7 @@ export function StandardLeadCard({ l }: { l: Lead }) {
             <div className="font-bold text-slate-900 text-sm truncate" title={l.name || "Unnamed Customer"}>
               {l.name || "Unnamed Customer"}
             </div>
+            <LeadBrandBadge brand={l.leadBrand} />
             <div className="space-y-1 text-xs text-slate-600 mt-1">
               {l.email ? (
                 <div className="flex items-center gap-1.5 text-slate-600">

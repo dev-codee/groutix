@@ -2,7 +2,8 @@
 
 import { ITEM_CODE_GROUPS, skipsItemHeight, selectItemCodeOption, type ItemCodeSelection } from "@/lib/itemCodeChecklist";
 
-export function ItemCodeChecklist({ selection, onChange, otherCodes }: {
+export function ItemCodeChecklist({ selection, onChange, otherCodes, flexiOnly = false }: {
+  flexiOnly?: boolean;
   selection: ItemCodeSelection;
   onChange: (selection: ItemCodeSelection) => void;
   otherCodes: [string, string][];
@@ -20,10 +21,10 @@ export function ItemCodeChecklist({ selection, onChange, otherCodes }: {
           <fieldset key={key} disabled={key === "height" && skipHeight} className="min-w-0 rounded-lg border border-slate-200 bg-white p-2 disabled:opacity-45">
             <legend className="px-1 text-xs font-bold text-slate-600">{label}</legend>
             <div className="space-y-1">
-              {options.map(([code, name]) => (
+              {options.filter(([code]) => !flexiOnly || code !== "PG").map(([code, name]) => (
                 <label key={code} className="flex items-start gap-1.5 rounded p-1 text-xs text-slate-700 cursor-pointer hover:bg-blue-50">
                   <input type="checkbox" checked={selection[key] === code} onChange={() => onChange(selectItemCodeOption(selection, key, code))} className="mt-0.5 accent-blue-600" />
-                  <span><b className="font-mono">{code}</b><span className="block text-[10px] leading-tight text-slate-500">{name}</span></span>
+                  <span><b className="font-mono">{code}</b><span className="block text-[10px] leading-tight text-slate-500">{flexiOnly && code === "EG" ? "Flexi Grout" : name}</span></span>
                 </label>
               ))}
             </div>

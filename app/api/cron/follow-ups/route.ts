@@ -104,9 +104,9 @@ async function runSweep(req: NextRequest) {
     }
 
     const nextStage = stage + 1;
-    if (isEmailConfigured() && lead.email) {
+    if (isEmailConfigured(lead.leadBrand) && lead.email) {
       try {
-        await sendEmail({
+        await sendEmail({ leadBrand: lead.leadBrand,
           toEmail: lead.email,
           fromName: FROM_NAME,
           fromEmail: FROM_EMAIL,

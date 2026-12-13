@@ -1,5 +1,6 @@
 "use client";
 
+import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 import { QuoteCuringNotice } from "@/components/QuoteCuringNotice";
 import { useEffect, useState, useRef, use } from "react";
 import { QuoteScopeDetails, QuoteConditions } from "@/components/QuoteReviewDetails";
@@ -26,6 +27,7 @@ interface QuoteItem {
 }
 
 interface QuoteData {
+  leadBrand?: LeadBrand;
   id: string;
   quoteNumber: string;
   jobNo?: string;
@@ -76,6 +78,7 @@ export default function QuoteSignPage({ params }: { params: Promise<{ id: string
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string>("");
+  const brand = getLeadBrand(quote?.leadBrand);
 
   // Drawing canvas ref
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -310,7 +313,7 @@ export default function QuoteSignPage({ params }: { params: Promise<{ id: string
         <header className="flex items-center justify-between bg-white rounded-2xl p-5 px-6 shadow-xs border border-slate-200">
           <div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/new_logo.jpeg" alt="Groutix" className="h-12 w-auto object-contain" />
+            <img src={brand.logo} alt={brand.name} className="h-12 w-auto object-contain" />
           </div>
           <div className="text-right">
             <div className="text-xs font-bold text-slate-500">Need Help?</div>
@@ -381,7 +384,7 @@ export default function QuoteSignPage({ params }: { params: Promise<{ id: string
                     {quote.quoteNumber}
                   </h1>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Issued by Groutix Australia Pty Ltd • ACN: 687 415 005
+                    Issued by {brand.legalName} • {brand.registration}
                   </p>
                   {quote.issuedAt && <p className="text-xs text-slate-500 mt-1">Issued: {new Date(quote.issuedAt).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney", day: "2-digit", month: "short", year: "numeric" })}</p>}
                 </div>
@@ -633,12 +636,12 @@ export default function QuoteSignPage({ params }: { params: Promise<{ id: string
                   <span className="text-xs text-slate-700 leading-relaxed">
                     I have reviewed the quotation details above and agree to the{" "}
                     <a
-                      href="/terms-conditions"
+                      href={quote.leadBrand === "groutncaulk" ? brand.termsUrl : "/terms-conditions"}
                       target="_blank"
                       rel="noreferrer"
                       className="text-[#001f97] font-bold underline"
                     >
-                      Groutix Official Terms &amp; Conditions
+                      {brand.name} Terms &amp; Conditions
                     </a>
                     . I confirm my acceptance of <strong>{quote.quoteNumber}</strong> for the total amount of{" "}
                     <strong>${quote.total.toFixed(2)} AUD</strong>.
@@ -672,8 +675,8 @@ export default function QuoteSignPage({ params }: { params: Promise<{ id: string
 
         {/* Footer */}
         <footer className="text-center text-xs text-slate-400 pt-6 pb-12 space-y-1">
-          <div>Groutix Australia Pty Ltd • Melbourne, Victoria</div>
-          <div>(03) 7023 8094 • info@groutix.com • www.groutix.com</div>
+          <div>{brand.legalName} • Melbourne, Victoria</div>
+          <div>{brand.phone} • {brand.email} • {brand.domain}</div>
         </footer>
       </div>
     </div>

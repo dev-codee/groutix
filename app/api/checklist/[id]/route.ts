@@ -143,6 +143,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     {
       ok: true,
       customer: {
+        leadBrand: lead.leadBrand,
         name: lead.name || "",
         email: lead.email || "",
         address: lead.address || "",

@@ -1,3 +1,4 @@
+import { getLeadBrand } from "@/lib/leadBrand";
 import { invoiceChanges, invoiceDraftForLead } from "@/lib/invoiceDraft";
 import { NextRequest, NextResponse } from "next/server";
 import { getInvoiceSubmission as getSubmission } from "@/lib/customerInvoices";
@@ -37,6 +38,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   const jobDescription = description || service;
 
   const base64 = await buildQuotePdfBase64({
+    leadBrand: lead.leadBrand,
     docType: "invoice",
     statusLabel: invoice.invoiceStatus,
     quoteNumber: invoiceNumber,
@@ -68,7 +70,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="Groutix_Invoice_${invoiceNumber}.pdf"`,
+      "Content-Disposition": `inline; filename="${getLeadBrand(lead.leadBrand).filePrefix}_Invoice_${invoiceNumber}.pdf"`,
       "Cache-Control": "no-store",
     },
   });

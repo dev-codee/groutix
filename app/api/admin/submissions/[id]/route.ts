@@ -143,6 +143,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       const saved = await updateSubmission(id, body);
       return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Quote could not be saved. The lead may no longer exist." }, { status: 404 });
     } catch (error) {
+      if (error instanceof FlexiGroutQuoteError) return NextResponse.json({ error: error.message }, { status: 400 });
       console.error("Quote save failed:", error);
       return NextResponse.json({ error: "Could not save the quote. Please try again." }, { status: 503 });
     }
@@ -494,7 +495,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
           // Reschedule: notify customer when an existing booking is moved.
           if (before.inspectionAt) {
-            if (rescheduleNotifications.email && (!before.email || !isEmailConfigured())) notificationWarnings.push("Rescheduling email not sent: email address or service unavailable.");
+            if (rescheduleNotifications.email && (!before.email || !isEmailConfigured(before.leadBrand))) notificationWarnings.push("Rescheduling email not sent: email address or service unavailable.");
             if (rescheduleNotifications.sms && (!before.phone || !isSmsConfigured())) notificationWarnings.push("Rescheduling SMS not sent: phone number or service unavailable.");
             await updateSubmission(id, { inspectionRescheduled: true });
             await appendActivity(id, {
@@ -512,9 +513,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
             const firstName = before.name?.trim().split(/\s+/)[0] || "there";
             const propertyAddress = before.address || "your property";
 
-            if (rescheduleNotifications.email && isEmailConfigured() && before.email) {
-              const logoUrl = await getEmailLogoUrl();
-              await sendEmail({
+            if (rescheduleNotifications.email && isEmailConfigured(before.leadBrand) && before.email) {
+              const logoUrl = await getEmailLogoUrl(before.leadBrand);
+              await sendEmail({ leadBrand: before.leadBrand,
                 toEmail: before.email,
                 subject: "Your Groutix Inspection Has Been Rescheduled",
                 html: wrapEmailHtml(
@@ -538,7 +539,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
               const smsBody = prepareSinglePartSms(
                 `Your Groutix inspection has been rescheduled to ${shortLabel}${body.inspectionEndAt ? ` to ${body.inspectionEndAt.replace("T", " ")}` : ""}. Call (03) 7023 8094 for questions.`
               );
-              const result = await sendSms({ to: before.phone, body: smsBody, campaign: "inspection_reschedule" }).catch(() => ({ ok: false }));
+              const result = await sendSms({ leadBrand: before.leadBrand, to: before.phone, body: smsBody, campaign: "inspection_reschedule" }).catch(() => ({ ok: false }));
               if (!result.ok) notificationWarnings.push("Rescheduling SMS failed. Send it from the customer messages panel.");
             }
           } else {
@@ -563,7 +564,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
           // Reschedule: notify customer and log activity when an existing job booking is moved.
           if (before.jobAt) {
-            if (rescheduleNotifications.email && (!before.email || !isEmailConfigured())) notificationWarnings.push("Rescheduling email not sent: email address or service unavailable.");
+            if (rescheduleNotifications.email && (!before.email || !isEmailConfigured(before.leadBrand))) notificationWarnings.push("Rescheduling email not sent: email address or service unavailable.");
             if (rescheduleNotifications.sms && (!before.phone || !isSmsConfigured())) notificationWarnings.push("Rescheduling SMS not sent: phone number or service unavailable.");
             await appendActivity(id, {
               time: now,
@@ -580,9 +581,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
             const firstName = before.name?.trim().split(/\s+/)[0] || "there";
             const propertyAddress = before.address || "your property";
 
-            if (rescheduleNotifications.email && isEmailConfigured() && before.email) {
-              const logoUrl = await getEmailLogoUrl();
-              await sendEmail({
+            if (rescheduleNotifications.email && isEmailConfigured(before.leadBrand) && before.email) {
+              const logoUrl = await getEmailLogoUrl(before.leadBrand);
+              await sendEmail({ leadBrand: before.leadBrand,
                 toEmail: before.email,
                 subject: "Your Groutix Job Has Been Rescheduled",
                 html: wrapEmailHtml(
@@ -606,7 +607,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
               const smsBody = prepareSinglePartSms(
                 `Your Groutix job has been rescheduled to ${shortJobLabel}${body.jobEndAt ? ` to ${body.jobEndAt.replace("T", " ")}` : ""}. Call (03) 7023 8094 for questions.`
               );
-              const result = await sendSms({ to: before.phone, body: smsBody, campaign: "job_reschedule" }).catch(() => ({ ok: false }));
+              const result = await sendSms({ leadBrand: before.leadBrand, to: before.phone, body: smsBody, campaign: "job_reschedule" }).catch(() => ({ ok: false }));
               if (!result.ok) notificationWarnings.push("Rescheduling SMS failed. Send it from the customer messages panel.");
             }
           } else {
@@ -638,15 +639,15 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       const end = customer[type === "job" ? "jobEndAt" : "inspectionEndAt"];
       if (end) when += ` – ${end.replace("T", " ")}`;
       const escape = (value: string) => value.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]!));
-      if (notificationChoice?.email && customer.email && isEmailConfigured()) {
+      if (notificationChoice?.email && customer.email && isEmailConfigured(before.leadBrand)) {
         try {
-          await sendEmail({ toEmail: customer.email, subject: `Your Groutix ${type} is confirmed`,
-            html: wrapEmailHtml(`<h2>Booking confirmed</h2><p>Hi ${escape(customer.name || "there")},</p><p>Your ${type} is booked for <strong>${escape(when)}</strong> (Melbourne time).</p><p>Address: ${escape(customer.address || "your property")}</p><p>Service: ${escape(customer.service || "Tile and grout service")}</p><p>Call (03) 7023 8094 if you need to make changes.</p>`, "Your booking is confirmed", await getEmailLogoUrl()) });
+          await sendEmail({ leadBrand: before.leadBrand, toEmail: customer.email, subject: `Your Groutix ${type} is confirmed`,
+            html: wrapEmailHtml(`<h2>Booking confirmed</h2><p>Hi ${escape(customer.name || "there")},</p><p>Your ${type} is booked for <strong>${escape(when)}</strong> (Melbourne time).</p><p>Address: ${escape(customer.address || "your property")}</p><p>Service: ${escape(customer.service || "Tile and grout service")}</p><p>Call (03) 7023 8094 if you need to make changes.</p>`, "Your booking is confirmed", await getEmailLogoUrl(before.leadBrand)) });
         } catch { notificationWarnings.push("Confirmation email failed. Send it from the customer messages panel."); }
       } else if (notificationChoice?.email) notificationWarnings.push("Confirmation email not sent: email address or email service unavailable.");
       if (notificationChoice?.sms && customer.phone && isSmsConfigured()) {
         try {
-          const result = await sendSms({ to: customer.phone, body: prepareSinglePartSms(`Groutix: Your ${type} is confirmed for ${when} (Melbourne time). Call (03) 7023 8094 for changes.`), campaign: `${type}_confirmation` });
+          const result = await sendSms({ leadBrand: before.leadBrand, to: customer.phone, body: prepareSinglePartSms(`Groutix: Your ${type} is confirmed for ${when} (Melbourne time). Call (03) 7023 8094 for changes.`), campaign: `${type}_confirmation` });
           if (!result.ok) notificationWarnings.push("Confirmation SMS failed. Send it from the customer messages panel.");
         } catch { notificationWarnings.push("Confirmation SMS failed. Send it from the customer messages panel."); }
       } else if (notificationChoice?.sms) notificationWarnings.push("Confirmation SMS not sent: phone number or SMS service unavailable.");
@@ -672,3 +673,4 @@ export async function DELETE(_req: NextRequest, { params }: Ctx) {
   await deleteBooking(id);
   return NextResponse.json({ ok: true });
 }
+import { FlexiGroutQuoteError } from "@/lib/flexiGrout";

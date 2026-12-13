@@ -1,5 +1,7 @@
 "use client";
 
+import { flexiGroutItem, flexiGroutText, isPolymerGrout } from "@/lib/flexiGrout";
+import { getLeadBrand } from "@/lib/leadBrand";
 import { invoiceNumberForJob } from "@/lib/documentNumbers";
 import { MailMessageActions } from "@/components/admin/MailMessageActions";
 import { conversationRecipient } from "@/lib/conversationRecipient";
@@ -521,6 +523,7 @@ export default function CrmDashboardPage() {
   const [quoteFullscreen, setQuoteFullscreen] = useState(true);
   const [quoteViewTab, setQuoteViewTab] = useState<"split" | "form" | "preview">("form");
   const [activeQuoteLead, setActiveQuoteLead] = useState<Lead | null>(null);
+  const quoteBrand = getLeadBrand(activeQuoteLead?.leadBrand);
   const [quoteMatchTemplates, setQuoteMatchTemplates] = useState(SERVICE_TEMPLATES);
   const [quoteMatchLibraryUnavailable, setQuoteMatchLibraryUnavailable] = useState(false);
   const quoteMatches = useMemo(
@@ -583,6 +586,9 @@ export default function CrmDashboardPage() {
   const convDraggingRef = useRef<{ startX: number; startY: number; modalLeft: number; modalTop: number } | null>(null);
   const [isConvScrolledUp, setIsConvScrolledUp] = useState(false);
   const [emailTemplates, setEmailTemplates] = useState<EmailTemplate[]>(EMAIL_TEMPLATES);
+  const availableEmailTemplates = activeMessageLead?.leadBrand === "groutncaulk"
+    ? emailTemplates.filter(template => !isPolymerGrout({ service: template.name, description: template.subject }))
+    : emailTemplates;
   const [manageTemplatesModalOpen, setManageTemplatesModalOpen] = useState(false);
   const [templateFormOpen, setTemplateFormOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<EmailTemplate | null>(null);
@@ -1903,7 +1909,10 @@ export default function CrmDashboardPage() {
   // Quote Builder Logic
   function selectCustomerQuote(lead: Lead, quote: CustomerQuote, templates = quoteMatchTemplates) {
     openQuoteModal(customerQuoteLead(lead, quote), templates);
-    if (quote.values.quoteItems) setQuoteItems(quote.values.quoteItems as QuoteItem[]);
+    if (quote.values.quoteItems) {
+      const items = quote.values.quoteItems as QuoteItem[];
+      setQuoteItems(lead.leadBrand === "groutncaulk" && quote.state === "draft" ? items.map(flexiGroutItem) : items);
+    }
     setActiveCustomerQuote(quote);
     setCustomerQuoteTitle(quote.title);
   }
@@ -1911,15 +1920,15 @@ export default function CrmDashboardPage() {
   useEffect(() => {
     if (!quoteModalOpen) return;
     const updateTemplate = (event: Event) => {
-      const template = (event as CustomEvent<ServiceTemplate>).detail;
-      if (!template?.no) return;
+      const template = (event as CustomEvent<ServiceTemplate & { leadBrand?: string }>).detail;
+      if (!template?.no || (template.leadBrand === "groutncaulk") !== (activeQuoteLead?.leadBrand === "groutncaulk")) return;
       setQuoteMatchTemplates(current => current.some(row => row.no === template.no && row.code === template.code)
         ? current.map(row => row.no === template.no && row.code === template.code ? template : row)
         : [...current, template]);
     };
     window.addEventListener("quote-library-updated", updateTemplate);
     return () => window.removeEventListener("quote-library-updated", updateTemplate);
-  }, [quoteModalOpen]);
+  }, [quoteModalOpen, activeQuoteLead?.leadBrand]);
 
   useEffect(() => {
     if (!quoteModalOpen || !activeQuoteLead) return;
@@ -1931,7 +1940,7 @@ export default function CrmDashboardPage() {
     setQuoteMatchLibraryUnavailable(false);
     const quotesRequest = fetch(`/api/admin/customer-quotes/${lead.id}`, { cache: "no-store" })
       .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not load quotes."); return data; });
-    const libraryRequest = fetch("/api/admin/quote-templates", { cache: "no-store", signal: AbortSignal.timeout(8000) })
+    const libraryRequest = fetch(lead.leadBrand === "groutncaulk" ? "/api/admin/quote-templates?brand=groutncaulk" : "/api/admin/quote-templates", { cache: "no-store", signal: AbortSignal.timeout(8000) })
       .then(async response => {
         if (!response.ok) return null;
         const data = await response.json();
@@ -2042,7 +2051,8 @@ export default function CrmDashboardPage() {
     setQuoteTaxRate(lead.quoteTaxRate ?? 10);
     const existingTerms = (lead.quoteTerms || "").trim();
     const isFullTermsDump = existingTerms.length > 500 || /^Groutix terms and conditions/i.test(existingTerms);
-    setQuoteTerms(!existingTerms || isFullTermsDump ? DEFAULT_QUOTE_CONDITIONS : existingTerms);
+    const defaultConditions = lead.leadBrand === "groutncaulk" ? "Grout & Caulk terms and conditions apply." : DEFAULT_QUOTE_CONDITIONS;
+    setQuoteTerms(!existingTerms || isFullTermsDump ? defaultConditions : existingTerms);
     const initialScope = lead.quoteScope || lead.message || lead.enquiry || "Tile regrouting and waterproof resealing works as specified.";
     setQuoteScope(initialScope);
     setQuoteFullscreen(true);
@@ -2201,7 +2211,8 @@ export default function CrmDashboardPage() {
     setSavingTemplateIndex(idx);
     setTemplateSaveFeedback(null);
     try {
-      const res = await fetch("/api/admin/quote-templates", {
+      const leadBrand = activeQuoteLead?.leadBrand;
+      const res = await fetch(leadBrand === "groutncaulk" ? "/api/admin/quote-templates?brand=groutncaulk" : "/api/admin/quote-templates", {
         method: mode === "replace" ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(mode === "replace"
@@ -2210,7 +2221,7 @@ export default function CrmDashboardPage() {
       });
       const data = await res.json();
       if (res.ok && data.template) {
-        window.dispatchEvent(new CustomEvent("quote-library-updated", { detail: data.template }));
+        window.dispatchEvent(new CustomEvent("quote-library-updated", { detail: { ...data.template, leadBrand } }));
         if (quoteSaveSession.current !== session) return;
         setQuoteItems(items => items.map((current, index) => index === idx && current.code === item.code && current.templateNo === item.templateNo
           ? { ...current, code: data.template.code, templateNo: data.template.no } : current));
@@ -2619,7 +2630,7 @@ export default function CrmDashboardPage() {
     setMessageChannel(initialChannel);
     setSelectedTemplateId("");
     setReplyToEmail(currentLead.email || "");
-    setReplySubject(`Re: Groutix Enquiry - ${currentLead.name || "Customer"}`);
+    setReplySubject(`Re: ${getLeadBrand(currentLead.leadBrand).name} Enquiry - ${currentLead.name || "Customer"}`);
     setReplyText("");
     const firstName = currentLead.name ? currentLead.name.trim().split(/\s+/)[0] : "there";
     setSmsText(`Hi ${firstName}, regarding your Groutix service: `);
@@ -3249,6 +3260,10 @@ export default function CrmDashboardPage() {
 
   // Warranty Card Logic
   function openWarrantyModal(lead: Lead) {
+    if (lead.leadBrand === "groutncaulk") {
+      alert("Grout & Caulk warranty terms and certificate template are required.");
+      return;
+    }
     setActiveWarrantyLead(lead);
     const today = new Date().toISOString().slice(0, 10);
     const exp = new Date();
@@ -3694,7 +3709,7 @@ export default function CrmDashboardPage() {
     setInvoiceAccountNumber(draft.accountNumber);
     setInvoiceBsb(draft.bsb);
     setInvoiceDueDate(draft.dueDate);
-    if (!lead.invoiceDraft) {
+    if (!lead.invoiceDraft && lead.leadBrand !== "groutncaulk") {
       try {
         setInvoiceBankName(localStorage.getItem("groutix_inv_bank") || draft.bankName);
         setInvoiceAccountName(localStorage.getItem("groutix_inv_acc_name") || draft.accountName);
@@ -5478,6 +5493,7 @@ export default function CrmDashboardPage() {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <TemplatePicker
+                            flexiOnly={activeQuoteLead?.leadBrand === "groutncaulk"}
                             showItemCodeChecklist={!isTechnician}
                             onSelectTemplate={(t) => {
                               if (t) {
@@ -5615,6 +5631,7 @@ export default function CrmDashboardPage() {
                                 {/* Item Code — template picker */}
                                 <td className="py-2 px-2">
                                   <TemplatePicker
+                            flexiOnly={activeQuoteLead?.leadBrand === "groutncaulk"}
                                     showItemCodeChecklist={!isTechnician}
                                     selectedTemplateNo={item.templateNo}
                                     selectedTemplateCode={item.code}
@@ -5980,18 +5997,18 @@ export default function CrmDashboardPage() {
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <img
-                          src={siteLogoUrl}
-                          alt="Groutix"
+                          src={activeQuoteLead.leadBrand === "groutncaulk" ? quoteBrand.logo : siteLogoUrl}
+                          alt={quoteBrand.name}
                           className="h-11 w-auto object-contain"
                         />
                       </div>
                       <div className="text-right text-[10.5px] leading-tight text-slate-700 space-y-0.5">
                         <div>Melbourne</div>
                         <div>VIC</div>
-                        <div>(03) 7023 8094</div>
-                        <div>info@groutix.com</div>
+                        <div>{quoteBrand.phone}</div>
+                        <div>{quoteBrand.email}</div>
                         <div className="pt-2 font-bold text-base text-[#d4af37]">Quote</div>
-                        <div className="font-bold text-slate-900">ACN: 687 415 005</div>
+                        <div className="font-bold text-slate-900">{quoteBrand.registration}</div>
                         <div className="pt-1.5 text-slate-900">Quote # {activeCustomerQuote?.values.quoteNumber || activeQuoteLead.quoteNumber || "DRAFT"}</div>
                         <div className="text-slate-600">{new Date().toLocaleDateString("en-AU", { timeZone: "Australia/Sydney", day: "2-digit", month: "short", year: "numeric" })}</div>
                       </div>
@@ -6101,12 +6118,16 @@ export default function CrmDashboardPage() {
                       <div className="text-[10px] text-black font-medium leading-relaxed">
                         {renderFormattedText(quoteTerms && quoteTerms.length < 500 && !/^Groutix terms/i.test(quoteTerms)
                           ? quoteTerms
-                          : DEFAULT_QUOTE_CONDITIONS)}
+                          : activeQuoteLead.leadBrand === "groutncaulk" ? "Grout & Caulk terms and conditions apply." : DEFAULT_QUOTE_CONDITIONS)}
                       </div>
                     </div>
 
                     {/* 7. Full Text of All 20 Terms & Conditions Clauses Preview */}
-                    <div className="border-t border-slate-200 pt-4 space-y-3">
+                    {activeQuoteLead.leadBrand === "groutncaulk" ? (
+                      <a className="text-xs font-semibold text-blue-700 underline" href={quoteBrand.termsUrl} target="_blank" rel="noreferrer">
+                        Grout &amp; Caulk Terms &amp; Conditions
+                      </a>
+                    ) : <div className="border-t border-slate-200 pt-4 space-y-3">
                       <div className="bg-amber-50/70 border border-amber-200/80 rounded-lg p-2.5 text-[10.5px] text-amber-950 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-[#b8860b]">✓ 10-Page Quotation Template Active</span>
@@ -6122,7 +6143,7 @@ export default function CrmDashboardPage() {
                           {GROUTIX_QUOTE_TERMS}
                         </div>
                       </details>
-                    </div>
+                    </div>}
                   </div>
                 )}
               </div>
@@ -6841,7 +6862,7 @@ export default function CrmDashboardPage() {
                           </span>
                         </span>
                         {(() => {
-                          const preview = prepareCustomerSms(smsText, business);
+                          const preview = prepareCustomerSms(smsText, business, activeMessageLead?.leadBrand);
                           const charCount = preview.length;
                           const segments = smsSegmentCount(preview);
                           const isUnder160 = segments === 1;
@@ -6918,7 +6939,7 @@ export default function CrmDashboardPage() {
                       <p className="text-[11px] text-slate-500 leading-relaxed">
                         Added automatically to every SMS: {smsReplyNotice(business)}
                       </p>
-                      {prepareCustomerSms(smsText, business).length > SMS_MAX_CHARS && (
+                      {prepareCustomerSms(smsText, business, activeMessageLead?.leadBrand).length > SMS_MAX_CHARS && (
                         <p className="text-[11px] text-red-600">Please shorten the message. The SMS and its links will not be truncated.</p>
                       )}
                     </div>
@@ -6941,7 +6962,7 @@ export default function CrmDashboardPage() {
                         <button
                           type="button"
                           onClick={handleSendSmsReply}
-                          disabled={sendingSms || !smsText.trim() || prepareCustomerSms(smsText, business).length > SMS_MAX_CHARS || !Boolean(activeMessageLeadLive?.phone || activeMessageLead?.phone)}
+                          disabled={sendingSms || !smsText.trim() || prepareCustomerSms(smsText, business, activeMessageLead?.leadBrand).length > SMS_MAX_CHARS || !Boolean(activeMessageLeadLive?.phone || activeMessageLead?.phone)}
                           className="flex items-center gap-1.5 px-5 py-2.5 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-sm cursor-pointer"
                         >
                           {sendingSms ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
@@ -7049,11 +7070,11 @@ export default function CrmDashboardPage() {
                         className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition shadow-2xs cursor-pointer"
                       >
                         <option value="">-- Select an Email Template (or write custom) --</option>
-                        {Array.from(new Set(emailTemplates.map((t) => t.category))).map((cat) => (
+                        {Array.from(new Set(availableEmailTemplates.map((t) => t.category))).map((cat) => (
                           <optgroup key={cat} label={cat}>
-                            {emailTemplates.filter((t) => t.category === cat).map((t) => (
+                            {availableEmailTemplates.filter((t) => t.category === cat).map((t) => (
                               <option key={t.id} value={t.id}>
-                                {t.name}
+                                {activeMessageLead?.leadBrand === "groutncaulk" ? flexiGroutText(t.name) : t.name}
                               </option>
                             ))}
                           </optgroup>
@@ -7210,7 +7231,7 @@ export default function CrmDashboardPage() {
                           <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden text-xs">
                             {/* Logo Header */}
                             <div className="p-4 text-center border-b border-slate-100 bg-white">
-                              <img src={siteLogoUrl || "/new_logo.jpeg"} alt="Groutix" className="h-8 mx-auto object-contain" />
+                              <img src={activeMessageLead?.leadBrand === "groutncaulk" ? getLeadBrand(activeMessageLead.leadBrand).logo : siteLogoUrl} alt={getLeadBrand(activeMessageLead?.leadBrand).name} className="h-8 mx-auto object-contain" />
                             </div>
                             {/* Body */}
                             <div className="p-4 text-slate-700 leading-relaxed min-h-[90px]">
@@ -8475,7 +8496,9 @@ export default function CrmDashboardPage() {
                           value={invoiceBankName}
                           onChange={(e) => {
                             setInvoiceBankName(e.target.value);
-                            try { localStorage.setItem("groutix_inv_bank", e.target.value); } catch { }
+                            if (activeInvoiceLead?.leadBrand !== "groutncaulk") {
+                              try { localStorage.setItem("groutix_inv_bank", e.target.value); } catch { }
+                            }
                           }}
                           placeholder="ANZ"
                           className="w-full p-2 text-xs border border-slate-200 rounded-lg"
@@ -8488,7 +8511,9 @@ export default function CrmDashboardPage() {
                           value={invoiceBsb}
                           onChange={(e) => {
                             setInvoiceBsb(e.target.value);
-                            try { localStorage.setItem("groutix_inv_bsb", e.target.value); } catch { }
+                            if (activeInvoiceLead?.leadBrand !== "groutncaulk") {
+                              try { localStorage.setItem("groutix_inv_bsb", e.target.value); } catch { }
+                            }
                           }}
                           placeholder="013442"
                           className="w-full p-2 text-xs border border-slate-200 rounded-lg"
@@ -8504,9 +8529,11 @@ export default function CrmDashboardPage() {
                           value={invoiceAccountName}
                           onChange={(e) => {
                             setInvoiceAccountName(e.target.value);
-                            try { localStorage.setItem("groutix_inv_acc_name", e.target.value); } catch { }
+                            if (activeInvoiceLead?.leadBrand !== "groutncaulk") {
+                              try { localStorage.setItem("groutix_inv_acc_name", e.target.value); } catch { }
+                            }
                           }}
-                          placeholder="Groutix Pty Ltd"
+                          placeholder={getLeadBrand(activeInvoiceLead?.leadBrand).legalName}
                           className="w-full p-2 text-xs border border-slate-200 rounded-lg"
                         />
                       </div>
@@ -8518,7 +8545,9 @@ export default function CrmDashboardPage() {
                           onChange={(e) => {
                             const accountNumber = e.target.value.replace(/\s+/g, "");
                             setInvoiceAccountNumber(accountNumber);
-                            try { localStorage.setItem("groutix_inv_acc_num", accountNumber); } catch { }
+                            if (activeInvoiceLead?.leadBrand !== "groutncaulk") {
+                              try { localStorage.setItem("groutix_inv_acc_num", accountNumber); } catch { }
+                            }
                           }}
                           placeholder="Enter account number"
                           className="w-full p-2 text-xs border border-slate-200 rounded-lg"
@@ -8533,7 +8562,9 @@ export default function CrmDashboardPage() {
                         value={invoiceDueDate}
                         onChange={(e) => {
                           setInvoiceDueDate(e.target.value);
-                          try { localStorage.setItem("groutix_inv_due_date", e.target.value); } catch { }
+                          if (activeInvoiceLead?.leadBrand !== "groutncaulk") {
+                              try { localStorage.setItem("groutix_inv_due_date", e.target.value); } catch { }
+                            }
                         }}
                         placeholder="Within 7 days of invoice date"
                         className="w-full p-2 text-xs border border-slate-200 rounded-lg"
@@ -8661,8 +8692,8 @@ export default function CrmDashboardPage() {
                     <div className="border border-red-300 rounded-lg p-2.5 bg-red-50/20 max-w-sm text-[10px] space-y-0.5">
                       <div className="font-black text-[11px] text-slate-900 pb-0.5">PAYMENT INFORMATION</div>
                       <div className="text-slate-700">• Bank Name: <span className="font-bold text-slate-900">{invoiceBankName || "ANZ"}</span></div>
-                      <div className="text-slate-700">• Account Name: <span className="font-bold text-slate-900">{invoiceAccountName || "Groutix Pty Ltd"}</span></div>
-                      <div className="text-slate-700">• Account Number: <span className="font-bold text-slate-900">{resolveInvoiceAccountNumber(invoiceAccountNumber)}</span></div>
+                      <div className="text-slate-700">• Account Name: <span className="font-bold text-slate-900">{invoiceAccountName || getLeadBrand(activeInvoiceLead?.leadBrand).legalName}</span></div>
+                      <div className="text-slate-700">• Account Number: <span className="font-bold text-slate-900">{activeInvoiceLead?.leadBrand === "groutncaulk" ? invoiceAccountNumber : resolveInvoiceAccountNumber(invoiceAccountNumber)}</span></div>
                       <div className="text-slate-700">• BSB: <span className="font-bold text-slate-900">{invoiceBsb || "013442"}</span></div>
                     </div>
                   </div>

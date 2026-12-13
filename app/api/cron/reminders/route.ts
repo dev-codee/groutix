@@ -76,7 +76,7 @@ async function runSweep(req: NextRequest) {
   let sent = 0;
 
   for (const lead of candidates) {
-    if (!isEmailConfigured() || !lead.email) continue;
+    if (!isEmailConfigured(lead.leadBrand) || !lead.email) continue;
     // Evaluate the inspection appointment, then the job appointment, independently.
     const appts: { kind: "inspection" | "job"; at?: string }[] = [
       { kind: "inspection", at: lead.inspectionAt },
@@ -105,9 +105,9 @@ async function runSweep(req: NextRequest) {
         if (delta <= tier.floor || delta > tier.within) continue;
 
         const whenLabel = fmt(a.at);
-        if (isEmailConfigured() && lead.email) {
+        if (isEmailConfigured(lead.leadBrand) && lead.email) {
           try {
-            await sendEmail({
+            await sendEmail({ leadBrand: lead.leadBrand,
               toEmail: lead.email,
               fromName: FROM_NAME,
               fromEmail: FROM_EMAIL,

@@ -1,5 +1,6 @@
 "use client";
 
+import { LeadBrandBadge } from "../LeadBrandBadge";
 import { InvoiceDeliveryHistory } from "../InvoiceDeliveryHistory";
 import { openInvoicePayment } from "../InvoicePaymentModal";
 import { QuickBooksWorkflowStatus } from "../QuickBooksWorkflowStatus";
@@ -124,6 +125,7 @@ export function FinanceLeadRow({ l }: { l: Lead }) {
                 {l.name || "Unnamed Customer"}
               </button>
             )}
+            <LeadBrandBadge brand={l.leadBrand} />
             <span className="text-slate-300 font-normal">|</span>
             <span className="text-slate-500 whitespace-nowrap font-medium shrink-0">{dateTimeDisplay}</span>
             {l.status === "Completed" && (

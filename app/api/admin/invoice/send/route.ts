@@ -1,3 +1,4 @@
+import { getLeadBrand } from "@/lib/leadBrand";
 import { invoiceChanges } from "@/lib/invoiceDraft";
 import { NextRequest, NextResponse } from "next/server";
 import { getInvoiceSubmission as getSubmission, updateInvoiceSubmission as updateSubmission, appendInvoiceActivity as appendActivity, markCustomerInvoiceIssueAttempt } from "@/lib/customerInvoices";
@@ -22,10 +23,6 @@ function esc(v: string) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isEmailConfigured()) {
-    return NextResponse.json({ error: "Email service is not configured." }, { status: 500 });
-  }
-
   const session = await verifyRequestSession(req);
   if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const actor = session.username || "staff";
@@ -55,6 +52,7 @@ export async function POST(req: NextRequest) {
 
   const lead = await getSubmission(body.id);
   if (!lead) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+  if (!isEmailConfigured(lead.leadBrand)) return NextResponse.json({ error: "Email service is not configured for this lead’s brand." }, { status: 503 });
   if (lead.hasCustomerQuotes && !lead.invoiceNumber && !lead.sourceQuoteId) return NextResponse.json({ error: "Select an accepted quote to create its invoice first." }, { status: 409 });
   if (!lead.email) return NextResponse.json({ error: "This lead has no email address." }, { status: 400 });
 
@@ -68,6 +66,9 @@ export async function POST(req: NextRequest) {
   const subtotal = total / (1 + gstRate / 100);
   const gst = total - subtotal;
   const { service, description, extraWorkTitle, extraWork, extraCharge, bankName, accountName, accountNumber, bsb, dueDate } = draft;
+  if (lead.leadBrand === "groutncaulk" && status !== "Paid" && ![bankName, accountName, accountNumber, bsb, dueDate].every(field => field.trim())) {
+    return NextResponse.json({ error: "Enter the Grout & Caulk payment details and due date before sending this invoice." }, { status: 400 });
+  }
   const baseTotal = draft.basePrice;
   const extraTitle = extraWorkTitle || "Additional Work";
 
@@ -143,6 +144,7 @@ export async function POST(req: NextRequest) {
   const attachments: EmailAttachment[] = [];
   try {
     const pdfBase64 = await buildQuotePdfBase64({
+      leadBrand: lead.leadBrand,
       docType: "invoice",
       statusLabel: status,
       quoteNumber: invoiceNumber,
@@ -171,7 +173,7 @@ export async function POST(req: NextRequest) {
       dueDate,
     });
     attachments.push({
-      name: `Groutix_Invoice_${invoiceNumber}.pdf`,
+      name: `${getLeadBrand(lead.leadBrand).filePrefix}_Invoice_${invoiceNumber}.pdf`,
       content: pdfBase64,
       contentType: "application/pdf",
     });
@@ -180,12 +182,12 @@ export async function POST(req: NextRequest) {
     console.error("invoice PDF generation failed (sending without attachment):", err);
   }
 
-  const logoUrl = await getEmailLogoUrl();
+  const logoUrl = await getEmailLogoUrl(lead.leadBrand);
   try {
     if (lead.invoiceParentId && !await markCustomerInvoiceIssueAttempt(body.id)) {
       return NextResponse.json({ error: "This invoice draft no longer exists. Reopen Manage Invoices." }, { status: 409 });
     }
-    await sendEmail({
+    await sendEmail({ leadBrand: lead.leadBrand,
       toEmail: lead.email,
       fromName: FROM_NAME,
       fromEmail: FROM_EMAIL,

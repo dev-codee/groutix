@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
 
   const lead = await getSubmission(body.id);
   if (!lead) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+  if (lead.leadBrand === "groutncaulk") return NextResponse.json({ error: "Grout & Caulk warranty terms and certificate template are required." }, { status: 409 });
   if (!lead.email) return NextResponse.json({ error: "This lead has no email address." }, { status: 400 });
 
   const incoming = body.warranty || {};

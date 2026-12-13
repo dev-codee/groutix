@@ -1,5 +1,6 @@
 "use client";
 
+import { getLeadBrand } from "@/lib/leadBrand";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import CustomerLiveMap from "@/components/CustomerLiveMap";
@@ -8,7 +9,7 @@ import { useContact } from "@/components/SiteContentProvider";
 import type { CustomerTrackingView } from "@/lib/customerTracking";
 
 export default function CustomerTracking({ token }: { token: string }) {
-  const contact = useContact();
+  const primaryContact = useContact();
   const [data, setData] = useState<CustomerTrackingView | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -46,19 +47,22 @@ export default function CustomerTracking({ token }: { token: string }) {
     return () => { cancelled = true; clearTimeout(timer); controller.abort(); };
   }, [token, refresh]);
 
+  const brand = getLeadBrand(data?.leadBrand);
+  const groutCaulk = data?.leadBrand === "groutncaulk";
+  const contact = groutCaulk ? { phone: brand.phone, tel: "tel:" + brand.phoneHref, mailto: "mailto:" + brand.email } : primaryContact;
   const arrived = data?.status === "arrived";
   const finished = data && data.status !== "en_route";
   const title = arrived ? "Your specialist has arrived" : finished ? "Location sharing has ended" : "Your specialist is on the way";
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 sm:py-14">
       <div className="mx-auto max-w-2xl">
-        <Link href="/" className="mb-8 inline-block text-2xl font-black text-primary">Groutix</Link>
+        <Link href={groutCaulk ? "https://" + brand.domain : "/"} className="mb-8 inline-block text-2xl font-black text-primary">{brand.name}</Link>
         <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-8">
           <div className="mb-5 flex items-start gap-3">
             <div className={`rounded-xl p-3 ${arrived ? "bg-emerald-50 text-emerald-600" : "bg-blue-50 text-primary"}`}>
               {arrived ? <CheckCircle2 className="h-6 w-6" /> : <Navigation className="h-6 w-6" />}
             </div>
-            <div><h1 className="text-xl font-black text-slate-900 sm:text-2xl">{title}</h1><p className="mt-1 text-sm text-slate-500">{finished ? "Thank you for choosing Groutix." : "Follow your Groutix specialist's latest location here."}</p></div>
+            <div><h1 className="text-xl font-black text-slate-900 sm:text-2xl">{title}</h1><p className="mt-1 text-sm text-slate-500">{finished ? "Thank you for choosing " + brand.name + "." : "Follow your " + brand.name + " specialist's latest location here."}</p></div>
           </div>
           <div aria-live="polite">
             {loading ? <p className="py-12 text-center text-slate-500">Connecting to your specialist...</p> : error ? (

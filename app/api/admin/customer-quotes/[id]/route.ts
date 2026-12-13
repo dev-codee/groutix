@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifySession, SESSION_COOKIE } from "@/lib/adminAuth";
 import { listCustomerQuotes, deleteCustomerQuote, createCustomerQuote, saveCustomerQuote, updateQuoteSubmission, getQuoteSubmission } from "@/lib/customerQuotes";
 import { updateSubmission } from "@/lib/submissions";
+import { FlexiGroutQuoteError, flexiGroutQuoteError } from "@/lib/flexiGrout";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,12 +33,17 @@ export async function PATCH(req: NextRequest, { params }: Context) {
     if (body.markSent === true || body.markNegotiation === true) {
       const quote = await getQuoteSubmission(body.quoteId, true);
       if (!quote) return NextResponse.json({ error: "Quote not found." }, { status: 404 });
+      const catalogError = body.markSent && quote.leadBrand === "groutncaulk" && flexiGroutQuoteError(quote.quoteItems || [], quote.quoteScope);
+      if (catalogError) return NextResponse.json({ error: catalogError }, { status: 400 });
       const ok = body.markSent ? await updateQuoteSubmission(body.quoteId, { status: "Quote Sent", quoteSentAt: new Date().toISOString() }) : await updateSubmission(leadId, { status: "Negotiation" });
       return NextResponse.json({ ok });
     }
     const saved = await saveCustomerQuote(leadId, body.quoteId, body.updates, body.title);
     return saved ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Sent quotes are kept unchanged. Duplicate this quote to prepare a revision." }, { status: 409 });
-  } catch { return NextResponse.json({ error: "Could not save the quote." }, { status: 503 }); }
+  } catch (error) {
+    if (error instanceof FlexiGroutQuoteError) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not save the quote." }, { status: 503 });
+  }
 }
 
 export async function DELETE(req: NextRequest, { params }: Context) {

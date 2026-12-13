@@ -1,3 +1,4 @@
+import { getLeadBrand } from "@/lib/leadBrand";
 import { quoteNumberForJob } from "@/lib/documentNumbers";
 import { getQuoteSubmission as getSubmission, updateQuoteSubmission as updateSubmission, appendQuoteActivity as appendActivity, quoteLeadId } from "@/lib/customerQuotes";
 import { recordQuoteOpen } from "@/lib/quoteOpenTracking";
@@ -59,6 +60,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     quote: {
+      leadBrand: lead.leadBrand,
       id: lead.id,
       quoteNumber,
       jobNo: lead.jobNo,
@@ -70,7 +72,7 @@ export async function GET(req: NextRequest) {
       jobDescription,
       specialNotes: lead.quoteTerms?.trim() && !/^Groutix terms/i.test(lead.quoteTerms.trim())
         ? lead.quoteTerms
-        : DEFAULT_QUOTE_CONDITIONS,
+        : (lead.leadBrand === "groutncaulk" ? "Grout & Caulk terms and conditions apply." : DEFAULT_QUOTE_CONDITIONS),
       issuedAt: lead.quoteSentAt,
       items,
       subtotal,
@@ -158,6 +160,7 @@ export async function POST(req: NextRequest) {
     let signedPdfBase64: string | null = null;
     try {
       signedPdfBase64 = await buildQuotePdfBase64({
+        leadBrand: lead.leadBrand,
         quoteNumber,
         date: new Date().toLocaleDateString("en-AU", {
           timeZone: "Australia/Sydney",
@@ -180,7 +183,7 @@ export async function POST(req: NextRequest) {
         specialNotes:
           lead.quoteTerms && lead.quoteTerms.length < 500 && !/^Groutix terms/i.test(lead.quoteTerms)
             ? lead.quoteTerms
-            : DEFAULT_QUOTE_CONDITIONS,
+            : (lead.leadBrand === "groutncaulk" ? "Grout & Caulk terms and conditions apply." : DEFAULT_QUOTE_CONDITIONS),
         terms: GROUTIX_OFFICIAL_TERMS,
         customerSignatureImage: signatureDataUrl,
         customerSignedAt: new Date().toLocaleDateString("en-AU", {
@@ -198,7 +201,7 @@ export async function POST(req: NextRequest) {
     const attachments: EmailAttachment[] = [];
     if (signedPdfBase64) {
       attachments.push({
-        name: `Groutix_Signed_Quote_${quoteNumber}.pdf`,
+        name: `${getLeadBrand(lead.leadBrand).filePrefix}_Signed_Quote_${quoteNumber}.pdf`,
         content: signedPdfBase64,
         contentType: "application/pdf",
       });
@@ -210,7 +213,7 @@ export async function POST(req: NextRequest) {
 
     // 5. Send confirmation email to Customer
     if (lead.email) {
-      const logoUrl = await getEmailLogoUrl();
+      const logoUrl = await getEmailLogoUrl(lead.leadBrand);
       const customerHtml = `
         <h2 style="color:#001f97;margin:0 0 12px;font-size:24px;">Thank You for Choosing Groutix!</h2>
         <p style="margin:0 0 16px;">Hi ${resolvedSignerName},</p>
@@ -236,7 +239,7 @@ export async function POST(req: NextRequest) {
         <p style="font-size:14px;color:#64748b;margin-top:28px;">If you have any questions or need to speak with our team, call us on <a href="tel:+61370238094" style="color:#001f97;font-weight:700;text-decoration:none;">(03) 7023 8094</a>, visit <a href="https://groutix.com" target="_blank" style="color:#001f97;font-weight:700;text-decoration:underline;">groutix.com</a>, or simply reply to this email.</p>
       `;
 
-      sendEmail({
+      sendEmail({ leadBrand: lead.leadBrand,
         toEmail: lead.email,
         subject: `Confirmed: Signed Quotation ${quoteNumber} — Groutix`,
         html: wrapEmailHtml(customerHtml, `Confirmed: Signed Quotation ${quoteNumber}`, logoUrl),
@@ -247,7 +250,7 @@ export async function POST(req: NextRequest) {
     // Send the job-booking link by SMS only while customer job booking is enabled.
     if (lead.phone) {
       const firstName = (resolvedSignerName || lead.name || "there").trim().split(/\s+/)[0];
-      await sendSms({
+      await sendSms({ leadBrand: lead.leadBrand,
         to: lead.phone,
         // Multipart SMS keeps the signed booking link and contact footer intact.
         body: customerJobBookingEnabled

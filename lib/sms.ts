@@ -59,6 +59,7 @@ export type SmsResult = {
  * a texting failure can't break the surrounding lead flow.
  */
 export async function sendSms(args: {
+  leadBrand?: LeadBrand;
   to: string;
   body: string;
   from?: string;
@@ -70,11 +71,13 @@ export async function sendSms(args: {
   if (!to || !args.body?.trim()) return { ok: false, error: "missing_to_or_body" };
   if (!isSmsConfigured()) return { ok: false, skipped: true };
 
-  const from = (args.from || process.env.SMS_FROM || "").trim();
+  const brand = getLeadBrand(args.leadBrand);
+  const groutCaulk = args.leadBrand === "groutncaulk";
+  const from = (groutCaulk ? process.env.GROUTNCAULK_SMS_FROM || "GroutCaulk" : args.from || process.env.SMS_FROM || "").trim();
   try {
     const { getSiteContent } = await import("@/lib/siteContentServer");
     const content = await getSiteContent().catch(() => null);
-    const body = prepareCustomerSms(args.body, content?.business);
+    const body = prepareCustomerSms(args.body, content?.business, args.leadBrand);
     if (!body) return { ok: false, error: "missing_to_or_body" };
     const maxChars = args.maxChars ?? SMS_MAX_CHARS;
     if (body.length > maxChars) {
@@ -83,11 +86,11 @@ export async function sendSms(args: {
     const p = provider();
     let result: SmsResult;
     if (p === "texto") {
-      result = await sendViaTexto({ to, from, body, campaign: args.campaign || "Groutix CRM" });
+      result = await sendViaTexto({ to, from, body, campaign: brandCustomerCopy(args.campaign || "Groutix CRM", args.leadBrand) });
     } else if (p === "messagemedia") {
-      result = await sendViaMessageMedia({ to, from: from || "Groutix", body });
+      result = await sendViaMessageMedia({ to, from: from || brand.name, body });
     } else {
-      result = await sendViaClickSend({ to, from: from || "Groutix", body });
+      result = await sendViaClickSend({ to, from: from || brand.name, body });
     }
     return { ...result, body };
   } catch (err) {
@@ -198,3 +201,4 @@ async function sendViaMessageMedia(args: { to: string; from: string; body: strin
   if (!message?.message_id) return { ok: false, error: "provider_confirmation_missing", uncertain: true };
   return { ok: true, messageId: message.message_id };
 }
+import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "./leadBrand";

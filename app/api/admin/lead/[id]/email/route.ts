@@ -1,3 +1,4 @@
+import { getLeadBrand, brandCustomerCopy } from "@/lib/leadBrand";
 import { randomUUID } from "node:crypto";
 import { conversationRecipient } from "@/lib/conversationRecipient";
 import { NextRequest, NextResponse } from "next/server";
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   let toEmail: string;
   try { toEmail = conversationRecipient(body.toEmail, lead.email); }
   catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 400 }); }
-  const emailMessageId = `<${randomUUID()}@groutix.com>`;
+  const emailMessageId = `<${randomUUID()}@${getLeadBrand(lead.leadBrand).domain}>`;
 
 
   // Normalise incoming attachments: each needs a name and base64 content to be
@@ -51,16 +52,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Email body or an attachment is required." }, { status: 400 });
   }
 
-  const bodyText = cleanEmailText(typeof text === "string" ? text : "");
-  const cleanSubject = cleanEmailText(subject || `Re: Your Groutix Enquiry`);
+  const bodyText = brandCustomerCopy(cleanEmailText(typeof text === "string" ? text : ""), lead.leadBrand);
+  const cleanSubject = brandCustomerCopy(cleanEmailText(subject || "Re: Your Groutix Enquiry"), lead.leadBrand);
 
-  const logoUrl = await getEmailLogoUrl();
+  const logoUrl = await getEmailLogoUrl(lead.leadBrand);
   const rawHtml = html ? cleanEmailText(html) : formatEmailReplyToHtml(bodyText);
   const finalHtml = wrapEmailHtml(rawHtml || "<p>(See attached files.)</p>", cleanSubject, logoUrl);
 
   try {
     // 1. Send the email via Nodemailer with Groutix logo header & footer
-    await sendEmail({
+    await sendEmail({ leadBrand: lead.leadBrand,
       toEmail,
       messageId: emailMessageId,
       subject: cleanSubject,

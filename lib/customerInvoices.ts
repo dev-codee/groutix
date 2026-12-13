@@ -70,7 +70,7 @@ export async function createQuoteInvoice(leadId: string, quoteId: string): Promi
   const items = source.quoteItems || [];
   const { total } = computeQuoteTotals(items, source.quoteTaxMode, rate, source.quoteAmount);
   if (!Number.isFinite(total) || total <= 0 || items.some(item => !Number.isFinite(Number(item.price || 0)) || Number(item.price || 0) < 0 || (item.qty !== undefined && (!Number.isFinite(item.qty) || item.qty <= 0)))) throw new Error("The accepted quote has invalid invoice amounts.");
-  const draft = invoiceDraftForLead({ id, service: source.service, quoteScope: source.quoteScope, quoteAmount: total });
+  const draft = invoiceDraftForLead({ id, leadBrand: lead.leadBrand, service: source.service, quoteScope: source.quoteScope, quoteAmount: total });
   draft.extraWork = ""; draft.extraCharge = 0; draft.gst = rate;
   // Allocate quoted rounding across the lines so PDF, email and QBO total agree.
   const rawTotal = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 1), 0);

@@ -1,3 +1,4 @@
+import type { LeadBrand } from "./leadBrand";
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -7,6 +8,7 @@ import { siteBaseUrl } from "@/lib/bookingToken";
 type TrackingBooking = { bookingId?: string; type: "job" | "inspection"; start: string };
 
 interface TrackingDoc {
+  leadBrand?: LeadBrand;
   booking?: TrackingBooking;
   _id: string;
   leadId: string;
@@ -17,7 +19,7 @@ interface TrackingDoc {
   location?: { lat: number; lng: number; updatedAt: Date };
 }
 
-export async function startCustomerTracking(leadId: string, username: string, lat: number | null, lng: number | null, booking?: TrackingBooking): Promise<string> {
+export async function startCustomerTracking(leadId: string, username: string, lat: number | null, lng: number | null, booking?: TrackingBooking, leadBrand?: LeadBrand): Promise<string> {
   const db = await getDb();
   const col = db.collection<TrackingDoc>("customer_tracking");
   await col.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
@@ -26,7 +28,7 @@ export async function startCustomerTracking(leadId: string, username: string, la
   const now = new Date();
   const token = randomBytes(24).toString("base64url");
   await col.insertOne({
-    _id: token, leadId, username, ...(booking ? { booking } : {}), status: "en_route", startedAt: now,
+    _id: token, leadId, username, leadBrand, ...(booking ? { booking } : {}), status: "en_route", startedAt: now,
     expiresAt: new Date(now.getTime() + TRACKING_TTL_MS),
     ...(validCoordinates(lat, lng) ? { location: { lat: lat!, lng: lng!, updatedAt: now } } : {}),
   });
@@ -60,12 +62,12 @@ export async function getCustomerTracking(token: string): Promise<CustomerTracki
   const db = await getDb();
   const doc = await db.collection<TrackingDoc>("customer_tracking").findOne({ _id: token });
   if (!doc) return null;
-  if (new Date(doc.expiresAt).getTime() <= Date.now()) return { status: "expired", location: null };
-  if (doc.status !== "en_route") return { status: doc.status, location: null };
+  if (new Date(doc.expiresAt).getTime() <= Date.now()) return { status: "expired", location: null, ...(doc.leadBrand ? { leadBrand: doc.leadBrand } : {}) };
+  if (doc.status !== "en_route") return { status: doc.status, location: null, ...(doc.leadBrand ? { leadBrand: doc.leadBrand } : {}) };
   const staff = await db.collection("staff_locations").findOne(
     { username: doc.username }, { projection: { customerTrackingToken: 1 } }
   );
-  if (staff?.customerTrackingToken !== token) return { status: "ended", location: null };
+  if (staff?.customerTrackingToken !== token) return { status: "ended", location: null, ...(doc.leadBrand ? { leadBrand: doc.leadBrand } : {}) };
 
   const lead = await db.collection("submissions").findOne(
     { _id: new ObjectId(doc.leadId) }, { projection: { status: 1, customerTrackingEndedAt: 1 } }
@@ -83,12 +85,13 @@ export async function getCustomerTracking(token: string): Promise<CustomerTracki
     await db.collection<TrackingDoc>("customer_tracking").updateOne(
       { _id: token, status: "en_route" }, { $set: { status } }
     );
-    return { status, location: null };
+    return { status, location: null, ...(doc.leadBrand ? { leadBrand: doc.leadBrand } : {}) };
   }
   const location = doc.location;
   const age = location ? Date.now() - new Date(location.updatedAt).getTime() : Infinity;
   return {
     status: "en_route",
+    ...(doc.leadBrand ? { leadBrand: doc.leadBrand } : {}),
     location: location && age >= 0 && age <= TRACKING_FRESH_MS && validCoordinates(location.lat, location.lng)
       ? { lat: location.lat, lng: location.lng, updatedAt: new Date(location.updatedAt).toISOString() }
       : null,

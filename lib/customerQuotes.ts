@@ -5,6 +5,7 @@ import { getDb } from "./mongodb";
 import { getSubmission, updateSubmission, appendActivity, type SubmissionDoc, type SubmissionJSON } from "./submissions";
 import { statusAfterDocumentSend } from "./pipeline";
 import { quoteDeliveryTimes } from "./quoteDelivery";
+import { prepareFlexiGroutQuote } from "./flexiGrout";
 
 const valueFields = ["quoteScope", "quoteItems", "quoteTaxMode", "quoteTaxRate", "quoteTerms", "quoteAmount", "quoteUpdated",
   "name", "phone", "email", "address", "customerType", "agency", "tenants", "service",
@@ -75,7 +76,9 @@ export async function saveCustomerQuote(leadId: string, reference: string, updat
   const quote = await col.findOne({ _id: reference, leadId });
   if (!quote || quote.state !== "draft") return false;
   // Delivery and signature state is managed exclusively by the send/sign routes.
-  const values = valuesFrom(updates);
+  const lead = await getSubmission(leadId);
+  if (!lead) return false;
+  const values = valuesFrom(lead.leadBrand === "groutncaulk" ? prepareFlexiGroutQuote(updates) : updates);
   for (const field of ["quoteNumber", "quoteSentAt", "quoteOpenedAt", "quoteAcceptedAt", "quoteDeclinedAt", "quoteSignedAt", "quoteSignature", "quoteSignedName", "quoteSignedIp"] as const) delete values[field];
   const set: Record<string, unknown> = { updatedAt: new Date().toISOString() };
   for (const [field, value] of Object.entries(values)) set[`values.${field}`] = value;

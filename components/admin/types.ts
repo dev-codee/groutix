@@ -63,6 +63,7 @@ export interface ActivityEntry {
 }
 
 export interface Lead {
+  leadBrand?: import("@/lib/leadBrand").LeadBrand;
   deletedAt?: string;
   /** Lightweight read model; fetch full details before editing quote content. */
   dashboardSummary?: boolean;

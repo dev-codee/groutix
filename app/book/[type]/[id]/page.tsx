@@ -1,5 +1,6 @@
 "use client";
 
+import { getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 
@@ -17,6 +18,7 @@ type DayOption = {
 };
 
 type Availability = {
+  leadBrand?: LeadBrand;
   durationMinutes?: number;
   customer: { name: string; address: string };
   type: "inspection" | "job";
@@ -124,7 +126,7 @@ export default function BookingPage() {
           G
         </div>
         <div>
-          <div className="font-black text-lg text-[#001f97] leading-tight">Groutix</div>
+          <div className="font-black text-lg text-[#001f97] leading-tight">{getLeadBrand(data?.leadBrand).name}</div>
           <div className="text-xs text-slate-400">Professional Re-Grouting Services</div>
         </div>
       </div>
