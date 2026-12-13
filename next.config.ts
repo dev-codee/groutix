@@ -308,16 +308,6 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
-        source: '/feed',
-        destination: '/',
-        permanent: true,
-      },
-      {
-        source: '/comments/:path*',
-        destination: '/',
-        permanent: true,
-      },
-      {
         source: '/wp-content/:path*',
         destination: '/',
         permanent: true,
