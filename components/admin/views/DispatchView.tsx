@@ -1,6 +1,7 @@
 "use client";
 
 import { bookingLead, leadBookings } from "@/lib/leadBookings";
+import { matchesLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 
 import { staffBookingRules } from "@/lib/staffBookingRules";
 
@@ -110,12 +111,14 @@ interface RescheduleConfirmData {
 }
 
 export function DispatchView({
+  leadBrand,
   onOpenLead,
   initialTechFilter = "all",
   initialDate,
   initialLeadId,
   initialAction,
 }: {
+  leadBrand?: LeadBrand;
   onOpenLead: (id: string) => void;
   initialTab?: "all" | "leads" | "inspections" | "jobs";
   initialTechFilter?: string;
@@ -220,7 +223,7 @@ export function DispatchView({
       map.set(date, []);
     }
 
-    for (const visit of scopedLeads.flatMap(lead => leadBookings(lead).filter(booking => booking.status !== "Cancelled").map(booking => ({ lead: bookingLead(lead, booking), type: booking.type, status: booking.status! })))) {
+    for (const visit of scopedLeads.filter(lead => matchesLeadBrand(lead, leadBrand)).flatMap(lead => leadBookings(lead).filter(booking => booking.status !== "Cancelled").map(booking => ({ lead: bookingLead(lead, booking), type: booking.type, status: booking.status! })))) {
       const lead = visit.lead;
       if (lead.status === "Lost" || lead.status === "Cancelled") continue;
 
@@ -272,7 +275,7 @@ export function DispatchView({
     }
 
     return map;
-  }, [scopedLeads, visibleDates, techFilter, searchQuery, bookingRules]);
+  }, [scopedLeads, leadBrand, visibleDates, techFilter, searchQuery, bookingRules]);
 
   const { start: TIMELINE_START_MINS, end: TIMELINE_END_MINS } = dispatchTimelineBounds(rawAppointmentsByDate.get(selectedDate) || []);
   const TOTAL_TIMELINE_MINS = TIMELINE_END_MINS - TIMELINE_START_MINS;
@@ -291,11 +294,11 @@ export function DispatchView({
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   const activeLead = useMemo(() => {
     if (!selectedLeadId) return null;
-    const lead = scopedLeads.find((l) => l.id === selectedLeadId);
+    const lead = scopedLeads.find((l) => l.id === selectedLeadId && matchesLeadBrand(l, leadBrand));
     if (!lead) return null;
     const booking = leadBookings(lead).find(b => b.type === selectedBookingType && (selectedBookingId ? b.bookingId === selectedBookingId : `${b.date}T${b.time}` === selectedStart));
     return booking ? bookingLead(lead, booking) : lead;
-  }, [scopedLeads, selectedLeadId, selectedStart, selectedBookingType, selectedBookingId]);
+  }, [scopedLeads, leadBrand, selectedLeadId, selectedStart, selectedBookingType, selectedBookingId]);
 
   // Active lead suburb
   const activeLeadSuburb = useMemo(() => {
@@ -1003,7 +1006,7 @@ export function DispatchView({
         onClose={() => { setIsChangeBookingOpen(false); setSelectedLeadId(null); }}
         onSaved={(date, message) => { setIsChangeBookingOpen(false); setSelectedLeadId(null); setSelectedDate(date); setBookingSuccess(message); }} />}
 
-      {newBooking && <DispatchBookingModal {...newBooking} onClose={() => setNewBooking(null)} onBooked={(date, message) => {
+      {newBooking && <DispatchBookingModal {...newBooking} leadBrand={leadBrand} onClose={() => setNewBooking(null)} onBooked={(date, message) => {
         setNewBooking(null); setSelectedDate(date); setBookingSuccess(message);
       }} />}
 

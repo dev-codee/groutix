@@ -1,5 +1,5 @@
 import { quoteNumberForJob, invoiceNumberForJob } from "./documentNumbers";
-import type { LeadBrand } from "./leadBrand";
+import { isLeadBrand, type LeadBrand } from "./leadBrand";
 import { prepareFlexiGroutQuote } from "./flexiGrout";
 import { savedWorkSegments } from "./bookingSpan";
 import { isPrimaryBooking, canonicalLeadBookings } from "./leadBookings";
@@ -469,6 +469,7 @@ export async function createLead(
       contacted: doc.contacted || "",
       follow: doc.follow || "",
       source: doc.source || "Manual Entry",
+      ...(isLeadBrand(doc.leadBrand) ? { leadBrand: doc.leadBrand } : {}),
       notes: doc.notes || "",
       quoteItems: doc.quoteItems || [],
       quoteTaxMode: doc.quoteTaxMode || "exclusive",

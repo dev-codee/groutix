@@ -1,7 +1,7 @@
 "use client";
 
 import { flexiGroutItem, flexiGroutText, isPolymerGrout } from "@/lib/flexiGrout";
-import { getLeadBrand } from "@/lib/leadBrand";
+import { getLeadBrand, isLeadBrand, matchesLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 import { invoiceNumberForJob } from "@/lib/documentNumbers";
 import { MailMessageActions } from "@/components/admin/MailMessageActions";
 import { conversationRecipient } from "@/lib/conversationRecipient";
@@ -271,6 +271,8 @@ export default function CrmDashboardPage() {
     () => ROLE_DEFAULT_VIEW[role] as DashboardView
   );
   const [recycleFilter, setRecycleFilter] = useState<{ leadId?: string; unreadOnly?: boolean }>({});
+  const [leadBrandFilter, setLeadBrandFilter] = useState<LeadBrand>();
+  const [leadsStatusFilter, setLeadsStatusFilter] = useState("");
 
   const [settingsTab, setSettingsTab] = useState<SettingsSection>(() =>
     typeof window === "undefined" ? "booking-hours" : settingsSection(new URLSearchParams(window.location.search).get("section"))
@@ -288,8 +290,10 @@ export default function CrmDashboardPage() {
 
   // URL-synced navigation: updates the address bar when switching views so the
   // browser back/forward buttons work and the URL is shareable/bookmarkable.
-  const navigateTo = useCallback((view: DashboardView, filter?: { leadId?: string; unreadOnly?: boolean }) => {
+  const navigateTo = useCallback((view: DashboardView, filter?: { leadId?: string; unreadOnly?: boolean; brand?: LeadBrand; status?: string }) => {
     setCurrentView(view);
+    setLeadBrandFilter(filter?.brand);
+    if (view === "leads" && filter?.status !== undefined) setLeadsStatusFilter(filter.status);
     if (view === "recyclebin") setRecycleFilter(filter ?? {});
     if (typeof window !== "undefined") {
       const defaultView = ROLE_DEFAULT_VIEW[role] as DashboardView;
@@ -297,7 +301,9 @@ export default function CrmDashboardPage() {
       if (view === "settings") params.set("section", settingsTab);
       if (view === "recyclebin" && filter?.leadId) params.set("lead", filter.leadId);
       if (view === "recyclebin" && filter?.unreadOnly) params.set("unread", "1");
-      const url = view === defaultView ? basePath : `${basePath}?${params}`;
+      if (filter?.brand) params.set("brand", filter.brand);
+      if (view === "leads" && filter?.status !== undefined) params.set("status", filter.status);
+      const url = view === defaultView && !filter?.brand && filter?.status === undefined ? basePath : `${basePath}?${params}`;
       window.history.pushState({ view }, "", url);
     }
   }, [role, basePath, settingsTab]);
@@ -310,6 +316,9 @@ export default function CrmDashboardPage() {
       const v = requested === "zones" && roleCanView(role, "settings") ? "settings" : requested;
       if (v === "settings") setSettingsTab(requested === "zones" ? "service-zones" : settingsSection(params.get("section")));
       const target = (v && roleCanView(role, v)) ? v as DashboardView : ROLE_DEFAULT_VIEW[role] as DashboardView;
+      const brand = params.get("brand");
+      setLeadBrandFilter((target === "leads" || target === "inbox" || target === "dispatch") && isLeadBrand(brand) ? brand : undefined);
+      if (target === "leads") setLeadsStatusFilter(params.get("status") || "");
       if (target === "recyclebin") setRecycleFilter({ leadId: params.get("lead") || undefined, unreadOnly: params.get("unread") === "1" });
       setCurrentView(target);
     };
@@ -336,6 +345,9 @@ export default function CrmDashboardPage() {
       }
     } else if (vView && roleCanView(realRole, vView)) {
       if (vView === "recyclebin") setRecycleFilter({ leadId: params.get("lead") || undefined, unreadOnly: params.get("unread") === "1" });
+      const brand = params.get("brand");
+      if ((vView === "leads" || vView === "inbox" || vView === "dispatch") && isLeadBrand(brand)) setLeadBrandFilter(brand);
+      if (vView === "leads") setLeadsStatusFilter(params.get("status") || "");
       setCurrentView(vView as DashboardView);
     }
   }, [realRole]);
@@ -466,7 +478,6 @@ export default function CrmDashboardPage() {
   const [globalSearch, setGlobalSearch] = useState("");
   const [syncingEmails, setSyncingEmails] = useState(false);
   const [queueStatusFilter, setStatusFilter] = useState("");
-  const [leadsStatusFilter, setLeadsStatusFilter] = useState("");
   const statusFilter = currentView === "leads" ? leadsStatusFilter : queueStatusFilter;
   // Finance cards: which leads have their "Previous Details" panel expanded.
   const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({});
@@ -1109,7 +1120,7 @@ export default function CrmDashboardPage() {
   // show a stale/out-of-range page for the new (shorter) list.
   useEffect(() => {
     setPage(1);
-  }, [currentView, statusFilter, priorityFilter, globalSearch, onlyUnread, showLegacyLeads]);
+  }, [currentView, statusFilter, priorityFilter, globalSearch, onlyUnread, showLegacyLeads, leadBrandFilter]);
 
   // Load the staff directory for every role (drives the Team view and all
   // assignee pickers) so nothing is hardcoded. Read-only names/roles only.
@@ -3930,8 +3941,11 @@ export default function CrmDashboardPage() {
   }, [leads, role, newLeadsCutoffMs]);
 
   // Filtering & Search
+  const brandLeadPool = useMemo(() => currentView === "leads" && leadBrandFilter
+    ? jobWorkflowLeads.filter(lead => matchesLeadBrand(lead, leadBrandFilter))
+    : undefined, [currentView, jobWorkflowLeads, leadBrandFilter]);
   const filteredLeads = useMemo(() => {
-    let list = jobWorkflowLeads;
+    let list = brandLeadPool ?? jobWorkflowLeads;
     const q = globalSearch.toLowerCase().trim();
     if (q) {
       // Support searching by job number e.g. "1201", "JobNo-1201", "job 1201", "job-1201", "GQ-1201", "#1201"
@@ -3973,7 +3987,7 @@ export default function CrmDashboardPage() {
     }
 
     return dashboardLeadsFirst(list, role);
-  }, [jobWorkflowLeads, globalSearch, statusFilter, priorityFilter, onlyUnread, role, financeCompletionHolds]);
+  }, [brandLeadPool, jobWorkflowLeads, globalSearch, statusFilter, priorityFilter, onlyUnread, role, financeCompletionHolds]);
 
   // Leads with at least one unread customer reply — drives the header bell badge.
   const activeUnreadReplyCount = useMemo(
@@ -4024,10 +4038,10 @@ export default function CrmDashboardPage() {
   const counts = useMemo(() => {
     const res: Record<string, number> = {};
     STATUS_LIST.forEach((s) => {
-      res[s] = jobWorkflowLeads.filter((l) => l.status === s).length;
+      res[s] = (brandLeadPool ?? jobWorkflowLeads).filter((l) => l.status === s).length;
     });
     return res;
-  }, [jobWorkflowLeads]);
+  }, [brandLeadPool, jobWorkflowLeads]);
 
   // Derived lists backing the Quotes and Jobs views, so we can both count them
   // and paginate the same array.
@@ -4098,12 +4112,11 @@ export default function CrmDashboardPage() {
   // that stage (or group of stages) pre-filtered. Groups are passed as several
   // statuses and joined with "|" so filteredLeads matches any of them.
   const openLeadsFiltered = useCallback(
-    (statuses: string[]) => {
+    (statuses: string[], brand?: LeadBrand) => {
       setPriorityFilter("");
       setGlobalSearch("");
       setOnlyUnread(false);
-      setLeadsStatusFilter(statuses.join("|"));
-      navigateTo("leads");
+      navigateTo("leads", { brand, status: statuses.join("|") });
     },
     [navigateTo]
   );
@@ -4143,12 +4156,12 @@ export default function CrmDashboardPage() {
 
   // Keep the mailbox separate from unread-only lead filters so opening a
   // conversation does not remove it from the inbox.
-  const openInbox = useCallback(() => {
+  const openInbox = useCallback((brand?: LeadBrand) => {
     setPriorityFilter("");
     setGlobalSearch("");
     setStatusFilter("");
     setOnlyUnread(false);
-    navigateTo("inbox");
+    navigateTo("inbox", { brand });
     if (
       typeof window !== "undefined" &&
       "Notification" in window &&
@@ -4159,8 +4172,9 @@ export default function CrmDashboardPage() {
   }, [navigateTo]);
 
   // Start a brand-new lead from anywhere (hero button, etc.).
-  const startNewLead = useCallback(() => {
+  const startNewLead = useCallback((brand?: LeadBrand) => {
     setEditingLead({
+      ...(brand ? { leadBrand: brand } : {}),
       status: "New",
       assigned: "",
       priority: "Medium",
@@ -4198,7 +4212,7 @@ export default function CrmDashboardPage() {
     setCurrentView: navigateTo, openLeadsFiltered, openDispatch, openSchedule, openInbox, startNewLead,
     openJobCard: setJobCardLead,
     // Manager dashboard extras
-    staffLocations, leads, loading, filteredLeads,
+    staffLocations, leads: brandLeadPool ?? leads, loading, filteredLeads,
     // Shared view state
     page, globalSearch, setGlobalSearch, quoteLeads, jobLeads, completedLeads,
     onlyUnread, setOnlyUnread, setPriorityFilter,
@@ -4851,8 +4865,16 @@ export default function CrmDashboardPage() {
           {/* =========================================================================
               VIEW: LEADS
              ========================================================================= */}
+            {leadBrandFilter && (currentView === "leads" || currentView === "inbox" || currentView === "dispatch") && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-950">
+                <span>{getLeadBrand(leadBrandFilter).name}</span>
+                <button type="button" className="text-xs text-blue-700 underline" onClick={() => navigateTo(currentView, currentView === "leads" ? { status: leadsStatusFilter } : undefined)}>
+                  Show both brands
+                </button>
+              </div>
+            )}
             {currentView === "leads" && <LeadsView />}
-            {currentView === "inbox" && <InboxView />}
+            {currentView === "inbox" && <InboxView leadBrand={leadBrandFilter} />}
 
             {/* =========================================================================
               VIEW: QUOTES
@@ -4879,6 +4901,7 @@ export default function CrmDashboardPage() {
              ========================================================================= */}
             {currentView === "dispatch" && (
               <DispatchView
+                leadBrand={leadBrandFilter}
                 initialTab={dispatchInitialTab}
                 initialTechFilter={dispatchInitialTechFilter}
                 initialDate={dispatchInitialDate}

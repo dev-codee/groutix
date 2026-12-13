@@ -5,6 +5,7 @@ import type { TechnicianJSON } from "@/lib/technicians";
 import type { Lead } from "./types";
 import type { StaffMember } from "./types";
 import type { Role } from "@/lib/roles";
+import type { LeadBrand } from "@/lib/leadBrand";
 
 export interface AdminPageCtxType {
   // Identity
@@ -61,12 +62,12 @@ export interface AdminPageCtxType {
   isTechnicianName: (name?: string) => boolean;
 
   // Navigation (used by manager dashboard)
-  setCurrentView: (view: any) => void;
-  openLeadsFiltered: (statuses: string[]) => void;
+  setCurrentView: (view: any, filter?: { brand?: LeadBrand }) => void;
+  openLeadsFiltered: (statuses: string[], brand?: LeadBrand) => void;
   openDispatch: (tab?: "all" | "leads" | "inspections" | "jobs", techFilter?: string) => void;
   openSchedule: (leadId?: string, type?: "inspection" | "job") => void;
-  openInbox: () => void;
-  startNewLead: () => void;
+  openInbox: (brand?: LeadBrand) => void;
+  startNewLead: (brand?: LeadBrand) => void;
   /** Open the read-only client job card for a lead (no edit form). */
   openJobCard: (lead: Lead) => void;
 

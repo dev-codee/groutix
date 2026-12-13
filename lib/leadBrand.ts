@@ -1,5 +1,13 @@
 export type LeadBrand = "groutix" | "groutncaulk";
 
+export function isLeadBrand(value: unknown): value is LeadBrand {
+  return value === "groutix" || value === "groutncaulk";
+}
+
+export function matchesLeadBrand(lead: { leadBrand?: LeadBrand }, brand?: LeadBrand) {
+  return brand === undefined || (lead.leadBrand ?? "groutix") === brand;
+}
+
 export const leadBrands = {
   groutix: {
     name: "Groutix",

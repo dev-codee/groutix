@@ -9,6 +9,7 @@ import { useAdminPageCtx } from "@/components/admin/AdminPageContext";
 import { Pagination } from "@/components/admin/Pagination";
 import { getInboxThreads, type InboxFolder, type InboxChannel } from "@/lib/customerInbox";
 import { formatApptDate, formatApptTime } from "@/lib/scheduling";
+import { matchesLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 
 const PAGE_SIZE = 20;
 const folders = [
@@ -18,7 +19,7 @@ const folders = [
   { id: "all", label: "All Mail", Icon: MailOpen },
 ] as const;
 
-export function InboxView() {
+export function InboxView({ leadBrand }: { leadBrand?: LeadBrand } = {}) {
   const { scopedLeads, openMessagesModal, globalSearch, setGlobalSearch, upsertLead } = useAdminPageCtx();
   const [folder, setFolder] = useState<InboxFolder>("inbox");
   const [channel, setChannel] = useState<InboxChannel>("email");
@@ -47,11 +48,11 @@ export function InboxView() {
     const byId = new Map(mailbox.filter(lead => !lead.deletedAt).map(lead => [lead.id, lead]));
     // Keep the same role/legacy scope as the dashboard and reflect read markers
     // immediately when a conversation was opened, before the next poll.
-    return scopedLeads.map(lead => {
+    return scopedLeads.filter(lead => matchesLeadBrand(lead, leadBrand)).map(lead => {
       const mail = byId.get(lead.id);
       return mail ? { ...lead, ...mail, messages: !lead.dashboardSummary && lead.messages ? lead.messages : mail.messages } : lead;
     });
-  }, [scopedLeads, mailbox]);
+  }, [scopedLeads, mailbox, leadBrand]);
   const threads = useMemo(() => getInboxThreads(mailLeads, folder, channel, globalSearch), [mailLeads, folder, channel, globalSearch]);
   const counts = useMemo(() => Object.fromEntries(folders.map(item => [item.id, getInboxThreads(mailLeads, item.id, channel).length])), [mailLeads, channel]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(threads.length / PAGE_SIZE)));

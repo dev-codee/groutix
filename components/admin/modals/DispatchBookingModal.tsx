@@ -11,6 +11,7 @@ import { useBookingRules } from "@/lib/useBookingRules";
 import { dispatchBookingIssue } from "@/lib/dispatchTimeline";
 import { bookingEndForDuration, bookingSegments, type BookingSegment } from "@/lib/bookingSpan";
 import { todayAU } from "@/lib/scheduling";
+import { matchesLeadBrand, type LeadBrand } from "@/lib/leadBrand";
 
 export type DispatchBookingPlan = {
   leadId: string;
@@ -25,7 +26,8 @@ export type DispatchBookingPlan = {
   assigneeName: string;
 };
 
-export function DispatchBookingModal({ date: initialDate, time: initialTime, staffName, initialEnd, initialType = "inspection", initialLeadId, onBeforeSave, onPlan, onClose, onBooked }: {
+export function DispatchBookingModal({ date: initialDate, time: initialTime, staffName, initialEnd, initialType = "inspection", initialLeadId, leadBrand, onBeforeSave, onPlan, onClose, onBooked }: {
+  leadBrand?: LeadBrand;
   initialLeadId?: string; onBeforeSave?: () => boolean;
   // When provided, the confirmed details are handed back instead of being saved
   // immediately, so the caller can stage the booking and finalise the day in one step.
@@ -48,7 +50,7 @@ export function DispatchBookingModal({ date: initialDate, time: initialTime, sta
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [search, setSearch] = useState("");
   const [customerId, setCustomerId] = useState(initialLeadId || "");
-  const initialLead = scopedLeads.find(lead => lead.id === initialLeadId);
+  const initialLead = scopedLeads.find(lead => lead.id === initialLeadId && matchesLeadBrand(lead, leadBrand));
   const [customer, setCustomer] = useState({ name: initialLead?.name || "", email: initialLead?.email || "", phone: initialLead?.phone || "", address: initialLead?.address || "" });
   const [service, setService] = useState(initialLead?.service || "");
   const defaultAssignee = (bookingType: "inspection" | "job") => {
@@ -69,7 +71,7 @@ export function DispatchBookingModal({ date: initialDate, time: initialTime, sta
   const choices = type === "job"
     ? assignableTechnicians.filter(t => t.active).map(t => ({ key: t.id, name: t.name }))
     : inspectionStaff.filter(t => t.active).map(t => ({ key: t.id, name: t.name }));
-  const matches = scopedLeads.filter(l => `${l.name} ${l.email} ${l.phone} ${l.address}`.toLowerCase().includes(search.toLowerCase()));
+  const matches = scopedLeads.filter(l => matchesLeadBrand(l, leadBrand) && `${l.name} ${l.email} ${l.phone} ${l.address}`.toLowerCase().includes(search.toLowerCase()));
   const input = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
 
   useEffect(() => {
@@ -97,6 +99,9 @@ export function DispatchBookingModal({ date: initialDate, time: initialTime, sta
     saving.current = true; setBusy(true); setError("");
     try {
       if (mode === "existing" && !customerId) throw new Error("Select an existing customer, or choose New customer.");
+      if (mode === "existing" && leadBrand && !scopedLeads.some(lead => lead.id === customerId && matchesLeadBrand(lead, leadBrand))) {
+        throw new Error("Select a customer for this brand.");
+      }
       if (!customer.name.trim() || !customer.address.trim() || !service.trim() || !assignee) throw new Error("Enter the customer, property address, service and assigned specialist.");
       if (!onPlan) {
         if (notifyEmail && !customer.email.trim()) throw new Error("Add an email address for the email confirmation, or turn off email notifications below.");
@@ -117,7 +122,7 @@ export function DispatchBookingModal({ date: initialDate, time: initialTime, sta
       // Never turn a missing/stale selection into permission to create a lead.
       if (mode === "new" && !savedLead.current) {
         const response = await fetch("/api/admin/submissions", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...customer, service, source: "Dispatch board" }) });
+          body: JSON.stringify({ ...customer, service, source: "Dispatch board", leadBrand }) });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not create the booking record.");
         savedLead.current = data.item;
