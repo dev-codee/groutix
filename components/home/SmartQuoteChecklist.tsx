@@ -6,6 +6,7 @@ import {
   cleanSmartAreas, SMART_QUOTE_AREAS, smartBalconySize, smartFieldVisible, smartQuoteErrors, smartQuoteGroups, type SmartQuoteArea,
 } from "@/lib/smartQuoteChecklist";
 import type { QUOTE_PHOTO_CATEGORIES } from "@/lib/quotePhotoCategories";
+import { QUOTE_PHOTO_REQUIRED } from "@/lib/websiteQuoteIntake";
 
 const control = "min-h-9 w-full min-w-0 rounded-lg border border-[#b9cde8] bg-white px-2 py-1 text-[13px] aria-invalid:border-red-600";
 const choice = "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#e1edfc] bg-[#f5f9ff] px-2 text-xs text-[#132443] has-[:checked]:border-[#9bd5ad] has-[:checked]:bg-[#eaf8ef] has-[:checked]:font-semibold has-[:checked]:text-[#08763c]";
@@ -27,6 +28,7 @@ const uploads: Record<string, { category: (typeof QUOTE_PHOTO_CATEGORIES)[number
   "shower-leak": { category: "Cracked / Loose / Drummy / Lifted Tiles", hint: "Leakage, water marks and tile photos" },
   "balcony-location": { category: "Balcony Full View", hint: "Balcony full-view photo" },
   "balcony-leak": { category: "Balcony Full View Damaged / Leaking Area", hint: "Leakage and water mark photos" },
+  "floor-work": { category: "Outside Shower, Bath & Walls", hint: "Photos of the bathroom floor" },
   "other-details": { category: "Other Areas (Bathtub, Niche, Kitchen, Vanity etc.)", hint: "Kitchen, bathtub, vanity, basin or other area photos" },
 };
 const imagePath = (name: string) => `/quote-checklist/${name}.jpg`;
@@ -137,7 +139,7 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
     </div>
   );
 }
-export default function SmartQuoteChecklist({ id, areas, errors, onChange, photos, onAddPhotos, onRemovePhoto, equalWidthAreaOptions }: {
+export default function SmartQuoteChecklist({ id, areas, errors, onChange, photos, onAddPhotos, onRemovePhoto, equalWidthAreaOptions, needsPhoto, showMissingPhoto }: {
   id: string;
   areas: SmartQuoteArea[];
   errors: Record<string, string>;
@@ -146,9 +148,15 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
   onAddPhotos: (files: FileList, category: string, area: number, group: string) => void;
   onRemovePhoto: (index: number) => void;
   equalWidthAreaOptions?: boolean;
+  needsPhoto: boolean;
+  showMissingPhoto: boolean;
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const currentErrors = smartQuoteErrors(cleanSmartAreas(areas));
+  const firstArea = areas.findIndex(area => area.type);
+  const firstUpload = needsPhoto && firstArea >= 0
+    ? smartQuoteGroups(areas[firstArea].type).find(group => uploads[group.id])
+    : undefined;
   const areaColumns = equalWidthAreaOptions ? "grid-cols-5" : "grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,2fr)] items-center";
   const areaOptionPadding = equalWidthAreaOptions ? "px-2 py-2" : "min-w-0 px-1.5 py-1 leading-tight";
   return (
@@ -200,13 +208,18 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                 const reference = references[group.id];
                 const upload = uploads[group.id];
                 const sectionPhotos = photos.filter(photo => photo.area === index && photo.group === group.id);
+                const photoRequiredHere = index === firstArea && group === firstUpload;
+                const photoInvalid = photoRequiredHere && showMissingPhoto;
+                const photoInputId = smartPhotoInputId(id, index, group.id);
                 const photoInput = upload && (
-                  <input id={smartPhotoInputId(id, index, group.id)} className="sr-only" type="file" accept="image/*" multiple onChange={event => {
+                  <input id={photoInputId} className="sr-only" type="file" accept="image/*" multiple
+                    aria-invalid={photoInvalid || undefined} aria-describedby={photoInvalid ? photoInputId + "-error" : undefined}
+                    onChange={event => {
                     if (event.target.files?.length) onAddPhotos(event.target.files, upload.category, index, group.id);
                     event.target.value = "";
                   }} />
                 );
-                const invalid = group.fields.some(field => errors[prefix + field.key]);
+                const invalid = photoInvalid || group.fields.some(field => errors[prefix + field.key]);
                 const valid = !group.fields.some(field => currentErrors[prefix + field.key]);
                 const active = group.fields.some(field => smartFieldVisible(field, answers) && answers[field.key]?.length) || sectionPhotos.length > 0;
                 const complete = valid && Boolean(active);
@@ -249,11 +262,12 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                         })}
                         {group.id === "balcony-size" && <output className="col-span-full text-xs font-bold text-[#07358f]">Total Area {smartBalconySize(answers) || "0.00"} sq m</output>}
                         {upload && <div className="col-span-full space-y-1">
-                          <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#428ee9] bg-[#f7fbff] px-2 text-xs text-[#0755bc] focus-within:outline">
+                          <label className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed px-2 text-xs focus-within:outline ${photoInvalid ? "border-red-600 bg-red-50 text-red-800" : "border-[#428ee9] bg-[#f7fbff] text-[#0755bc]"}`}>
                             {photoInput}
                             <Camera aria-hidden="true" className="size-4 shrink-0" />
-                            <span><strong>Add Photos</strong> <span className="text-slate-600">· {upload.hint}</span></span>
+                            <span><strong>Add Photos</strong> <span className="text-slate-600">· {upload.hint}{photoRequiredHere ? " · At least one photo required" : ""}</span></span>
                           </label>
+                          {photoInvalid && <p id={photoInputId + "-error"} role="alert" className="text-xs font-semibold text-red-700">{QUOTE_PHOTO_REQUIRED}</p>}
                           {sectionPhotos.length > 0 && <ul className="flex flex-wrap gap-1.5">
                             {sectionPhotos.map(photo => <li key={photo.preview} className="relative w-16 text-[10px]">
                               <Image src={photo.preview} alt="" width={64} height={44} unoptimized className="h-11 w-16 rounded object-cover" />

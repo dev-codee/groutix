@@ -50,6 +50,30 @@ test("photo reminders target the shower and only the areas reporting a leak", ()
   ]);
 });
 
+test("a missing quote photo highlights a picker inside each supported area checklist", () => {
+  const { default: SmartQuoteChecklist } = loadTs("components/home/SmartQuoteChecklist.tsx");
+  for (const [type, group] of [
+    ["Ensuite", "shower"], ["Main Bathroom", "shower"], ["Balcony", "balcony-location"],
+    ["Bathroom Floor", "floor-work"], ["Others", "other-details"],
+  ]) {
+    const props = {
+      id: "quote", areas: [{ type, answers: {} }], errors: {}, photos: [],
+      onChange() {}, onAddPhotos() {}, onRemovePhoto() {},
+    };
+    const highlighted = renderToStaticMarkup(React.createElement(SmartQuoteChecklist, {
+      ...props, needsPhoto: true, showMissingPhoto: true,
+    }));
+    const picker = highlighted.match(/<input[^>]*type="file"[^>]*aria-invalid="true"[^>]*>/g);
+    assert.equal(picker?.length, 1, type);
+    assert.ok(picker[0].includes(`id="quotesmart-0-${group}-photo"`), type);
+    assert.match(highlighted, /Please add at least one photo of the area before sending your quote request/);
+    const withPhoto = renderToStaticMarkup(React.createElement(SmartQuoteChecklist, {
+      ...props, needsPhoto: false, showMissingPhoto: true,
+    }));
+    assert.doesNotMatch(withPhoto, /type="file"[^>]*aria-invalid="true"/);
+  }
+});
+
 test("global checklist wording changes without changing quote answer codes", () => {
   const form = sanitizeChecklistForm({
     ...DEFAULT_CHECKLIST_FORM,

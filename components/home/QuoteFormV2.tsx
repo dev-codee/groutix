@@ -22,7 +22,7 @@ import type { QuoteBalcony } from "@/lib/quoteBalconies";
 import { additionalAreaLabel, describeJobChecklist, jobChecklistErrors, type AdditionalShower } from "@/lib/quoteJobChecklist";
 import { isCompletePropertyAddress, PROPERTY_ADDRESS_ERROR } from "@/lib/propertyAddress";
 
-import { QUOTE_PHOTO_REQUIRED, WEBSITE_INSPECTION_NOTICE, WEBSITE_INSPECTIONS_PAUSED } from "@/lib/websiteQuoteIntake";
+import { WEBSITE_INSPECTION_NOTICE, WEBSITE_INSPECTIONS_PAUSED } from "@/lib/websiteQuoteIntake";
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
@@ -212,6 +212,7 @@ export default function QuoteFormV2({
   const [photos, setPhotos] = useState<{ file: File; category: string; area?: number; group?: string }[]>([]);
   const selectedPhotos = photos.filter(photo => useSmartChecklist === (photo.area !== undefined));
   const [photoError, setPhotoError] = useState("");
+  const [showMissingPhoto, setShowMissingPhoto] = useState(false);
   const [photoCategory, setPhotoCategory] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
@@ -387,7 +388,8 @@ export default function QuoteFormV2({
       const first = rootRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-checklist-invalid]');
       if (!first) return;
       first.focus({ preventScroll: true });
-      first.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      const visibleControl = first.matches('input[type="file"]') ? first.closest("label") ?? first : first;
+      visibleControl.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     });
   };
   const closePhotoAsk = () => {
@@ -396,17 +398,15 @@ export default function QuoteFormV2({
   };
   const submitChecklist = () => {
     if (loading) return;
-    if (!validateJob()) {
+    const jobValid = validateJob();
+    const missingPhoto = requiresPhoto && !selectedPhotos.length;
+    setShowMissingPhoto(missingPhoto);
+    if (!jobValid || missingPhoto) {
       closePhotoAsk();
       focusFirstJobError();
       return;
     }
     if (requiresPhoto) {
-      if (!selectedPhotos.length) {
-        setPhotoError(QUOTE_PHOTO_REQUIRED);
-        document.getElementById(P + "-quote-photos")?.focus();
-        return;
-      }
       void submit();
       return;
     }
@@ -488,6 +488,7 @@ export default function QuoteFormV2({
     }
     if (picked.length) {
       setPhotos(all);
+      setShowMissingPhoto(false);
       setPhotoAsk(null);
       trackEvent("photo_upload", { form: "quote_form_v2", photo_count: all.length });
     }
@@ -694,6 +695,7 @@ export default function QuoteFormV2({
     setTenantIdx(0);
     setTenantErrors({});
     setPhotos([]);
+    setShowMissingPhoto(false);
     setPhotoCategory("");
     setPhotoError("");
     setDate("");
@@ -1229,6 +1231,7 @@ export default function QuoteFormV2({
               {!useSmartChecklist && jobSettings.copy.intro && <p className="mb-2 text-sm text-neutral-600">{jobSettings.copy.intro}</p>}
               {useSmartChecklist ? <>
                 <SmartQuoteChecklist id={P} areas={smartAreas} errors={jobErrors} equalWidthAreaOptions={equalWidthAreaOptions}
+                  needsPhoto={requiresPhoto && !selectedPhotos.length} showMissingPhoto={showMissingPhoto}
                   photos={photos.flatMap(({ file, area, group }, index) => area !== undefined && group && thumbs[index]
                     ? [{ area, group, name: file.name, preview: thumbs[index], index }] : [])}
                   onAddPhotos={addFiles} onRemovePhoto={removePhoto}
@@ -1242,29 +1245,6 @@ export default function QuoteFormV2({
                     setDraftMessage("");
                     setJobErrors(current => Object.keys(current).length ? smartQuoteErrors(cleanSmartAreas(areas)) : current);
                   }} />
-                {requiresPhoto && (
-                  <div className="mt-2 space-y-2 rounded-lg border border-[#DBE3F0] p-2.5">
-                    <label htmlFor={P + "-quote-photos"} className="block text-sm font-semibold">Job photos</label>
-                    <p id={P + "-quote-photo-hint"} className="text-xs text-neutral-600">Add at least one photo here or in an area checklist above.</p>
-                    <input id={P + "-quote-photos"} type="file" accept="image/*" multiple
-                      aria-describedby={P + "-quote-photo-hint"} aria-invalid={photoError === QUOTE_PHOTO_REQUIRED || undefined}
-                      className="block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-[#EEF3FF] file:px-2 file:py-1.5 file:font-semibold file:text-[#001F97]"
-                      onChange={event => {
-                        if (event.target.files) addFiles(event.target.files, "Job photos", -1);
-                        event.target.value = "";
-                      }} />
-                    {photos.some(photo => photo.area === -1) && <ul className="space-y-1" aria-label="General job photos">
-                      {photos.map(({ file, area }, index) => area === -1 && (
-                        <li key={thumbs[index]} className="flex items-center gap-2 text-xs">
-                          <span className="min-w-0 grow break-words">{file.name}</span>
-                          <button type="button" onClick={() => removePhoto(index)} aria-label={"Remove " + file.name} className="p-1">
-                            <X className="size-4" aria-hidden="true" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>}
-                  </div>
-                )}
                 <FieldError msg={photoError} />
                 {Object.keys(jobErrors).length > 0 && <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs font-semibold text-red-800">
                   Please complete the highlighted required information.
