@@ -21,6 +21,8 @@ import { getBookingRules } from "@/lib/bookingRulesServer";
 import { getZoneRules } from "@/lib/zoneRulesServer";
 import { updateSubmission, appendActivity, getNextJobNo, assignInspectorOnBooking } from "@/lib/submissions";
 
+import { QUOTE_PHOTO_REQUIRED, WEBSITE_INSPECTION_NOTICE, WEBSITE_INSPECTIONS_PAUSED } from "@/lib/websiteQuoteIntake";
+
 export const runtime = "nodejs";
 // Give the retry sequence room to finish before the platform kills the
 // instance (Vercel Pro honours this; Hobby is capped lower).
@@ -223,6 +225,10 @@ export async function POST(req: NextRequest) {
   const quoteRequestMode = inspectionDate && inspectionTime ? "inspection"
     : requestedMode === "quote" || requestedMode === "inspection" ? requestedMode : undefined;
 
+  if (WEBSITE_INSPECTIONS_PAUSED && (requestedMode === "inspection" || inspectionDate || inspectionTime)) {
+    return NextResponse.json({ error: WEBSITE_INSPECTION_NOTICE }, { status: 400 });
+  }
+
   // Minimal server-side validation mirroring the client.
   if (!firstName || !lastName || !email || !phone) {
     return NextResponse.json({ error: "Please complete the required fields." }, { status: 400 });
@@ -258,11 +264,14 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const uploaded = await readQuotePhotos(form, { categories: settings.photoCategories });
+  const uploaded = await readQuotePhotos(form, { cloudinaryOnly: quoteRequestMode === "quote", categories: settings.photoCategories });
   if (!uploaded) {
     return NextResponse.json({ error: "Total attachments exceed the maximum size limit. Please upload smaller images." }, { status: 400 });
   }
   const { attachments, submissionPhotos } = uploaded;
+  if (quoteRequestMode === "quote" && !submissionPhotos.length) {
+    return NextResponse.json({ error: QUOTE_PHOTO_REQUIRED, field: "photos" }, { status: 400 });
+  }
   if (checklist) {
     checklist.photoLabels = submissionPhotos.map((photo) => photo.category ? `${photo.category} — ${photo.name}` : photo.name);
   }
@@ -468,13 +477,16 @@ export async function POST(req: NextRequest) {
     if (phone) {
       // Short self-booking link so the customer can pick (or change) their
       // inspection slot straight from the text.
-      const smsBookingUrl = !inspectionSelfBooked && submissionId
+      const smsBookingUrl = !WEBSITE_INSPECTIONS_PAUSED && !inspectionSelfBooked && submissionId
         ? buildBookingSmsUrl(submissionId, "inspection")
         : "";
       const bookingLine = smsBookingUrl
         ? `\n\nBook or change your free inspection time:\n${smsBookingUrl}`
         : "";
-      const smsBody = `Thanks ${firstName || "there"}!\n\nWe've received your enquiry. ${inspectionConfirmationSms(inspectionDate, inspectionTime, inspectionSelfBooked, bookingRules.inspection.slotMinutes)}${bookingLine}\n\nGroutix\nStay Sealed. Stay Smiling.`;
+      const nextStep = WEBSITE_INSPECTIONS_PAUSED
+        ? "Our team will review it and get back to you."
+        : inspectionConfirmationSms(inspectionDate, inspectionTime, inspectionSelfBooked, bookingRules.inspection.slotMinutes);
+      const smsBody = `Thanks ${firstName || "there"}!\n\nWe've received your enquiry. ${nextStep}${bookingLine}\n\nGroutix\nStay Sealed. Stay Smiling.`;
       await sendSms({ to: phone, body: smsBody });
     }
   };

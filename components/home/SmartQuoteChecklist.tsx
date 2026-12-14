@@ -160,7 +160,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
           <p className="mt-1 inline-block rounded-full bg-linear-to-r from-[#e77700] to-[#d45400] px-2.5 py-0.5 text-xs font-bold text-white">Receive Your Quote the Same Day!</p>
         </div>
       </div>
-      <p className="text-center text-xs text-slate-600">Select an area and complete its checklist. Photos are optional. Tap a selected option again to unselect it.</p>
+      <p className="text-center text-xs text-slate-600">Select an area and complete its checklist. Tap a selected option again to unselect it.</p>
       {areas.map(({ type, answers }, index) => {
         const prefix = `smart-${index}-`;
         const update = (area: SmartQuoteArea) => onChange(areas.map((item, i) => i === index ? area : item));
@@ -252,7 +252,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                           <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#428ee9] bg-[#f7fbff] px-2 text-xs text-[#0755bc] focus-within:outline">
                             {photoInput}
                             <Camera aria-hidden="true" className="size-4 shrink-0" />
-                            <span><strong>Add Photos</strong> <span className="text-slate-600">· {upload.hint} · Optional</span></span>
+                            <span><strong>Add Photos</strong> <span className="text-slate-600">· {upload.hint}</span></span>
                           </label>
                           {sectionPhotos.length > 0 && <ul className="flex flex-wrap gap-1.5">
                             {sectionPhotos.map(photo => <li key={photo.preview} className="relative w-16 text-[10px]">

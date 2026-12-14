@@ -22,10 +22,12 @@ import type { QuoteBalcony } from "@/lib/quoteBalconies";
 import { additionalAreaLabel, describeJobChecklist, jobChecklistErrors, type AdditionalShower } from "@/lib/quoteJobChecklist";
 import { isCompletePropertyAddress, PROPERTY_ADDRESS_ERROR } from "@/lib/propertyAddress";
 
+import { QUOTE_PHOTO_REQUIRED, WEBSITE_INSPECTION_NOTICE, WEBSITE_INSPECTIONS_PAUSED } from "@/lib/websiteQuoteIntake";
+
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 type Mode = "insp" | "quote";
-const DEFAULT_MODE: Mode = "insp";
+const DEFAULT_MODE: Mode = WEBSITE_INSPECTIONS_PAUSED ? "quote" : "insp";
 const steps = ["details", "job"] as const;
 type StepId = (typeof steps)[number];
 type Tenant = { name: string; phone: string; email: string };
@@ -144,6 +146,7 @@ export default function QuoteFormV2({
 
   const [mode, setMode] = useState<Mode>(checklistRequest ? "quote" : DEFAULT_MODE);
   const useSmartChecklist = mode === "quote";
+  const requiresPhoto = useSmartChecklist && !checklistRequest;
   const [isPM, setIsPM] = useState(false);
   const [step, setStep] = useState<StepId>(checklistRequest ? "job" : "details");
   const [loadedJobSettings, setLoadedJobSettings] = useState(checklistRequest?.settings);
@@ -398,6 +401,15 @@ export default function QuoteFormV2({
       focusFirstJobError();
       return;
     }
+    if (requiresPhoto) {
+      if (!selectedPhotos.length) {
+        setPhotoError(QUOTE_PHOTO_REQUIRED);
+        document.getElementById(P + "-quote-photos")?.focus();
+        return;
+      }
+      void submit();
+      return;
+    }
     const reminder = useSmartChecklist
       ? smartPhotoReminders(smartAreas).find(({ area, group }) =>
         !deferredPhotos.current.has(smartPhotoInputId(P, area, group)) &&
@@ -452,7 +464,7 @@ export default function QuoteFormV2({
     if (!files.length || !category) return;
     const notes: string[] = [];
     const images = files.filter((f) => {
-      if (isImageFile(f)) return true;
+      if (f.size > 0 && isImageFile(f)) return true;
       notes.push(`"${f.name}" isn't an image. It was skipped.`);
       return false;
     });
@@ -943,9 +955,11 @@ export default function QuoteFormV2({
 
           {!checklistRequest && !areaDraft && (
             <>
-              {step === "details" ? <div className="mb-2.5 mt-3.5 grid grid-cols-2 gap-2.5">
+              {step === "details" ? WEBSITE_INSPECTIONS_PAUSED ? (
+                <p className="my-3 rounded-lg bg-[#EEF3FF] px-3 py-2 text-xs text-[#001F97]">{WEBSITE_INSPECTION_NOTICE}</p>
+              ) : <div className="mb-2.5 mt-3.5 grid grid-cols-2 gap-2.5">
                 {([
-                  ["quote", "Just get a quote", "Send details or photos"],
+                  ["quote", "Just get a quote", "Send details and photos"],
                   ["insp", "Book free inspection", "Pick a day, we come to you"],
                 ] as const).map(([m, t, s]) => (
                   <button
@@ -1228,9 +1242,32 @@ export default function QuoteFormV2({
                     setDraftMessage("");
                     setJobErrors(current => Object.keys(current).length ? smartQuoteErrors(cleanSmartAreas(areas)) : current);
                   }} />
+                {requiresPhoto && (
+                  <div className="mt-2 space-y-2 rounded-lg border border-[#DBE3F0] p-2.5">
+                    <label htmlFor={P + "-quote-photos"} className="block text-sm font-semibold">Job photos</label>
+                    <p id={P + "-quote-photo-hint"} className="text-xs text-neutral-600">Add at least one photo here or in an area checklist above.</p>
+                    <input id={P + "-quote-photos"} type="file" accept="image/*" multiple
+                      aria-describedby={P + "-quote-photo-hint"} aria-invalid={photoError === QUOTE_PHOTO_REQUIRED || undefined}
+                      className="block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-[#EEF3FF] file:px-2 file:py-1.5 file:font-semibold file:text-[#001F97]"
+                      onChange={event => {
+                        if (event.target.files) addFiles(event.target.files, "Job photos", -1);
+                        event.target.value = "";
+                      }} />
+                    {photos.some(photo => photo.area === -1) && <ul className="space-y-1" aria-label="General job photos">
+                      {photos.map(({ file, area }, index) => area === -1 && (
+                        <li key={thumbs[index]} className="flex items-center gap-2 text-xs">
+                          <span className="min-w-0 grow break-words">{file.name}</span>
+                          <button type="button" onClick={() => removePhoto(index)} aria-label={"Remove " + file.name} className="p-1">
+                            <X className="size-4" aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>}
+                  </div>
+                )}
                 <FieldError msg={photoError} />
                 {Object.keys(jobErrors).length > 0 && <p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs font-semibold text-red-800">
-                  Please complete the highlighted required information. Photos are optional.
+                  Please complete the highlighted required information.
                 </p>}
               </> : <>
                 <QuoteChecklist
