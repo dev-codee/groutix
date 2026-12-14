@@ -204,7 +204,7 @@ export default function HomePageV2({ reviews, rating }: { reviews: Review[]; rat
               </div>
             </div>
             <div className="mx-auto w-full max-w-[560px] lg:max-w-none lg:self-start">
-              <QuoteFormV2 />
+              <QuoteFormV2 equalWidthAreaOptions />
             </div>
           </div>
         </section>

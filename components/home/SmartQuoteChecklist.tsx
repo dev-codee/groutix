@@ -137,7 +137,7 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
     </div>
   );
 }
-export default function SmartQuoteChecklist({ id, areas, errors, onChange, photos, onAddPhotos, onRemovePhoto }: {
+export default function SmartQuoteChecklist({ id, areas, errors, onChange, photos, onAddPhotos, onRemovePhoto, equalWidthAreaOptions }: {
   id: string;
   areas: SmartQuoteArea[];
   errors: Record<string, string>;
@@ -145,9 +145,12 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
   photos: SectionPhoto[];
   onAddPhotos: (files: FileList, category: string, area: number, group: string) => void;
   onRemovePhoto: (index: number) => void;
+  equalWidthAreaOptions?: boolean;
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const currentErrors = smartQuoteErrors(cleanSmartAreas(areas));
+  const areaColumns = equalWidthAreaOptions ? "grid-cols-5" : "grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,2fr)] items-center";
+  const areaOptionPadding = equalWidthAreaOptions ? "px-2 py-2" : "min-w-0 px-1.5 py-1 leading-tight";
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-3 rounded-xl border-b-[3px] border-[#0877df] bg-linear-to-r from-white to-[#e6f2ff] p-2">
@@ -176,15 +179,15 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
               {index === 0 && <span aria-hidden="true" className="font-bold">{type ? "✓" : areaError ? "!" : "○"}</span>}
             </div>
             <div role="group" aria-labelledby={id + prefix + "title"}
-              className={`grid grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,2fr)] items-center gap-1.5 ${areaError ? "rounded-lg border border-red-600 bg-red-50 p-1.5" : ""}`}>
+              className={`grid ${areaColumns} gap-1.5 ${areaError ? "rounded-lg border border-red-600 bg-red-50 p-1.5" : ""}`}>
               {SMART_QUOTE_AREAS.map(option => (
                 <button key={option} type="button" aria-pressed={type === option} data-checklist-invalid={areaError ? true : undefined}
                   title={option === "Others" ? "Kitchen, Bathtub, Vanity, Basin, Laundry etc." : undefined}
                   aria-describedby={areaError ? id + prefix + "type-error" : undefined}
                   onClick={() => choose(option)}
-                  className="relative flex min-h-9 min-w-0 items-center rounded-lg border border-[#d5e6fc] bg-white text-left text-xs font-semibold aria-pressed:border-green-600 aria-pressed:bg-green-50">
+                  className={`relative flex min-w-0 items-center rounded-lg border border-[#d5e6fc] bg-white text-left text-xs font-semibold aria-pressed:border-green-600 aria-pressed:bg-green-50${equalWidthAreaOptions ? "" : " min-h-9"}`}>
                   {type === option && <Check aria-hidden="true" className="absolute right-1 top-1 size-4 rounded-full bg-green-700 p-0.5 text-white" />}
-                  <span className="min-w-0 break-words px-1.5 py-1 leading-tight">{option === "Others" ? "Others (Kitchen, Bathtub, Vanity, Basin, Laundry etc.)" : option}</span>
+                  <span className={`break-words ${areaOptionPadding}`}>{option === "Others" ? "Others (Kitchen, Bathtub, Vanity, Basin, Laundry etc.)" : option}</span>
                 </button>
               ))}
             </div>

@@ -129,7 +129,14 @@ export default function QuoteFormV2({
   idPrefix = "qf2",
   variant = "hero",
   checklistRequest,
-}: { defaultService?: string; idPrefix?: string; variant?: "hero" | "modal"; checklistRequest?: ChecklistRequest } = {}) {
+  equalWidthAreaOptions,
+}: {
+  defaultService?: string;
+  idPrefix?: string;
+  variant?: "hero" | "modal";
+  checklistRequest?: ChecklistRequest;
+  equalWidthAreaOptions?: boolean;
+} = {}) {
   // Unique element ids, so the hero form and the pop-up form can sit on the same page.
   const P = idPrefix;
   const { phone: phoneDisplay, tel } = useContact();
@@ -1207,7 +1214,7 @@ export default function QuoteFormV2({
             <div className="flex flex-1 flex-col pt-2">
               {!useSmartChecklist && jobSettings.copy.intro && <p className="mb-2 text-sm text-neutral-600">{jobSettings.copy.intro}</p>}
               {useSmartChecklist ? <>
-                <SmartQuoteChecklist id={P} areas={smartAreas} errors={jobErrors}
+                <SmartQuoteChecklist id={P} areas={smartAreas} errors={jobErrors} equalWidthAreaOptions={equalWidthAreaOptions}
                   photos={photos.flatMap(({ file, area, group }, index) => area !== undefined && group && thumbs[index]
                     ? [{ area, group, name: file.name, preview: thumbs[index], index }] : [])}
                   onAddPhotos={addFiles} onRemovePhoto={removePhoto}
