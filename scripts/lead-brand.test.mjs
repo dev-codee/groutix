@@ -156,3 +156,34 @@ test("Grout & Caulk quote, invoice and receipt use the correct logo, contacts an
   assert.doesNotMatch(text, /groutix|8094|013442|669909988/i);
   assert.equal(text.match(/info@groutncaulk\.com/g)?.length >= 3, true);
 });
+
+test("SMTP_PASSWORD enables the Grout & Caulk sender without changing Groutix credentials", async () => {
+  const env = {
+    SMTP_USER: "info@groutix.com",
+    SMTP_PASS: "groutix-fixture",
+    SMTP_PASSWORD: "grout-caulk-fixture",
+  };
+  const transports = [];
+  const messages = [];
+  const { isEmailConfigured, sendEmail } = loadTs("lib/email.ts", {
+    nodemailer: { createTransport(options) {
+      transports.push(options);
+      return { sendMail: async message => messages.push(message) };
+    } },
+  }, { process: { env } });
+  const input = { toEmail: "customer@example.test", subject: "Quote", html: '<img src="/grout-and-caulk-wordmark.png">' };
+  assert.equal(isEmailConfigured("groutncaulk"), true);
+  await sendEmail({ ...input, leadBrand: "groutncaulk" });
+  await sendEmail(input);
+  assert.equal(transports[0].host, "mail.spacemail.com");
+  assert.equal(transports[0].auth.user, "info@groutncaulk.com");
+  assert.equal(transports[0].auth.pass, "grout-caulk-fixture");
+  assert.match(messages[0].from, /<info@groutncaulk\.com>/);
+  assert.equal(transports[1].auth.pass, "groutix-fixture");
+
+  env.GROUTNCAULK_SMTP_USER = "mailbox@example.test";
+  env.GROUTNCAULK_SMTP_PASS = "brand-specific-fixture";
+  const { getGroutCaulkMailAuth } = loadTs("lib/groutCaulkMailAuth.ts", {}, { process: { env } });
+  assert.equal(getGroutCaulkMailAuth().user, "mailbox@example.test");
+  assert.equal(getGroutCaulkMailAuth().pass, "brand-specific-fixture");
+});

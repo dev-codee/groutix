@@ -7,6 +7,7 @@ import { uploadBufferToCloudinary, isCloudinaryConfigured } from "@/lib/cloudina
 import { stripQuotedReply } from "@/lib/emailClean";
 import { needsPdfRecovery } from "@/lib/pdfAttachment";
 import { getLeadBrand, type LeadBrand } from "@/lib/leadBrand";
+import { getGroutCaulkMailAuth } from "./groutCaulkMailAuth";
 import type { Filter } from "mongodb";
 
 type SyncState = { key: string; uidValidity: string; lastUid: number };
@@ -19,7 +20,7 @@ export function syncUnreadEmails(): Promise<EmailSyncResult> {
   if (activeSync) return activeSync;
   const mailboxes: LeadBrand[] = [];
   if (process.env.SMTP_USER && process.env.SMTP_PASS) mailboxes.push("groutix");
-  if (process.env.GROUTNCAULK_SMTP_USER && process.env.GROUTNCAULK_SMTP_PASS) mailboxes.push("groutncaulk");
+  if (getGroutCaulkMailAuth()) mailboxes.push("groutncaulk");
   if (!mailboxes.length) return Promise.resolve({ error: "not_configured", syncedCount: 0 });
   activeSync = Promise.all(mailboxes.map(syncEmails)).then(results => {
     const failure = results.find(result => result.error);
@@ -45,8 +46,10 @@ async function bounded<T>(operation: Promise<T>, timeoutMs: number): Promise<T> 
 
 async function syncEmails(brand: LeadBrand): Promise<EmailSyncResult> {
   const groutCaulk = brand === "groutncaulk";
-  const user = (groutCaulk ? process.env.GROUTNCAULK_SMTP_USER : process.env.SMTP_USER) || "";
-  const pass = (groutCaulk ? process.env.GROUTNCAULK_SMTP_PASS : process.env.SMTP_PASS) || "";
+  const auth = groutCaulk
+    ? getGroutCaulkMailAuth()
+    : { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS };
+  const { user, pass } = auth ?? {};
   if (!user || !pass) return { error: "not_configured", syncedCount: 0 };
 
   const client = new ImapFlow({

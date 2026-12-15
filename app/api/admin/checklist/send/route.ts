@@ -13,10 +13,6 @@ export async function POST(req: NextRequest) {
   const session = await verifyRequestSession(req);
   if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
-  if (!isEmailConfigured()) {
-    return NextResponse.json({ error: "Email service is not configured." }, { status: 500 });
-  }
-
   let body: { id?: string };
   try {
     body = await req.json();
@@ -27,6 +23,9 @@ export async function POST(req: NextRequest) {
 
   const lead = await getSubmission(body.id);
   if (!lead) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+  if (!isEmailConfigured(lead.leadBrand)) {
+    return NextResponse.json({ error: "Email service is not configured for this lead?s brand." }, { status: 503 });
+  }
   if (hasSubmittedQuoteChecklist(lead)) {
     return NextResponse.json({ error: "This customer has already submitted the checklist." }, { status: 409 });
   }

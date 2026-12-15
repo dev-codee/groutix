@@ -8,6 +8,7 @@ import nodemailer from "nodemailer";
 import { normalizeBusinessPhoneText } from "@/lib/phone";
 import { getAdminBasePath } from "@/lib/adminAuth";
 import { brandCustomerCopy, getLeadBrand, type LeadBrand } from "./leadBrand";
+import { getGroutCaulkMailAuth } from "./groutCaulkMailAuth";
 
 export type EmailAttachment = {
   name: string;
@@ -38,18 +39,19 @@ export function isInternalEmailAlertEnabled(): boolean {
 }
 
 export function isEmailConfigured(leadBrand?: LeadBrand): boolean {
-  if (leadBrand === "groutncaulk") return Boolean(process.env.GROUTNCAULK_SMTP_USER && process.env.GROUTNCAULK_SMTP_PASS);
+  if (leadBrand === "groutncaulk") return Boolean(getGroutCaulkMailAuth());
   return Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
 }
 
 function getTransporter(leadBrand?: LeadBrand): nodemailer.Transporter {
   if (leadBrand === "groutncaulk") {
-    if (!isEmailConfigured(leadBrand)) throw new Error("Grout & Caulk email service is not configured.");
+    const auth = getGroutCaulkMailAuth();
+    if (!auth) throw new Error("Grout & Caulk email service is not configured.");
     const port = Number(process.env.GROUTNCAULK_SMTP_PORT || 465);
     groutCaulkTransporter ??= nodemailer.createTransport({
       host: process.env.GROUTNCAULK_SMTP_HOST || "mail.spacemail.com",
       port, secure: port === 465, requireTLS: port !== 465,
-      auth: { user: process.env.GROUTNCAULK_SMTP_USER!, pass: process.env.GROUTNCAULK_SMTP_PASS! },
+      auth,
       pool: true, maxConnections: 3, connectionTimeout: 12000, greetingTimeout: 12000, socketTimeout: 20000,
     });
     return groutCaulkTransporter;
