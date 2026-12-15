@@ -1,5 +1,5 @@
 import { getLeadBrand } from "@/lib/leadBrand";
-import { invoiceChanges } from "@/lib/invoiceDraft";
+import { invoiceChanges, isInvoicePaymentCorrection } from "@/lib/invoiceDraft";
 import { NextRequest, NextResponse } from "next/server";
 import { getInvoiceSubmission as getSubmission, updateInvoiceSubmission as updateSubmission, appendInvoiceActivity as appendActivity, markCustomerInvoiceIssueAttempt } from "@/lib/customerInvoices";
 import { verifyRequestSession } from "@/lib/adminAuth";
@@ -183,6 +183,15 @@ export async function POST(req: NextRequest) {
   }
 
   const logoUrl = await getEmailLogoUrl(lead.leadBrand);
+  const correctingPayment = isInvoicePaymentCorrection(lead, status);
+  if (correctingPayment) {
+    try {
+      if (!await updateSubmission(body.id, savedInvoice, actor)) throw new Error("Invoice changed.");
+    } catch (error) {
+      console.error("Invoice payment correction failed:", error);
+      return NextResponse.json({ error: "Could not save the payment correction. Refresh the invoice before sending." }, { status: 409 });
+    }
+  }
   try {
     if (lead.invoiceParentId && !await markCustomerInvoiceIssueAttempt(body.id)) {
       return NextResponse.json({ error: "This invoice draft no longer exists. Reopen Manage Invoices." }, { status: 409 });
@@ -198,7 +207,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error("invoice send failed:", err);
-    return NextResponse.json({ error: "Could not send the invoice email." }, { status: 502 });
+    return NextResponse.json({ error: correctingPayment ? "The invoice was saved as Unpaid. The email failed. Reopen the invoice and retry sending." : "Could not send the invoice email." }, { status: 502 });
   }
 
   const now = new Date().toISOString();

@@ -15,7 +15,6 @@ import { statusFilterAfterChange } from "@/lib/statusFilterTransition";
 import { useInvoiceDeliveries, notifyInvoiceDeliveryChanged } from "@/components/admin/InvoiceDeliveryHistory";
 import { SendInvoiceToQuickBooksButton } from "@/components/admin/SendInvoiceToQuickBooksButton";
 import { invoiceBalance, invoicePaymentStatus } from "@/lib/invoiceBalance";
-import { canDeleteInvoiceDraft } from "@/lib/invoiceDeletion";
 import { invoiceDraftForLead } from "@/lib/invoiceDraft";
 import { uploadJobPhotos } from "@/lib/uploadJobPhotos";
 import { DEFAULT_INVOICE_ACCOUNT_NUMBER, invoiceAccountNumber as resolveInvoiceAccountNumber } from "@/lib/invoicePayment";
@@ -3676,9 +3675,9 @@ export default function CrmDashboardPage() {
     } catch (error) { setInvoiceSaveError(error instanceof Error ? error.message : "Could not create invoice."); }
     finally { setInvoiceListBusy(false); }
   }
-  async function deleteInvoiceDraft(invoice: Lead) {
+  async function deleteInvoice(invoice: Lead) {
     if (!invoiceCustomer || invoiceListBusy || invoiceSaveInFlight.current || savingInvoice || sendingInvoice) return;
-    if (!window.confirm(`Delete draft ${invoice.invoiceNumber}${invoice.sourceQuoteNumber ? ` for quote ${invoice.sourceQuoteNumber}` : ""}? The accepted quote will remain available.`)) return;
+    if (!window.confirm(`Delete invoice ${invoice.invoiceNumber}${invoice.sourceQuoteNumber ? ` for quote ${invoice.sourceQuoteNumber}` : ""}?`)) return;
     const customerId = invoiceCustomer.id;
     const version = ++invoiceLoadVersion.current;
     setInvoiceListBusy(true);
@@ -3688,19 +3687,20 @@ export default function CrmDashboardPage() {
         method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invoiceId: invoice.id }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not delete invoice draft.");
+      if (!response.ok) throw new Error(data.error || "Could not delete the invoice.");
       if (data.customer) {
         ++leadReadVersion.current;
         setLeads(current => current.map(item => item.id === customerId ? { ...item, ...data.customer } : item));
         publishCrmChange(data.customer);
       }
       notifyInvoiceDeliveryChanged(customerId);
+      void loadData();
       if (version !== invoiceLoadVersion.current) return;
       setCustomerInvoices(data.invoices || []);
       if (data.customer) setInvoiceCustomer(data.customer);
       if (activeInvoiceLead?.id === invoice.id) selectInvoice(data.invoices?.[0] || data.customer || invoiceCustomer);
     } catch (error) {
-      if (version === invoiceLoadVersion.current) setInvoiceSaveError(error instanceof Error ? error.message : "Could not delete invoice draft.");
+      if (version === invoiceLoadVersion.current) setInvoiceSaveError(error instanceof Error ? error.message : "Could not delete the invoice.");
     } finally {
       if (version === invoiceLoadVersion.current) setInvoiceListBusy(false);
     }
@@ -3760,7 +3760,7 @@ export default function CrmDashboardPage() {
         publishCrmChange(customer);
       }
       setCustomerInvoices(current => [...current.filter(item => item.id !== result.item.id), result.item]);
-      setActiveInvoiceLead(prev => prev ? { ...prev, ...result.item } : prev);
+      setActiveInvoiceLead(result.item);
       setInvoiceStatus(result.item.invoiceStatus || "Unpaid");
       if (activeInvoiceLead.invoiceParentId) void loadData();
     } catch (error) {
@@ -8355,10 +8355,8 @@ export default function CrmDashboardPage() {
                       {delivery.invoiceSentAt || delivery.invoiceOpenedAt
                         ? <DocumentDeliveryStatus label="Invoice" sentAt={delivery.invoiceSentAt} openedAt={delivery.invoiceOpenedAt} />
                         : <p className="text-[10px] text-slate-500">Invoice not sent yet</p>}
-                      {["finance", "manager", "super_admin"].includes(role) && canDeleteInvoiceDraft({ ...item,
-                        invoiceSentAt: delivery.invoiceSentAt || item.invoiceSentAt, invoiceOpenedAt: delivery.invoiceOpenedAt || item.invoiceOpenedAt,
-                      }) && <button type="button" disabled={invoiceListBusy || savingInvoice || sendingInvoice}
-                        className="text-[11px] font-semibold text-rose-700 underline disabled:opacity-50" onClick={() => void deleteInvoiceDraft(item)}>Delete draft</button>}
+                      {["finance", "manager", "super_admin"].includes(role) && <button type="button" disabled={invoiceListBusy || savingInvoice || sendingInvoice}
+                        className="text-[11px] font-semibold text-rose-700 underline disabled:opacity-50" onClick={() => void deleteInvoice(item)}>Delete invoice</button>}
                     </div>;
                   })}
                 </div>
@@ -8777,7 +8775,7 @@ export default function CrmDashboardPage() {
                   className="flex items-center gap-1.5 px-5 py-2 bg-teal-700 text-white rounded-xl text-xs font-bold hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {sendingInvoice ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                  {sendingInvoice ? "Sending…" : "Send Invoice"}
+                  {sendingInvoice ? "Sending…" : activeInvoiceLead.invoiceSentAt ? "Resend Invoice" : "Send Invoice"}
                 </button>
               </div>
             </div>

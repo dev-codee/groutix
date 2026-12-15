@@ -30,6 +30,10 @@ function setup() {
         if (key.startsWith('values.')) doc.values[key.slice('values.'.length)] = structuredClone(value);
         else doc[key] = structuredClone(value);
       }
+      for (const key of Object.keys(update.$unset || {})) {
+        if (key.startsWith('values.')) delete doc.values[key.slice('values.'.length)];
+        else delete doc[key];
+      }
       for (const [key, value] of Object.entries(update.$push || {})) { const field = key.slice('values.'.length); (doc.values[field] ||= []).push(structuredClone(value)); }
       return { matchedCount: 1 };
     },
@@ -89,6 +93,42 @@ test('deleting a single draft preserves the accepted quote, other invoices and c
   assert.equal((await api.createQuoteInvoice('customer', 'customer~a')).id, draft.id);
 });
 
+test('a manually paid invoice can be corrected and resent, then deleted without losing the quote', async () => {
+  const api = setup();
+  const invoice = await api.createQuoteInvoice('customer', 'customer~a');
+  const other = await api.createQuoteInvoice('customer', 'customer~b');
+  const emails = [];
+  const overrides = {
+    '@/lib/customerInvoices': api,
+    '@/lib/adminAuth': { verifyRequestSession: async () => ({ role: 'finance', username: 'finance' }) },
+    '@/lib/email': { sendEmail: async email => emails.push(email), isEmailConfigured: () => true, wrapEmailHtml: html => html, getEmailLogoUrl: async () => '' },
+    '@/lib/quotePdf': { buildQuotePdfBase64: async () => 'AABB' },
+    '@/lib/automations': { invoiceTrackingPixel: () => '' },
+  };
+  const send = loadTs('app/api/admin/invoice/send/route.ts', overrides);
+  const save = loadTs('app/api/admin/invoice/save/route.ts', overrides);
+  const input = { id: invoice.id, price: 275, status: 'Paid' };
+  assert.equal((await send.POST({ json: async () => input })).status, 200);
+  assert.equal((await send.POST({ json: async () => input })).status, 200);
+  assert.equal((await api.getInvoiceSubmission(invoice.id)).amountPaid, 275);
+  const correction = { ...input, status: 'Unpaid' };
+  assert.equal((await save.POST({ json: async () => correction })).status, 200);
+  const reopened = await api.getInvoiceSubmission(invoice.id);
+  assert.equal(reopened.invoiceStatus, 'Unpaid');
+  assert.equal(reopened.paymentReceipt, undefined);
+  assert.equal(reopened.amountPaid, undefined);
+  assert.equal(reopened.paymentType, undefined);
+  assert.equal((await send.POST({ json: async () => correction })).status, 200);
+  assert.match(emails.at(-1).html, />UNPAID</);
+  assert.equal(await api.deleteCustomerInvoice('customer', invoice.id, 'finance'), 'deleted');
+  assert.equal(await api.getInvoiceSubmission(invoice.id), null);
+  assert.equal(await api.markCustomerInvoiceIssueAttempt(invoice.id), false);
+  assert.equal(api.docs.get(invoice.id).values.invoiceNumber, invoice.invoiceNumber);
+  assert.equal((await api.getInvoiceSubmission(other.id)).invoiceAmount, 250);
+  assert.equal(api.leads.get('customer').customerInvoiceOutstanding, 250);
+  assert.notEqual((await api.createQuoteInvoice('customer', 'customer~a')).id, invoice.id);
+});
+
 test('a Melbourne payment time can be corrected without changing the amount, invoice receipt, or lead dates', async () => {
   const api = setup();
   const invoice = await api.createQuoteInvoice('customer', 'customer~a');
@@ -106,6 +146,7 @@ test('a Melbourne payment time can be corrected without changing the amount, inv
   assert.equal((await recordInvoicePayment(invoice.id, input, 'finance')).alreadyRecorded, true);
   await assert.rejects(editInvoicePaymentTime(invoice.id, input.requestId, '2026-10-04T02:30', 'manager'), /valid Melbourne/);
   assert.equal(await api.deleteCustomerInvoiceDraft('customer', invoice.id, 'finance'), 'protected');
+  assert.equal(await api.deleteCustomerInvoice('customer', invoice.id, 'finance'), 'protected');
 });
 
 test('Team Earnings keeps paid and issued unpaid invoices paired with the right payment dates', () => {

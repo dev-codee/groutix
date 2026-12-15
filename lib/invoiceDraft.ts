@@ -20,7 +20,23 @@ export interface InvoiceDraft {
   dueDate: string;
 }
 
-type InvoiceLead = { leadBrand?: LeadBrand; amountPaid?: number; sourceQuoteNumber?: string; paymentReceipt?: { total?: number }; sourceQuoteId?: string; invoiceSentAt?: string; qboInvoiceId?: string; id: string; jobNo?: string; invoiceNumber?: string; invoiceAmount?: number; invoiceStatus?: string; invoiceDraft?: InvoiceDraft; quoteAmount?: number; service?: string; quoteScope?: string; notes?: string; message?: string; technicianNotes?: string; scopeNotes?: string; status?: string };
+type InvoiceLead = { leadBrand?: LeadBrand; amountPaid?: number; paymentType?: string; invoicePayments?: unknown[]; invoicePaymentVersion?: number; invoiceReceivedAt?: string; receiptSentAt?: string; sourceQuoteNumber?: string; paymentReceipt?: { total?: number }; sourceQuoteId?: string; invoiceSentAt?: string; qboInvoiceId?: string; qboSyncedAt?: string; id: string; jobNo?: string; invoiceNumber?: string; invoiceAmount?: number; invoiceStatus?: string; invoiceDraft?: InvoiceDraft; quoteAmount?: number; service?: string; quoteScope?: string; notes?: string; message?: string; technicianNotes?: string; scopeNotes?: string; status?: string };
+
+export function hasRecordedInvoicePayment(lead: InvoiceLead) {
+  // Older resends copied the automatic receipt total into amountPaid on quote invoices.
+  const automaticAmount = lead.id.includes("~invoice~") && lead.invoiceStatus === "Paid" && Number(lead.amountPaid) > 0 &&
+    lead.paymentType === "full" && lead.amountPaid === lead.paymentReceipt?.total && lead.amountPaid === lead.invoiceAmount;
+  return Boolean(lead.invoicePayments?.length || lead.invoicePaymentVersion || lead.invoiceReceivedAt || lead.receiptSentAt ||
+    (!automaticAmount && (Number(lead.amountPaid || 0) > 0 || lead.paymentType)));
+}
+
+export function isInvoicePaymentCorrection(lead: InvoiceLead, status?: string) {
+  if (status !== "Unpaid" || (lead.invoiceStatus !== "Paid" && !lead.paymentReceipt)) return false;
+  if (hasRecordedInvoicePayment(lead) || lead.qboInvoiceId || lead.qboSyncedAt) {
+    throw new Error("This invoice has a recorded payment or an accounting link. Record a refund or credit before reopening it.");
+  }
+  return true;
+}
 export function invoiceDraftForLead(lead: InvoiceLead): InvoiceDraft {
   // Older quote invoices stored the entire scope here. Present a short summary
   // for those too; the source snapshot and allocated lines stay available internally.
@@ -74,11 +90,11 @@ export function invoiceChanges(lead: InvoiceLead, input: InvoiceInput) {
     if (fields.some(field => invoiceDraft[field] !== defaults[field])) throw new Error("This invoice’s commercial details are locked. Create a new accepted quote for additional work.");
     invoiceDraft.lines = defaults.lines;
   }
-  const { paidCents } = invoiceBalance(lead);
+  const correctingPayment = isInvoicePaymentCorrection(lead, desiredStatus);
+  const { paidCents } = correctingPayment ? { paidCents: 0 } : invoiceBalance(lead);
   const totalCents = Math.round(total * 100);
   if (paidCents > totalCents) throw new Error("The invoice total cannot be less than payments already received. Record a refund or credit first.");
-  if (lead.paymentReceipt && desiredStatus === "Unpaid") throw new Error("This invoice has a payment receipt. Record a refund or credit before reopening it.");
-  const preservePayments = !!lead.paymentReceipt || (paidCents > 0 && totalCents !== Math.round(Number(lead.invoiceAmount || 0) * 100));
+  const preservePayments = !correctingPayment && (Boolean(lead.paymentReceipt) || (paidCents > 0 && totalCents !== Math.round(Number(lead.invoiceAmount || 0) * 100)));
   return { ...(preservePayments ? { amountPaid: paidCents / 100, paymentType: paidCents >= totalCents ? "full" as const : "partial" as const } : {}), invoiceDraft, invoiceAmount: Math.round(total * 100) / 100,
     invoiceNumber: invoiceNumberForJob(lead),
     invoiceStatus: preservePayments ? paidCents >= totalCents ? "Paid" : "Partially Paid" : desiredStatus === "Paid" ? "Paid" : paidCents > 0 ? "Partially Paid" : "Unpaid" };

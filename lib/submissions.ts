@@ -841,6 +841,7 @@ export async function listSubmissions(
         { $lookup: { from: "bookings", localField: "leadIds", foreignField: "leadId", pipeline: [{ $project: bookingProjection }], as: "bookings" } },
         { $lookup: { from: "customer_quotes", localField: "leadIds", foreignField: "leadId", pipeline: [{ $match: { state: "accepted" } }, { $project: { leadId: 1, _id: 0 } }], as: "acceptedQuotes" } },
         { $lookup: { from: "customer_invoices", localField: "leadIds", foreignField: "leadId", pipeline: [
+          { $match: { deletedAt: { $exists: false } } },
           { $group: { _id: "$leadId", count: { $sum: 1 }, synced: { $sum: { $cond: [{ $ne: [{ $ifNull: ["$values.qboInvoiceId", ""] }, ""] }, 1, 0] } } } },
         ], as: "invoiceSyncs" } },
         { $project: { _id: 0, items: 1, bookings: 1, acceptedQuotes: 1, invoiceSyncs: 1 } },
@@ -1025,7 +1026,7 @@ export async function saveResentJobChecklist(
 export async function updateSubmission(
   id: string,
   updates: Partial<SubmissionDoc>,
-  options?: { expectedStatus?: string; expectedInvoice?: Partial<SubmissionDoc> | SubmissionJSON }
+  options?: { expectedStatus?: string; expectedInvoice?: Partial<SubmissionDoc> | SubmissionJSON; clearInvoicePayment?: boolean }
 ): Promise<boolean> {
   if (!ObjectId.isValid(id)) return false;
   const col = await collection(false);
@@ -1042,7 +1043,7 @@ export async function updateSubmission(
   if ("status" in safeUpdates && (typeof safeUpdates.status !== "string" || !safeUpdates.status.trim())) delete safeUpdates.status;
   const writeFilter: Filter<SubmissionDoc> = { _id: new ObjectId(id) };
   if (options?.expectedInvoice) {
-    for (const field of ["invoicePaymentVersion", "invoiceAmount", "amountPaid", "invoiceStatus", "qboInvoiceId", "invoiceSentAt"] as const) {
+    for (const field of ["invoicePaymentVersion", "invoiceAmount", "amountPaid", "invoiceStatus", "qboInvoiceId", "invoiceSentAt", "paymentType", "receiptSentAt", "invoiceReceivedAt"] as const) {
       const value = options.expectedInvoice[field];
       Object.assign(writeFilter, { [field]: value === undefined ? { $exists: false } : value });
     }
@@ -1099,7 +1100,9 @@ export async function updateSubmission(
     safeUpdates.customerTrackingEndedAt = new Date();
   }
   if (options?.expectedStatus !== undefined) writeFilter.status = options.expectedStatus === "Payment Pending" ? { $in: ["Payment Pending", "Invoice Sent"] } : options.expectedStatus;
-  const res = await col.updateOne(writeFilter, { $set: safeUpdates });
+  const res = await col.updateOne(writeFilter, { $set: safeUpdates,
+    ...(options?.clearInvoicePayment ? { $unset: { paymentReceipt: "", amountPaid: "", paymentType: "" } } : {}),
+  });
   if (res.matchedCount) await syncPrimaryBookingStatus(id, safeUpdates.status, safeUpdates.inspectionCompletionMethod);
   return res.matchedCount > 0;
 }

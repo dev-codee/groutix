@@ -33,7 +33,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const lead = await getSubmission(id);
     // Record the first open when the pixel is requested.
-    if (lead && !lead.invoiceOpenedAt) {
+    if (lead?.invoiceNumber && !lead.invoiceOpenedAt) {
       const now = new Date().toISOString();
       await updateSubmission(id, {
         invoiceOpenedAt: now,

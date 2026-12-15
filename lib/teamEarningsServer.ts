@@ -69,7 +69,7 @@ async function sourceLead(id: string, session?: ClientSession): Promise<Earnings
   const doc = await db.collection("submissions").findOne({ _id: new ObjectId(id) }, { projection: leadProjection, session });
   if (!doc) return null;
   const visits = await db.collection("bookings").find({ leadId: id }, { session }).toArray();
-  const invoices = await db.collection("customer_invoices").find({ leadId: id }, { session }).sort({ _id: 1 }).toArray();
+  const invoices = await db.collection("customer_invoices").find({ leadId: id, deletedAt: { $exists: false } }, { session }).sort({ _id: 1 }).toArray();
   return { ...doc, earningsInvoices: invoices.map(invoice => ({ ...invoice.values, earningsKey: String(invoice._id) })), id, createdAt: String(doc.createdAt || ""), bookings: visits.map(b => ({ ...b, bookingId: b.bookingId || b._id.toString() })) } as unknown as EarningsSourceLead;
 }
 function missingLead(ledger: EarningsLedger): Lead {
@@ -77,7 +77,7 @@ function missingLead(ledger: EarningsLedger): Lead {
 }
 export async function listTeamEarnings(): Promise<EarningsData> {
   const { db, ledgers, payments, expenses } = await collections();
-  const [roster, docs, sources, visits, invoices, settings, paymentDocs, expenseDocs] = await Promise.all([listEarningsMembers(), ledgers.find({}).toArray(), db.collection("submissions").find({}, { projection: { ...leadProjection, ...paymentDateProjection } }).toArray(), db.collection("bookings").find({}).toArray(), db.collection("customer_invoices").find({}).sort({ _id: 1 }).toArray(), getTeamEarningsSettings(), payments.find({}).sort({ createdAt: -1 }).toArray(), expenses.find({}).toArray()]);
+  const [roster, docs, sources, visits, invoices, settings, paymentDocs, expenseDocs] = await Promise.all([listEarningsMembers(), ledgers.find({}).toArray(), db.collection("submissions").find({}, { projection: { ...leadProjection, ...paymentDateProjection } }).toArray(), db.collection("bookings").find({}).toArray(), db.collection("customer_invoices").find({ deletedAt: { $exists: false } }).sort({ _id: 1 }).toArray(), getTeamEarningsSettings(), payments.find({}).sort({ createdAt: -1 }).toArray(), expenses.find({}).toArray()]);
   const byLead = new Map<string, typeof visits>();
   for (const visit of visits) { const rows = byLead.get(visit.leadId) || []; rows.push(visit); byLead.set(visit.leadId, rows); }
   const invoicesByLead = new Map<string, typeof invoices>();

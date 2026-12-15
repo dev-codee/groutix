@@ -31,7 +31,7 @@ export async function recordInvoicePayment(id: string, input: { type: "full" | "
     ...(settled ? { paymentReceipt: invoice.paymentReceipt || { ...receiptFromInvoice(invoice), receivedAt: receivedAt || now } } : {}) };
   const record: InvoicePaymentRecord = { requestId: input.requestId, type: input.type, amountCents, ...(input.amount !== undefined ? { requestedAmount: input.amount } : {}), receivedAt: receivedAt || now, actor };
   const separate = isCustomerInvoice(id), prefix = separate ? "values." : "";
-  const filter: Record<string, unknown> = { _id: separate ? id : new ObjectId(id) };
+  const filter: Record<string, unknown> = { _id: separate ? id : new ObjectId(id), ...(separate ? { deletedAt: { $exists: false } } : {}) };
   for (const key of ["invoicePaymentVersion", "amountPaid", "invoiceStatus", "invoiceAmount"] as const) filter[`${prefix}${key}`] = invoice[key] === undefined ? { $exists: false } : invoice[key];
   const set = Object.fromEntries(Object.entries(updates).map(([key, value]) => [`${prefix}${key}`, value]));
   const db = await getDb();
@@ -62,7 +62,8 @@ export async function editInvoicePaymentTime(id: string, requestId: string | und
     ? { ...item, originalReceivedAt: item.originalReceivedAt || item.receivedAt, receivedAt } : item) }
     : { [`${prefix}invoiceReceivedAt`]: receivedAt };
   const filter: Record<string, unknown> = {
-    _id: separate ? id : new ObjectId(id), [`${prefix}invoicePaymentVersion`]: version === undefined ? { $exists: false } : version,
+    _id: separate ? id : new ObjectId(id), ...(separate ? { deletedAt: { $exists: false } } : { invoiceNumber: { $exists: true } }),
+    [`${prefix}invoicePaymentVersion`]: version === undefined ? { $exists: false } : version,
   };
   const saved = await (await getDb()).collection(separate ? "customer_invoices" : "submissions").updateOne(filter,
     { $set: { ...set, [`${prefix}invoicePaymentVersion`]: (version || 0) + 1 } });
