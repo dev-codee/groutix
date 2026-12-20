@@ -1,6 +1,6 @@
 "use client";
 
-import { staffBookingRules } from "@/lib/staffBookingRules";
+import { staffBookingRules, staffPlanningRules } from "@/lib/staffBookingRules";
 import { matchesQuoteStatusFilter, QUOTE_ACCEPTED_FILTER, QUOTE_WAITING_FILTER } from "@/lib/quoteAcceptance";
 import { leadBookings, bookingLead } from "@/lib/leadBookings";
 import { savedLeadBookingMinutes } from "@/lib/bookingDuration";
@@ -14,8 +14,8 @@ import {
 import { ManagerNotesCard } from "@/components/admin/ManagerNotesCard";
 import { LeadsView } from "@/components/admin/views/LeadsView";
 import { useAdminPageCtx } from "@/components/admin/AdminPageContext";
-import { formatApptDate, formatApptTime } from "@/lib/scheduling";
-import { dayHours, formatHHmm, toMinutes, WEEKDAY_NAMES } from "@/lib/bookingRules";
+import { addDaysYmd, formatApptDate, formatApptTime, melbourneYmd } from "@/lib/scheduling";
+import { dayHours, formatHHmm, toMinutes, weekdayOf, WEEKDAY_NAMES, type BookingRules } from "@/lib/bookingRules";
 import { useBookingRules } from "@/lib/useBookingRules";
 import { getLeadBrand, matchesLeadBrand } from "@/lib/leadBrand";
 
@@ -44,7 +44,7 @@ export function ManagerDashboard() {
 
   const [rosterWeekOffset, setRosterWeekOffset] = useState(0);
   const [rosterRoleFilter, setRosterRoleFilter] = useState<"all" | "inspectors" | "technicians">("all");
-  const [slotsExpanded, setSlotsExpanded] = useState(true);
+  const [slotsExpanded, setSlotsExpanded] = useState(false);
 
   const bookingRules = staffBookingRules(useBookingRules());
   const _now = useMemo(() => new Date(), []);
@@ -58,34 +58,32 @@ export function ManagerDashboard() {
     const hour = Number(match[1]) % 12 + (match[3].toUpperCase() === "PM" ? 12 : 0);
     return hour * 60 + Number(match[2]);
   };
-  // Booking rules are keyed by ISO date (YYYY-MM-DD) so scheduled changeovers
-  // resolve correctly; day keys above are the en-AU "DD/MM/YYYY" display form.
-  const _ymd = (dayKey: string) => {
-    const [d, m, y] = dayKey.split("/");
-    return y && m && d ? `${y}-${m}-${d}` : "";
-  };
-  const rosterDays = useMemo(() => {
-    const list = [];
-    let step = 0;
-    while (list.length < 6) {
-      const d = new Date(_now);
-      d.setDate(d.getDate() + (rosterWeekOffset * 7) + step);
-      step++;
-      // Skip weekdays closed for both inspections and jobs
-      const iso = _ymd(_dayKey(d.toISOString()));
-      if (!dayHours(bookingRules, "inspection", d.getDay(), iso).open && !dayHours(bookingRules, "job", d.getDay(), iso).open) {
-        if (step > 14) break;
-        continue;
+  const { rosterDays, rosterRules } = useMemo(() => {
+    const startDate = addDaysYmd(melbourneYmd(_now), rosterWeekOffset * 7);
+    const getWorkingDays = (rules: BookingRules) => {
+      const days = [];
+      for (let step = 0; days.length < 6; step++) {
+        const date = addDaysYmd(startDate, step);
+        const dayOfWeek = weekdayOf(date);
+        if (!dayHours(rules, "inspection", dayOfWeek, date).open && !dayHours(rules, "job", dayOfWeek, date).open) {
+          if (step >= 14) break;
+          continue;
+        }
+        days.push({
+          date,
+          dayOfWeek,
+          dayName: formatApptDate(`${date}T12:00`, { weekday: "short" }),
+          fullDate: formatApptDate(`${date}T12:00`, { day: "numeric", month: "short" }),
+        });
       }
-      list.push({
-        dateObj: d,
-        dateKey: _dayKey(d.toISOString()),
-        dayOfWeek: d.getDay(),
-        dayName: d.toLocaleDateString("en-AU", { weekday: "short" }),
-        fullDate: d.toLocaleDateString("en-AU", { day: "numeric", month: "short" }),
-      });
-    }
-    return list;
+      return days;
+    };
+    const workingDays = getWorkingDays(bookingRules);
+    if (workingDays.length) return { rosterDays: workingDays, rosterRules: bookingRules };
+
+    // Staff can still take bookings when both customer calendars are closed.
+    const planningRules = staffPlanningRules(bookingRules);
+    return { rosterDays: getWorkingDays(planningRules), rosterRules: planningRules };
   }, [_now, rosterWeekOffset, bookingRules]);
 
   // Combined field staff list including all active inspectors and technicians
@@ -172,13 +170,13 @@ export function ManagerDashboard() {
   const getStaffSlotHourStatus = useCallback(
     (
       member: { id: string; name: string; username?: string; isInspector: boolean },
-      dateKey: string,
+      date: string,
       dayOfWeek: number,
       hour: number
     ): { status: "available" | "booked" | "closed"; detail: string } => {
       // 1. Closed day or outside this member's configured hours (inspectors follow
       //    inspection hours, technicians follow job hours).
-      const hrs = dayHours(bookingRules, member.isInspector ? "inspection" : "job", dayOfWeek, _ymd(dateKey));
+      const hrs = dayHours(rosterRules, member.isInspector ? "inspection" : "job", dayOfWeek, date);
       const technician = assignableTechnicians.find((tech) => tech.id === member.id);
       if (!member.isInspector && (!technician || !technician.active)) {
         return { status: "closed", detail: "Technician inactive" };
@@ -219,9 +217,10 @@ export function ManagerDashboard() {
         }
       });
 
+      const dateKey = _dayKey(`${date}T12:00`);
       const dayLeads = memberLeads.filter((l) => {
         const segments = member.isInspector ? l.inspectionWorkSegments : l.jobWorkSegments;
-        if (segments?.some(segment => segment.date === _ymd(dateKey))) return true;
+        if (segments?.some(segment => segment.date === date)) return true;
         const d = member.isInspector ? (l.inspectionAt || l.jobAt) : (l.jobAt || l.inspectionAt);
         return Boolean(d && _dayKey(d) === dateKey);
       });
@@ -229,7 +228,7 @@ export function ManagerDashboard() {
       // Check if this hour is booked
       for (const lead of dayLeads) {
         const segments = member.isInspector ? lead.inspectionWorkSegments : lead.jobWorkSegments;
-        const dateSegments = segments?.filter(segment => segment.date === _ymd(dateKey)) || [];
+        const dateSegments = segments?.filter(segment => segment.date === date) || [];
         const d = member.isInspector ? (lead.inspectionAt || lead.jobAt) : (lead.jobAt || lead.inspectionAt);
         const endAt = member.isInspector ? lead.inspectionEndAt : lead.jobEndAt;
         const intervals = dateSegments.length
@@ -261,7 +260,7 @@ export function ManagerDashboard() {
 
       return { status: "available", detail: "Available (Free for Booking)" };
     },
-    [scopedLeads, isTechnicianName, bookingRules, assignableTechnicians]
+    [scopedLeads, isTechnicianName, rosterRules, assignableTechnicians]
   );
 
   const statusCards = [
@@ -593,7 +592,7 @@ export function ManagerDashboard() {
 
         {/* Dynamic Available Slots Table Grid (Matching Image 2 Compact Hourly Design) */}
         <div id="available-slots-content" hidden={!slotsExpanded} className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[760px]">
+          {slotsExpanded && <table className="w-full text-left text-xs border-collapse min-w-[760px]">
             <thead>
               <tr className="border-b border-slate-200 text-slate-600 font-bold bg-slate-50/50">
                 <th className="py-2.5 px-3 min-w-[150px] text-xs font-extrabold text-blue-950">Technician</th>
@@ -666,7 +665,7 @@ export function ManagerDashboard() {
                           </div>
                           <div className="grid grid-cols-8 gap-0.5">
                             {(() => {
-                              const statuses = daySlots.map(slot => ({ slot, info: getStaffSlotHourStatus(member, day.dateKey, day.dayOfWeek, slot.hour) }));
+                              const statuses = daySlots.map(slot => ({ slot, info: getStaffSlotHourStatus(member, day.date, day.dayOfWeek, slot.hour) }));
                               // Adjacent booked hours with the same booking detail share one box.
                               const groups: Array<{ start: number; count: number; status: typeof statuses[number]["info"]; slot: typeof daySlots[number] }> = [];
                               for (let i = 0; i < statuses.length; i++) {
@@ -693,7 +692,7 @@ export function ManagerDashboard() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>}
         </div>
       </section>
 
