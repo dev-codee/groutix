@@ -305,7 +305,7 @@ export default function BalconyLeakRepairsPageV2({ rating, reviews }: { rating: 
           </div>
           <p className={`${lead} mx-auto mt-8 max-w-3xl text-center`}>We only recommend what your balcony needs. The inspection decides, not a sales script. We explain why we picked the repair.</p>
           <p className="mt-4 text-center text-slate-600">
-            Learn more about our <Link href="/epoxy-grout" className={inlineLink}>epoxy grout service</Link> and <Link href="/tile-regrouting" className={inlineLink}>tile regrouting</Link>.
+            If failed grout is the source of the leak, our <Link href="/balcony-regrouting" className={inlineLink}>balcony regrouting service</Link> may be a suitable repair option. Learn more about our <Link href="/epoxy-grout" className={inlineLink}>epoxy grout service</Link> and <Link href="/tile-regrouting" className={inlineLink}>tile regrouting</Link>.
           </p>
         </Section>
 
@@ -460,7 +460,7 @@ export default function BalconyLeakRepairsPageV2({ rating, reviews }: { rating: 
                 <div className="p-5">
                   <h3 className={cardTitle}>{s.title}</h3>
                   <p className={cardText}>{s.text}</p>
-                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Learn more →</span>
+                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Explore {s.title} →</span>
                 </div>
               </Link>
             ))}
