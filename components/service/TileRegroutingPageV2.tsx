@@ -129,7 +129,7 @@ const rooms: IconCard[] = [
   { title: "Bathroom Floors and Walls", body: "Bathroom tiles outside the shower recess.", Icon: Home },
   { title: "Hallways, Entries and Living Floors", body: "Floor grout worn by dirt and foot traffic.", Icon: Footprints },
   { title: "Commercial and Rental Properties", body: "Tiled spaces in rentals, apartments and commercial properties.", Icon: Home },
-  { title: "Balconies and Showers", body: <>See our dedicated <Link className={inlineLink} href="/balcony-leak-repairs">balcony leak repairs</Link> and <Link className={inlineLink} href="/shower-regrouting">shower regrouting</Link> pages.</>, Icon: Droplets },
+  { title: "Balconies and Showers", body: <>For worn outdoor grout, explore our <Link className={inlineLink} href="/balcony-regrouting">balcony regrouting service</Link>. For active balcony leaks, see our <Link className={inlineLink} href="/balcony-leak-repairs">balcony leak repairs</Link> page. We also provide dedicated <Link className={inlineLink} href="/shower-regrouting">shower regrouting</Link> services.</>, Icon: Droplets },
 ];
 
 const fixOptions: Array<{ label: string; title: string; body: ReactNode; pill: string }> = [
@@ -471,7 +471,7 @@ export default function TileRegroutingPageV2({ rating, reviews }: { rating: Busi
                 <div className="p-5">
                   <h3 className={cardTitle}>{s.title}</h3>
                   <p className={cardText}>{s.text}</p>
-                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Learn more →</span>
+                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Explore {s.title} →</span>
                 </div>
               </Link>
             ))}
