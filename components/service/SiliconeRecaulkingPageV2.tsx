@@ -468,7 +468,7 @@ export default function SiliconeRecaulkingPageV2({ rating, reviews }: { rating: 
                 <div className="p-5">
                   <h3 className={cardTitle}>{s.title}</h3>
                   <p className={cardText}>{s.text}</p>
-                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Learn more →</span>
+                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Explore {s.title} →</span>
                 </div>
               </Link>
             ))}
