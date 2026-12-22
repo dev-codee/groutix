@@ -3,6 +3,7 @@ import HeroContactBadges from "@/components/HeroContactBadges";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { getCanonicalLocationHref } from "@/lib/locationRoutes";
 import { Phone, ChevronLeft, ChevronRight, ChevronDown, Droplets, Grid2x2, Wrench, ShowerHead, Hammer, Building2, ShieldCheck } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import AnimatedSection from "@/components/AnimatedSection";
@@ -190,11 +191,12 @@ function SuburbAccordion({
                 <div className="px-6 py-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-0">
                     {group.suburbs.map((suburb, j) => {
-                      const slug = suburb.toLowerCase().replace(/\s+/g, "-");
+                      const href = getCanonicalLocationHref(parentSlug, suburb);
+                      if (!href) return null;
                       return (
                         <Link
                           key={j}
-                          href={`/locations/${parentSlug}/${slug}`}
+                          href={href}
                           className="flex items-center justify-between py-3 border-b border-neutral-100 last:border-b-0 group/suburb cursor-pointer hover:bg-white px-2 rounded-xl transition-colors"
                         >
                           <span className="text-base text-neutral-700 group-hover/suburb:text-primary transition-colors">
@@ -481,7 +483,7 @@ export default function CityPageClient({
                     {para}
                   </p>
                 ))}
-                <p className="text-base leading-relaxed text-neutral-600">For worn grout in kitchens, laundries and floors, see our <Link href="/tile-regrouting/" className="font-bold text-accent underline">kitchen and laundry regrouting</Link> service.</p>
+                <p className="text-base leading-relaxed text-neutral-600">For worn grout in kitchens, laundries and floors, see our <Link href="/tile-regrouting" className="font-bold text-accent underline">kitchen and laundry regrouting</Link> service.</p>
               </motion.div>
               <Link
                 href="#suburbs"
