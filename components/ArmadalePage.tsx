@@ -482,7 +482,7 @@ export default function ArmadalePage({
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
                 { name: "Toorak", href: "/locations/melbourne/toorak" },
-                { name: "Prahran", href: "/locations/melbourne/prahran" },
+                { name: "South Yarra", href: "/locations/melbourne/south-yarra" },
                 { name: "Windsor", href: "/locations/melbourne/windsor" },
                 { name: "Malvern", href: "/locations/melbourne/malvern" },
               ].map((l) => (
