@@ -383,7 +383,7 @@ export default function ShowerRegroutingPageV2({ reviews }: { reviews: Review[] 
               <p className="text-[17px] leading-relaxed text-slate-600">Cement grout soaks up water, soap and dirt. Mould then grows in those pores, even when you clean often.</p>
               <p className="text-[17px] leading-relaxed text-slate-600">
                 Epoxy grout is a resin. It does not absorb water. It costs more to install and takes more skill to apply, but it is made for constant moisture. That is what restores your shower’s waterproof integrity, sealing the grout lines where leaks start.{" "}
-                <Link className={inlineLink} href="/epoxy-grout">Learn more on our epoxy grout page.</Link>
+                <Link className={inlineLink} href="/epoxy-grout">Explore our epoxy grouting service.</Link>
               </p>
             </div>
             <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -425,7 +425,7 @@ export default function ShowerRegroutingPageV2({ reviews }: { reviews: Review[] 
                 <span className={`w-fit rounded px-2.5 py-1 text-xs font-bold uppercase tracking-wide ${o.pillClass}`}>{o.pill}</span>
                 <h3 className={cardTitle}>{o.title}</h3>
                 <p className="text-base leading-relaxed text-slate-600">{o.text}</p>
-                {o.pill === "Retile" && <Link href="/small-tiling-jobs/" className="mt-auto pt-2 text-[15px] font-bold text-[#2F63CC] hover:underline">Explore small tiling jobs →</Link>}
+                {o.pill === "Retile" && <Link href="/small-tiling-jobs" className="mt-auto pt-2 text-[15px] font-bold text-[#2F63CC] hover:underline">Explore small tiling jobs →</Link>}
               </div>
             ))}
           </div>
@@ -637,7 +637,7 @@ export default function ShowerRegroutingPageV2({ reviews }: { reviews: Review[] 
                 <div className="flex flex-1 flex-col p-5">
                   <h3 className={cardTitle}>{r.title}</h3>
                   <p className={`${cardText} mt-1.5`}>{r.text}</p>
-                  <span className="mt-auto pt-3 text-sm font-bold text-[#2F63CC] group-hover:underline">Learn more →</span>
+                  <span className="mt-auto pt-3 text-sm font-bold text-[#2F63CC] group-hover:underline">Explore {r.title} →</span>
                 </div>
               </Link>
             ))}
