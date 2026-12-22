@@ -390,7 +390,7 @@ export default function EpoxyGroutPageV2({ reviews = [], rating }: { reviews?: R
           </div>
           <div className={`${box} mx-auto mt-6 max-w-[1000px] border-l-4 border-l-[#FBBC04] p-6`}>
             <h3 className={cardTitle}>Where We Are Careful</h3>
-            <p className={cardText}>Outdoors in direct sun, and some natural or polished stone, need a closer look first. For balconies, see <Link href="/balcony-leak-repairs" className={inlineLink}>balcony leak repairs</Link>.</p>
+            <p className={cardText}>Outdoors in direct sun, and some natural or polished stone, need a closer look first. For worn balcony grout, explore our <Link href="/balcony-regrouting" className={inlineLink}>balcony regrouting service</Link>. If water is already leaking through, see our <Link href="/balcony-leak-repairs" className={inlineLink}>balcony leak repairs</Link> page.</p>
           </div>
         </Section>
 
@@ -590,7 +590,7 @@ export default function EpoxyGroutPageV2({ reviews = [], rating }: { reviews?: R
                 <div className="p-5">
                   <h3 className={cardTitle}>{s.title}</h3>
                   <p className={cardText}>{s.text}</p>
-                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Learn more →</span>
+                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Explore {s.title} →</span>
                 </div>
               </Link>
             ))}
