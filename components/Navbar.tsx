@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { LOCATION_REGIONS, getCanonicalLocationHref, formatLocationName } from "@/lib/locationRoutes";
 import { Phone, Menu, X, ChevronDown, ChevronRight, MapPin } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import Logo from "@/components/Logo";
@@ -155,111 +156,20 @@ export default function Navbar() {
     // { name: "Real Estate & Property Services", href: "/real-estate-property-services" },
   ];
 
-  const toSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  const locationMenu = LOCATION_REGIONS.map((region) => {
+    const suburbs = region.suburbs.flatMap((slug) => {
+      const href = getCanonicalLocationHref(region.slug, slug);
+      if (!href || href !== `/locations/${region.slug}/${slug}`) return [];
+      return [{ name: formatLocationName(slug), slug, href }];
+    }).sort((a, b) => a.name.localeCompare(b.name));
 
-  const locationMenu = [
-    {
-      name: "Melbourne",
-      slug: "melbourne",
-      href: "/locations/melbourne",
-      suburbs: [
-        "Abbotsford", "Airport West", "Albert Park", "Altona", "Altona Meadows", "Altona North",
-        "Ascot Vale", "Avondale Heights", "Balaclava", "Balwyn", "Balwyn North", "Bayswater",
-        "Bentleigh", "Bentleigh East", "Berwick", "Boronia", "Box Hill", "Box Hill North",
-        "Brighton", "Broadmeadows", "Brooklyn", "Brunswick", "Brunswick East",
-        "Brunswick West", "Bulleen", "Bundoora", "Camberwell", "Campbellfield", "Canterbury",
-        "Carlton", "Carlton North", "Caroline Springs", "Carrum Downs", "Chelsea", "Cheltenham",
-        "Clayton", "Clifton Hill", "Coburg", "Coburg North", "Collingwood", "Coolaroo",
-        "Craigieburn", "Cranbourne", "Cremorne", "Croydon", "Croydon Hills", "Croydon North",
-        "Croydon South", "Dallas", "Dandenong", "Deer Park", "Derrimut", "Docklands",
-        "Doncaster", "Doncaster East", "Donvale", "East Melbourne", "Eltham", "Eltham North",
-        "Epping", "Essendon", "Essendon North", "Essendon West", "Fawkner",
-        "Ferntree Gully", "Fitzroy", "Fitzroy North", "Flemington", "Forest Hill", "Frankston",
-        "Gladstone Park", "Glen Iris", "Glen Waverley", "Glenroy", "Greensborough", "Greenvale",
-        "Hallam", "Hampton Park", "Hawthorn", "Hawthorn East", "Heidelberg",
-        "Hoppers Crossing", "Keilor", "Keilor Downs", "Keilor East", "Kew",
-        "Kew East", "Keysborough", "Kilsyth", "Knox", "Lalor", "Laverton",
-        "Lilydale", "Lower Plenty", "Macleod", "Malvern", "Malvern East", "Maribyrnong",
-        "McKinnon", "Meadow Heights", "Melbourne CBD", "Melton", "Melton South", "Mentone",
-        "Middle Park", "Mill Park", "Montmorency", "Moonee Ponds", "Moorabbin", "Mooroolbark",
-        "Mount Evelyn", "Mount Waverley", "Mulgrave", "Narre Warren", "Niddrie", "Noble Park",
-        "North Melbourne", "Northcote", "Nunawading", "Oak Park", "Oakleigh", "Ormond",
-        "Pakenham", "Parkville", "Patterson Lakes", "Plumpton", "Point Cook", "Port Melbourne",
-        "Princes Hill", "Research", "Reservoir", "Richmond", "Ringwood",
-        "Ringwood East", "Ringwood North", "Rosanna", "Seaford", "South Melbourne",
-        "South Morang", "South Yarra", "Southbank", "Springvale", "St Kilda", "Strathmore",
-        "Sunbury", "Sydenham", "Tarneit", "Templestowe",
-        "Templestowe Lower", "Thomastown", "Thornbury", "Toorak", "Truganina", "Tullamarine",
-        "Vermont", "Vermont South", "Wantirna", "Wantirna South", "Warrandyte", "Werribee",
-        "West Melbourne", "Wheelers Hill", "Williams Landing", "Williamstown", "Williamstown North",
-        "Windsor", "Wollert", "Wyndham Vale"
-      ].map(name => ({ name, slug: toSlug(name) })),
-    },
-    {
-      name: "Geelong",
-      slug: "geelong",
-      href: "/locations/geelong",
-      suburbs: [
-        "Aireys Inlet", "Anakie", "Anglesea", "Barwon Heads", "Bell Park", "Bell Post Hill",
-        "Belmont", "Breakwater", "Clifton Springs", "Corio", "Drumcondra", "Drysdale",
-        "East Geelong", "Fairhaven", "Fyansford", "Geelong", "Geelong West", "Grovedale",
-        "Hamlyn Heights", "Herne Hill", "Highton", "Indented Head", "Jan Juc", "Lara",
-        "Leopold", "Little River", "Lorne", "Lovely Banks", "Manifold Heights", "Marshall",
-        "Newcomb", "Newtown", "Norlane", "North Geelong", "North Shore", "Ocean Grove",
-        "Point Lonsdale", "Portarlington", "Queenscliff", "South Geelong", "St Albans Park",
-        "St Leonards", "Thomson", "Torquay", "Wallington", "Wandana Heights", "Waurn Ponds",
-        "Whittington"
-      ].map(name => ({ name, slug: toSlug(name) })),
-    },
-    {
-      name: "Ballarat",
-      slug: "ballarat",
-      href: "/locations/ballarat",
-      suburbs: [
-        "Alfredton", "Ballarat Central", "Ballarat East", "Ballarat North", "Black Hill",
-        "Buninyong", "Clarendon", "Creswick", "Daylesford", "Delacombe", "Elaine",
-        "Eureka", "Mount Clear", "Mount Helen", "Newlyn", "Redan", "Sebastopol", "Wendouree"
-      ].map(name => ({ name, slug: toSlug(name) })),
-    },
-    {
-      name: "Frankston",
-      slug: "frankston",
-      href: "/locations/frankston",
-      suburbs: [
-        "Beaconsfield", "Berwick", "Clyde", "Cranbourne", "Frankston Central",
-        "Frankston North", "Frankston South", "Harkaway", "Karingal", "Langwarrin",
-        "Officer", "Seaford"
-      ].map(name => ({ name, slug: toSlug(name) })),
-    },
-    {
-      name: "Lilydale",
-      slug: "lilydale",
-      href: "/locations/lilydale",
-      suburbs: [
-        "Chirnside Park", "Coldstream", "Doreen", "Emerald", "Hurstbridge",
-        "Kangaroo Ground", "Lilydale Central", "Macclesfield", "Monbulk", "Mooroolbark",
-        "Mount Evelyn", "Nutfield", "Silvan", "Watsons Creek"
-      ].map(name => ({ name, slug: toSlug(name) })),
-    },
-    {
-      name: "Yarra Glen",
-      slug: "yarra-glen",
-      href: "/locations/yarra-glen",
-      suburbs: [
-        "Christmas Hills", "Dixons Creek", "Steels Creek", "Tarrawarra", "Yarra Glen Central"
-      ].map(name => ({ name, slug: toSlug(name) })),
-    },
-    {
-      name: "Kilmore",
-      slug: "kilmore",
-      href: "/locations/kilmore",
-      suburbs: [
-        "Bylands", "Eden Park", "Hesket", "Hidden Valley", "Kilmore Central",
-        "Kilmore East", "Lancefield", "Romsey", "Tylden", "Wallan", "Wandong",
-        "Whittlesea", "Willowmavin", "Woodend", "Yan Yean"
-      ].map(name => ({ name, slug: toSlug(name) })),
-    },
-  ];
+    return {
+      name: region.name,
+      slug: region.slug,
+      href: `/locations/${region.slug}`,
+      suburbs,
+    };
+  });
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 pointer-events-none transition-all duration-300">
@@ -451,7 +361,7 @@ export default function Navbar() {
                             {currentLoc.suburbs.map((sub) => (
                               <Link
                                 key={sub.slug}
-                                href={`/locations/${currentLoc.slug}/${sub.slug}`}
+                                href={sub.href}
                                 onClick={closeDesktopMenu}
                                 className="block px-2 py-1.5 text-xs font-medium text-neutral-600 hover:bg-accent/10 hover:text-accent rounded transition-colors"
                               >
@@ -714,7 +624,7 @@ export default function Navbar() {
                                   {loc.suburbs.map((sub) => (
                                     <Link
                                       key={sub.slug}
-                                      href={`/locations/${loc.slug}/${sub.slug}`}
+                                      href={sub.href}
                                       onClick={closeMenu}
                                       className="block py-1 text-sm font-medium text-neutral-500 hover:text-accent"
                                     >
