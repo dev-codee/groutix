@@ -16,6 +16,66 @@ import type { Review } from "@/lib/reviews";
 import TrustedMarquee from "@/components/TrustedMarquee";
 import { useContact } from "@/components/SiteContentProvider";
 
+const RELATED_SERVICE_LINKS: Record<string, string[]> = {
+  "shower-regrouting": [
+    "leaking-shower-repair",
+    "epoxy-grout",
+    "silicone-recaulking"
+  ],
+  "leaking-shower-repair": [
+    "shower-regrouting",
+    "shower-base-repair",
+    "silicone-recaulking"
+  ],
+  "shower-base-repair": [
+    "leaking-shower-repair",
+    "shower-regrouting",
+    "small-tiling-jobs"
+  ],
+  "balcony-leak-repairs": [
+    "balcony-regrouting",
+    "epoxy-grout",
+    "tile-regrouting"
+  ],
+  "balcony-regrouting": [
+    "balcony-leak-repairs",
+    "epoxy-grout",
+    "tile-regrouting"
+  ],
+  "tile-regrouting": [
+    "epoxy-grout",
+    "small-tiling-jobs",
+    "silicone-recaulking"
+  ],
+  "silicone-recaulking": [
+    "shower-regrouting",
+    "leaking-shower-repair",
+    "tile-regrouting"
+  ],
+  "epoxy-grout": [
+    "shower-regrouting",
+    "tile-regrouting",
+    "balcony-regrouting"
+  ],
+  "small-tiling-jobs": [
+    "tile-regrouting",
+    "silicone-recaulking",
+    "shower-base-repair"
+  ]
+};
+
+const RELATED_SERVICE_NAMES: Record<string, string> = {
+  "shower-regrouting": "Shower Regrouting",
+  "leaking-shower-repair": "Leaking Shower Repair",
+  "shower-base-repair": "Shower Base Repair",
+  "balcony-leak-repairs": "Balcony Leak Repairs",
+  "balcony-regrouting": "Balcony Regrouting",
+  "tile-regrouting": "Tile Regrouting",
+  "silicone-recaulking": "Silicone Recaulking",
+  "epoxy-grout": "Epoxy Grouting",
+  "small-tiling-jobs": "Small Tiling Jobs"
+};
+
 /* ─── Droplet bullet icon (matches real site) ─── */
 const DropletIcon = () => (
   <svg width="12" height="18" viewBox="0 0 12 18" fill="none" className="flex-shrink-0 mt-0.5">
@@ -624,7 +684,7 @@ export default function ServicePageTemplate({
           </div>
         </AnimatedSection>
 
-        {slug === "small-tiling-jobs" && <section className="bg-accent-light/40 py-10"><div className="mx-auto max-w-[1460px] px-4 sm:px-6 lg:px-10"><h2 className="text-2xl font-bold text-neutral-900">Tiles sound, grout worn?</h2><p className="mt-3 text-lg text-neutral-600">For worn grout across kitchen, laundry and bathroom floors, explore our <Link href="/tile-regrouting/" className="font-bold text-accent underline">tile regrouting</Link> service. For peeling seals around tile edges and fixtures, see <Link href="/silicone-recaulking/" className="font-bold text-accent underline">silicone replacement</Link>.</p></div></section>}
+        {slug === "small-tiling-jobs" && <section className="bg-accent-light/40 py-10"><div className="mx-auto max-w-[1460px] px-4 sm:px-6 lg:px-10"><h2 className="text-2xl font-bold text-neutral-900">Tiles sound, grout worn?</h2><p className="mt-3 text-lg text-neutral-600">For worn grout across kitchen, laundry and bathroom floors, explore our <Link href="/tile-regrouting" className="font-bold text-accent underline">tile regrouting</Link> service. For peeling seals around tile edges and fixtures, see <Link href="/silicone-recaulking" className="font-bold text-accent underline">silicone replacement</Link>.</p></div></section>}
 
         <AnimatedSection className="bg-[#F3F4F6] py-16 lg:py-24">
           <div className="max-w-[1460px] mx-auto px-4 sm:px-6 lg:px-10 space-y-12">
@@ -1023,6 +1083,31 @@ export default function ServicePageTemplate({
             </div>
           </div>
         </AnimatedSection>
+
+        {(RELATED_SERVICE_LINKS[slug] ?? []).length > 0 && (
+          <section className="bg-[#F3F4F6] py-12 lg:py-16">
+            <div className="max-w-[1460px] mx-auto px-4 sm:px-6 lg:px-10">
+              <h2 className="text-3xl lg:text-[38px] font-bold text-neutral-900 text-center">
+                Related <span className="text-accent">Services</span>
+              </h2>
+              <p className="mt-3 text-base text-neutral-600 text-center">
+                Explore our related grout, tile and leak repair services in Melbourne.
+              </p>
+              <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {(RELATED_SERVICE_LINKS[slug] ?? []).map((relatedSlug) => (
+                  <Link
+                    key={relatedSlug}
+                    href={`/${relatedSlug}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-5 font-semibold text-neutral-900 hover:border-accent hover:text-accent transition-colors"
+                  >
+                    <span>{RELATED_SERVICE_NAMES[relatedSlug]}</span>
+                    <ChevronRight className="h-5 w-5 flex-shrink-0" />
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
         <section id="quote-form" className="relative overflow-hidden bg-[#001F97]">
           <div className="absolute inset-0">
