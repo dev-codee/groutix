@@ -340,7 +340,7 @@ export default function SmallTilingJobsPageV2({ rating, reviews }: { rating: Bus
             <Search className="mb-4 h-7 w-7 text-[#2F63CC]" aria-hidden="true" />
             <h3 className="text-xl font-bold text-slate-900">We Tell You Before We Start</h3>
             <p className="mt-3 text-[17px] leading-relaxed text-slate-600">
-              If many tiles are loose, or there are signs of moisture, it may need more than a repair. A damp wall or a stain below are warning signs. We tell you before any work starts. See <Link href="/leaking-shower-repair" className={inlineLink}>leaking shower repair</Link> and <Link href="/tile-regrouting" className={inlineLink}>tile regrouting</Link>.
+              If many tiles are loose, or there are signs of moisture, it may need more than a repair. A damp wall or a stain below are warning signs. We tell you before any work starts. For suspected shower leaks, explore our <Link href="/leaking-shower-repair" className={inlineLink}>leaking shower repair service</Link>. If your tiles are still sound but the grout is cracked or worn, our <Link href="/tile-regrouting" className={inlineLink}>tile regrouting service</Link> may be a suitable alternative to tile replacement.
             </p>
           </aside>
         </Section>
@@ -413,7 +413,7 @@ export default function SmallTilingJobsPageV2({ rating, reviews }: { rating: Bus
                 <div className="p-5">
                   <h3 className={cardTitle}>{s.title}</h3>
                   <p className={cardText}>{s.text}</p>
-                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Learn more →</span>
+                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Explore {s.title} →</span>
                 </div>
               </Link>
             ))}
