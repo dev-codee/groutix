@@ -249,7 +249,7 @@ export default function LeakingShowerPageV2({ reviews }: { reviews: Review[] }) 
             ))}
           </div>
           <p className={`${lead} mx-auto mt-12 max-w-3xl text-center`}>
-            Left alone, a leak like these keeps tracking behind the tiles. Timber framing can start to rot out of sight, plaster swells and paint bubbles, and in apartments the water can reach the ceiling of the unit below. If the grout in your shower has gone soft and chalky, or the silicone has split along the edges, the time to fix it is before the damage spreads. When the whole shower needs rebuilding at the joints, see our <Link href="/shower-regrouting" className={inlineLink}>shower regrouting service</Link>.
+            Left alone, a leak like these keeps tracking behind the tiles. Timber framing can start to rot out of sight, plaster swells and paint bubbles, and in apartments the water can reach the ceiling of the unit below. If the grout in your shower has gone soft and chalky, or the silicone has split along the edges, the time to fix it is before the damage spreads. When the whole shower needs rebuilding at the joints, see our <Link href="/shower-regrouting" className={inlineLink}>shower regrouting service</Link>. If the shower base itself is damaged, explore our <Link href="/shower-base-repair" className={inlineLink}>shower base repair service</Link>.
           </p>
         </Section>
 
@@ -509,7 +509,7 @@ export default function LeakingShowerPageV2({ reviews }: { reviews: Review[] }) 
                 <div className="p-5">
                   <h3 className={cardTitle}>{s.title}</h3>
                   <p className={cardText}>{s.text}</p>
-                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Learn more →</span>
+                  <span className="mt-3 inline-block text-sm font-bold text-[#2F63CC] group-hover:underline">Explore {s.title} →</span>
                 </div>
               </Link>
             ))}
