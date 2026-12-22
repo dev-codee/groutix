@@ -269,7 +269,7 @@ export default function HomePageV2({ reviews, rating }: { reviews: Review[]; rat
                     <h2 className={h2}>{s.title}</h2>
                     <p className={`${lead} max-w-[52ch]`}>{s.desc}</p>
                     <div className="mt-6 flex flex-wrap justify-center gap-3">
-                      <Link href={`/${s.slug}`} className={`${btn} bg-[#001F97] text-white hover:bg-[#00167A]`}>Learn more →</Link>
+                      <Link href={`/${s.slug}`} className={`${btn} bg-[#001F97] text-white hover:bg-[#00167A]`}>Explore {s.title} →</Link>
                       <a href="#quote-form" className={`${btn} bg-[#FBBC04] text-[#0F172A] hover:bg-[#E5AA00]`}>Get a Free Quote</a>
                     </div>
                   </div>
@@ -283,7 +283,7 @@ export default function HomePageV2({ reviews, rating }: { reviews: Review[]; rat
                   <span>
                     <b className="block text-[17px]">{title}</b>
                     <span className="block text-sm text-slate-600">{desc}</span>
-                    <span className="mt-2 block text-sm font-bold text-[#2F63CC] group-hover:underline">Learn more →</span>
+                    <span className="mt-2 block text-sm font-bold text-[#2F63CC] group-hover:underline">Explore {title} →</span>
                   </span>
                 </Link>
               ))}
