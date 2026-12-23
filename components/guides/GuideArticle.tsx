@@ -12,6 +12,13 @@ const SITE = "https://groutix.com";
 const PHONE_DISPLAY = "(03) 7023 8094";
 const PHONE_HREF = "tel:+61370238094";
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function formatDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
 // Renders plain text with [label](/path) or [label](https://...) links.
 function Rich({ text }: { text: string }) {
   const parts = text.split(/(\[[^\]]+\]\([^)]+\))/g);
@@ -134,8 +141,10 @@ export default function GuideArticle({ guide, other }: { guide: Guide; other: Gu
         headline: guide.h1,
         description: guide.metaDescription,
         image: `${SITE}${guide.heroImage}`,
-        author: { "@id": `${SITE}/#business` },
-        publisher: { "@id": `${SITE}/#business` },
+        datePublished: guide.published,
+        dateModified: guide.updated,
+        author: { "@id": `${SITE}/#localbusiness` },
+        publisher: { "@id": `${SITE}/#localbusiness` },
         mainEntityOfPage: url,
       },
       {
@@ -173,6 +182,9 @@ export default function GuideArticle({ guide, other }: { guide: Guide; other: Gu
           <h1 className="w-full text-[clamp(27px,7vw,46px)] font-black leading-[1.12] text-white [text-wrap:balance]">{guide.h1}</h1>
           <p className="mx-auto mt-5 max-w-3xl text-[17px] leading-relaxed text-white/85">
             <Rich text={guide.intro} />
+          </p>
+          <p className="mt-4 text-sm text-white/75">
+            By Groutix, Melbourne. Updated <time dateTime={guide.updated}>{formatDate(guide.updated)}</time>
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <a href={PHONE_HREF} className={`${btnGold} w-full justify-center sm:w-auto`}>Call {PHONE_DISPLAY}</a>

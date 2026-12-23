@@ -20,7 +20,6 @@ export const GOOGLE_REVIEW_COUNT_LABEL = `${GOOGLE_REVIEW_COUNT}+`;
 
 export const BUSINESS = {
   name: "Groutix",
-  legalName: "Groutix | Epoxy Regrouting, Shower & Balcony Leak Repairs",
   description:
     "Groutix specialises in shower regrouting, epoxy grouting, silicone replacement and leaking shower repairs across Victoria. We help restore tiled wet areas without the need for unnecessary renovations.",
   phone: "(03) 7023 8094",
@@ -71,6 +70,9 @@ export const SERVICE_SLUGS = [
   "shower-screens",
 ] as const;
 
+// One id for the business in all structured data. Area pages use the same value.
+export const BUSINESS_ID = `${SITE_URL}/#localbusiness`;
+
 export const STATIC_ROUTES = ["/", "/about", "/services", "/locations", "/faq", "/contact", "/gallery", "/our-process", "/careers", "/privacy-policy", "/terms-conditions"] as const;
 
 /** Absolute URL helper. */
@@ -108,9 +110,8 @@ export function localBusinessJsonLd(
   return {
     "@context": "https://schema.org",
     "@type": "HomeAndConstructionBusiness",
-    "@id": `${SITE_URL}/#business`,
+    "@id": BUSINESS_ID,
     name: BUSINESS.name,
-    legalName: BUSINESS.legalName,
     description: BUSINESS.description,
     url: SITE_URL,
     image: abs(OG_IMAGE),
@@ -151,6 +152,20 @@ export function localBusinessJsonLd(
       reviewCount: rating.count,
     },
     sameAs,
+  };
+}
+
+/** Service structured data for a service page, linked to the business above. */
+export function serviceJsonLd(slug: string, name: string, serviceType: string) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    "@id": abs(`/${slug}#service`),
+    name,
+    serviceType,
+    url: abs(`/${slug}`),
+    areaServed: { "@type": "City", name: "Melbourne" },
+    provider: { "@id": BUSINESS_ID },
   };
 }
 

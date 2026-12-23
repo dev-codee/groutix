@@ -460,8 +460,6 @@ export default function BroadmeadowsPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Tullamarine", href: "/locations/melbourne/tullamarine" },
-                { name: "Gladstone Park", href: "/locations/melbourne/gladstone-park" },
                 { name: "Essendon", href: "/locations/melbourne/essendon" },
                 { name: "Sunbury", href: "/locations/melbourne/sunbury" },
               ].map((l) => (

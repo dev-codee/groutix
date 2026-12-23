@@ -549,7 +549,7 @@ export default function LavertonPage({
               {[
                 { name: "Point Cook", href: "/locations/melbourne/point-cook" },
                 { name: "Werribee", href: "/locations/melbourne/werribee" },
-                { name: "Altona Meadows", href: "/locations/melbourne/altona-meadows" },
+                { name: "Altona Meadows", href: "/locations/melbourne/hobsons-bay" },
                 { name: "All Melbourne Areas", href: "/locations/melbourne" },
               ].map((l) => (
                 <Link

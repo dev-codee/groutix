@@ -449,8 +449,6 @@ export default function NorthcotePage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Thornbury", href: "/locations/melbourne/thornbury" },
-                { name: "Reservoir", href: "/locations/melbourne/reservoir" },
                 { name: "Brunswick", href: "/locations/melbourne/brunswick" },
                 { name: "Fitzroy", href: "/locations/melbourne/fitzroy" },
               ].map((l) => (

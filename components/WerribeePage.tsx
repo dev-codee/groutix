@@ -433,8 +433,7 @@ export default function WerribeePage({
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
                 { name: "Point Cook", href: "/locations/melbourne/point-cook" },
-                { name: "Williams Landing", href: "/locations/melbourne/williams-landing" },
-                { name: "Altona", href: "/locations/melbourne/altona" },
+                { name: "Altona", href: "/locations/melbourne/hobsons-bay" },
                 { name: "Laverton", href: "/locations/melbourne/laverton" },
               ].map((l) => (
                 <Link

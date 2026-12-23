@@ -421,6 +421,7 @@ export default function MalvernPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
+                { name: "Armadale", href: "/locations/melbourne/armadale" },
                 { name: "Toorak", href: "/locations/melbourne/toorak" },
                 { name: "South Yarra", href: "/locations/melbourne/south-yarra" },
                 { name: "Windsor", href: "/locations/melbourne/windsor" },

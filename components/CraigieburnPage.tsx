@@ -436,7 +436,6 @@ export default function CraigieburnPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Greenvale", href: "/locations/melbourne/greenvale" },
                 { name: "Broadmeadows", href: "/locations/melbourne/broadmeadows" },
                 { name: "Sunbury", href: "/locations/melbourne/sunbury" },
                 { name: "Epping", href: "/locations/melbourne/epping" },

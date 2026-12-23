@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ContactClient from "./ContactClient";
+import { INSPECTIONS_PAUSED } from "@/lib/inspectionCta";
 
 export const metadata: Metadata = {
   title: "Shower Regrouting Quotes in Melbourne",
   description:
-    "Shower regrouting or a leaking shower in Melbourne? Send photos, book a free inspection and get an upfront quote from Groutix. Call (03) 7023 8094.",
+    INSPECTIONS_PAUSED
+      ? "Shower regrouting or a leaking shower in Melbourne? Send photos and get a free upfront quote from Groutix. Call (03) 7023 8094."
+      : "Shower regrouting or a leaking shower in Melbourne? Send photos, book a free inspection and get an upfront quote from Groutix. Call (03) 7023 8094.",
   alternates: { canonical: "/contact" },
   openGraph: {
     title: "Contact Groutix | Shower Regrouting Quotes in Melbourne",

@@ -24,7 +24,7 @@ function FaqItem({ q, a, open, onToggle }: { q: string; a: string; open: boolean
         <span className="font-semibold text-[#1a1f4d] text-[15px] sm:text-base">{q}</span>
         <ChevronDown className={`w-5 h-5 text-[#2F63CC] shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
-      {open && <p className="px-5 sm:px-6 pb-5 text-[#4a4f6e] text-[15px] leading-relaxed">{a}</p>}
+      <p hidden={!open} className="px-5 sm:px-6 pb-5 text-[#4a4f6e] text-[15px] leading-relaxed">{a}</p>
     </div>
   );
 }

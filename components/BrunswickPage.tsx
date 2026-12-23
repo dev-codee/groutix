@@ -476,13 +476,6 @@ export default function BrunswickPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Brunswick East", href: "/locations/melbourne/brunswick-east" },
-                { name: "Brunswick West", href: "/locations/melbourne/brunswick-west" },
-                { name: "Coburg", href: "/locations/melbourne/coburg" },
-                { name: "Coburg North", href: "/locations/melbourne/coburg-north" },
-                { name: "Glenroy", href: "/locations/melbourne/glenroy" },
-                { name: "Oak Park", href: "/locations/melbourne/oak-park" },
-                { name: "Fawkner", href: "/locations/melbourne/fawkner" },
                 { name: "Northcote", href: "/locations/melbourne/northcote" },
                 { name: "Essendon", href: "/locations/melbourne/essendon" },
               ].map((l) => (

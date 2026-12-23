@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { getCanonicalLocationHref } from "@/lib/locationRoutes";
 import { Phone, ChevronRight, ChevronDown, Droplets, Grid2x2, Wrench, ShowerHead, Hammer, Building2, ShieldCheck } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import AnimatedSection from "@/components/AnimatedSection";
 import type { Review, BusinessRating } from "@/lib/reviews";
 import TrustedMarquee from "@/components/TrustedMarquee";
@@ -108,39 +108,35 @@ function SuburbAccordion({
               }`}
             />
           </button>
-          <AnimatePresence initial={false}>
-            {openIdx === i && (
-              <motion.div
-                key="content"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.3, ease: "easeInOut" }}
-                className="overflow-hidden bg-[#F8FAFF]"
-              >
-                <div className="px-6 py-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-0">
-                    {group.suburbs.map((suburb, j) => {
-                      const href = getCanonicalLocationHref(parentSlug, suburb);
-                      if (!href) return null;
-                      return (
-                        <Link
-                          key={j}
-                          href={href}
-                          className="flex items-center justify-between py-3 border-b border-neutral-100 last:border-b-0 group/suburb cursor-pointer hover:bg-white px-2 rounded-xl transition-colors"
-                        >
-                          <span className="text-base text-neutral-700 group-hover/suburb:text-primary transition-colors">
-                            {suburb}
-                          </span>
-                          <ChevronRight className="h-4 w-4 text-primary flex-shrink-0 ml-2" />
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {/* Always in the HTML, so search engines can follow the suburb links. */}
+          <motion.div
+            initial={false}
+            animate={openIdx === i ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }}
+            transition={{ duration: 0.3, ease: "easeInOut" }}
+            className="overflow-hidden bg-[#F8FAFF]"
+            inert={openIdx !== i}
+          >
+            <div className="px-6 py-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-0">
+                {group.suburbs.map((suburb, j) => {
+                  const href = getCanonicalLocationHref(parentSlug, suburb);
+                  if (!href) return null;
+                  return (
+                    <Link
+                      key={j}
+                      href={href}
+                      className="flex items-center justify-between py-3 border-b border-neutral-100 last:border-b-0 group/suburb cursor-pointer hover:bg-white px-2 rounded-xl transition-colors"
+                    >
+                      <span className="text-base text-neutral-700 group-hover/suburb:text-primary transition-colors">
+                        {suburb}
+                      </span>
+                      <ChevronRight className="h-4 w-4 text-primary flex-shrink-0 ml-2" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          </motion.div>
         </div>
       ))}
     </div>
@@ -312,7 +308,7 @@ const melbourneJsonLd = {
       "@id": "https://groutix.com/locations/melbourne#service",
       name: "Shower, tile and balcony regrouting in Melbourne",
       serviceType: ["Shower regrouting", "Tile regrouting", "Balcony regrouting", "Leaking shower repair"],
-      provider: { "@id": "https://groutix.com/#business" },
+      provider: { "@id": "https://groutix.com/#localbusiness" },
       areaServed: [{ "@type": "City", name: "Melbourne" }],
       url: "https://groutix.com/locations/melbourne",
     },

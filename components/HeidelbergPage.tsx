@@ -459,14 +459,6 @@ export default function HeidelbergPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Rosanna", href: "/locations/melbourne/rosanna" },
-                { name: "Macleod", href: "/locations/melbourne/macleod" },
-                { name: "Greensborough", href: "/locations/melbourne/greensborough" },
-                { name: "Montmorency", href: "/locations/melbourne/montmorency" },
-                { name: "Eltham", href: "/locations/melbourne/eltham" },
-                { name: "Eltham North", href: "/locations/melbourne/eltham-north" },
-                { name: "Research", href: "/locations/melbourne/research" },
-                { name: "Lower Plenty", href: "/locations/melbourne/lower-plenty" },
                 { name: "Epping", href: "/locations/melbourne/epping" },
               ].map((l) => (
                 <Link

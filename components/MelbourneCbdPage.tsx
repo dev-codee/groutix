@@ -512,15 +512,6 @@ export default function MelbourneCbdPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Southbank", href: "/locations/melbourne/southbank" },
-                { name: "Docklands", href: "/locations/melbourne/docklands" },
-                { name: "East Melbourne", href: "/locations/melbourne/east-melbourne" },
-                { name: "West Melbourne", href: "/locations/melbourne/west-melbourne" },
-                { name: "North Melbourne", href: "/locations/melbourne/north-melbourne" },
-                { name: "Carlton", href: "/locations/melbourne/carlton" },
-                { name: "Carlton North", href: "/locations/melbourne/carlton-north" },
-                { name: "Parkville", href: "/locations/melbourne/parkville" },
-                { name: "Princes Hill", href: "/locations/melbourne/princes-hill" },
                 { name: "Richmond", href: "/locations/melbourne/richmond" },
                 { name: "Fitzroy", href: "/locations/melbourne/fitzroy" },
               ].map((l) => (

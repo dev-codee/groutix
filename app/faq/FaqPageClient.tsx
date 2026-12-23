@@ -45,7 +45,6 @@ export default function FaqPageClient() {
   const { faqCategories } = useSiteContent();
   const { phone, tel } = useContact();
   const [activeIndex, setActiveIndex] = useState(0);
-  const activeCategory = faqCategories[activeIndex];
 
   return (
     <main className="pt-[110px] lg:pt-[125px]">
@@ -115,20 +114,19 @@ export default function FaqPageClient() {
 
           {/* Right: Active category questions */}
           <div className="min-w-0">
-            <motion.h2
-              key={activeCategory.title}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35 }}
-              className="text-3xl sm:text-4xl lg:text-5xl font-black text-neutral-900 tracking-tight mb-8"
-            >
-              {activeCategory.title}
-            </motion.h2>
-            <div className="space-y-4">
-              {activeCategory.faqs.map((faq) => (
-                <FaqItem key={faq.question} faq={faq} />
-              ))}
-            </div>
+            {/* Every category stays in the HTML. Only the selected one is shown. */}
+            {faqCategories.map((category, i) => (
+              <div key={category.title} hidden={i !== activeIndex}>
+                <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-neutral-900 tracking-tight mb-8">
+                  {category.title}
+                </h2>
+                <div className="space-y-4">
+                  {category.faqs.map((faq) => (
+                    <FaqItem key={faq.question} faq={faq} />
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>

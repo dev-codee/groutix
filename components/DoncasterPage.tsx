@@ -457,12 +457,6 @@ export default function DoncasterPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Doncaster East", href: "/locations/melbourne/doncaster-east" },
-                { name: "Templestowe", href: "/locations/melbourne/templestowe" },
-                { name: "Templestowe Lower", href: "/locations/melbourne/templestowe-lower" },
-                { name: "Bulleen", href: "/locations/melbourne/bulleen" },
-                { name: "Donvale", href: "/locations/melbourne/donvale" },
-                { name: "Warrandyte", href: "/locations/melbourne/warrandyte" },
                 { name: "Box Hill", href: "/locations/melbourne/box-hill" },
               ].map((l) => (
                 <Link

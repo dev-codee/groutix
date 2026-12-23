@@ -33,6 +33,7 @@ import {
 } from "@/components/v2/ui";
 import HeroContactBadges from "@/components/HeroContactBadges";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
+import { INSPECTION_CTA } from "@/lib/inspectionCta";
 
 type ResultBlock = { heading: string; text: string; before: string; after: string; beforeAlt: string; afterAlt: string };
 type IconCard = { title: string; body: ReactNode; Icon: ComponentType<{ className?: string }> };
@@ -166,7 +167,7 @@ const relatedServices = [
 
 // FAQ answers 5 and 6 carry the same in-text links as the live page.
 function faqAnswer(index: number, answer: string): ReactNode {
-  const serviceLink = index === 4 ? { phrase: "shower regrouting", href: "/shower-regrouting" } : index === 5 ? { phrase: "leaking shower repair", href: "/leaking-shower-repair" } : null;
+  const serviceLink = index === 4 ? { phrase: "shower regrouting", href: "/shower-regrouting" } : index === 5 ? { phrase: "leaking shower repair", href: "/leaking-shower-repair" } : index === 12 ? { phrase: "regrouting and resealing together", href: "/guides/shower-sealing-resealing-or-regrouting" } : null;
   if (!serviceLink || !answer.includes(serviceLink.phrase)) return answer;
   const [before, after] = answer.split(serviceLink.phrase);
   return <>{before}<Link href={serviceLink.href} className={inlineLink}>{serviceLink.phrase}</Link>{after}</>;
@@ -252,7 +253,7 @@ export default function SiliconeRecaulkingPageV2({ rating, reviews }: { rating: 
                   <h3 className="text-[clamp(22px,2.4vw,30px)] font-bold leading-snug text-slate-900">{r.heading}</h3>
                   <p className="mt-3 text-[17px] leading-relaxed text-slate-600">{r.text}</p>
                   <div className="mt-6 flex flex-wrap gap-3">
-                    <Link href="#quote-form" className={btnNavy}>Book a Free Inspection</Link>
+                    <Link href="#quote-form" className={btnNavy}>{INSPECTION_CTA}</Link>
                     <a href={tel} className={btnGold}><Phone className="h-4 w-4" aria-hidden="true" />{phone}</a>
                   </div>
                 </div>
@@ -448,9 +449,9 @@ export default function SiliconeRecaulkingPageV2({ rating, reviews }: { rating: 
               <p className={cardText}>The six causes, from silicone that was never replaced to a failed waterproofing membrane, with simple checks and who fixes what.</p>
               <span className={inlineLink}>Read this guide</span>
             </Link>
-            <Link href="/guides/shower-leaking-into-ceiling-below" className={`${box} group block p-6 transition hover:-translate-y-0.5 hover:border-[#2F63CC] hover:shadow-[0_8px_20px_rgba(15,23,42,0.08)]`}>
-              <h3 className={cardTitle}>Shower Leaking Into the Ceiling Below?</h3>
-              <p className={cardText}>What to do first, how to find the source, and who is responsible in a house, a rental property or a unit.</p>
+            <Link href="/guides/shower-sealing-resealing-or-regrouting" className={`${box} group block p-6 transition hover:-translate-y-0.5 hover:border-[#2F63CC] hover:shadow-[0_8px_20px_rgba(15,23,42,0.08)]`}>
+              <h3 className={cardTitle}>Shower Sealing, Resealing or Regrouting?</h3>
+              <p className={cardText}>Three jobs get called shower sealing. What each one fixes, and a two minute check to see which one your shower needs.</p>
               <span className={inlineLink}>Read this guide</span>
             </Link>
           </div>

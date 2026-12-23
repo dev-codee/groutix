@@ -439,10 +439,6 @@ export default function FitzroyPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Fitzroy North", href: "/locations/melbourne/fitzroy-north" },
-                { name: "Collingwood", href: "/locations/melbourne/collingwood" },
-                { name: "Abbotsford", href: "/locations/melbourne/abbotsford" },
-                { name: "Clifton Hill", href: "/locations/melbourne/clifton-hill" },
                 { name: "Northcote", href: "/locations/melbourne/northcote" },
                 { name: "Brunswick", href: "/locations/melbourne/brunswick" },
               ].map((l) => (

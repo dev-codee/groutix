@@ -463,8 +463,6 @@ export default function HobsonsBayPage({
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
                 { name: "Williamstown", href: "/locations/melbourne/williamstown" },
-                { name: "Altona", href: "/locations/melbourne/altona" },
-                { name: "Altona Meadows", href: "/locations/melbourne/altona-meadows" },
                 { name: "Laverton", href: "/locations/melbourne/laverton" },
               ].map((l) => (
                 <Link

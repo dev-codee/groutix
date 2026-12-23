@@ -1,8 +1,16 @@
 import type { NextConfig } from "next";
+import { CONSOLIDATED_SUBURBS } from "./lib/consolidatedSuburbs";
 
 const nextConfig: NextConfig = {
   async redirects() {
     return [
+      // Template suburb pages merged into their area page.
+      ...Object.entries(CONSOLIDATED_SUBURBS).map(([source, destination]) => ({
+        source,
+        destination,
+        permanent: true,
+      })),
+
       // =============================================================
       // 1. Specific Location Aliases
       // =============================================================

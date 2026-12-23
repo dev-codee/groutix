@@ -458,8 +458,7 @@ export default function FootscrayPage({
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
                 { name: "Maribyrnong", href: "/locations/melbourne/maribyrnong" },
-                { name: "Ascot Vale", href: "/locations/melbourne/ascot-vale" },
-                { name: "Flemington", href: "/locations/melbourne/flemington" },
+                { name: "Ascot Vale", href: "/locations/melbourne/essendon" },
                 { name: "St Albans", href: "/locations/melbourne/st-albans" },
               ].map((l) => (
                 <Link

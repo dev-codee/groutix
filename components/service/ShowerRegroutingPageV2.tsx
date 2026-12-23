@@ -24,6 +24,7 @@ import {
 import HeroContactBadges from "@/components/HeroContactBadges";
 import TrustedMarquee from "@/components/TrustedMarquee";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
+import { INSPECTION_CTA } from "@/lib/inspectionCta";
 
 /* ───────────── Content (unchanged from the live page) ───────────── */
 const googleReviewsUrl = "https://www.google.com/maps/place/Groutix";
@@ -310,7 +311,7 @@ export default function ShowerRegroutingPageV2({ reviews }: { reviews: Review[] 
                   <h3 className="text-[22px] font-bold leading-snug text-slate-900 lg:text-[26px]">{b.heading}</h3>
                   <p className="mt-3 text-[17px] leading-relaxed text-slate-600">{b.text}</p>
                   <div className="mt-6 flex flex-wrap gap-3">
-                    <a href="#quote-form" className={btnNavy}>Book a Free Inspection</a>
+                    <a href="#quote-form" className={btnNavy}>{INSPECTION_CTA}</a>
                     <a href={tel} className={btnGold}><Phone className="h-4 w-4" aria-hidden="true" />{phone}</a>
                   </div>
                 </div>
@@ -617,9 +618,9 @@ export default function ShowerRegroutingPageV2({ reviews }: { reviews: Review[] 
               <p className={cardText}>The six causes, from silicone that was never replaced to a failed waterproofing membrane, with simple checks and who fixes what.</p>
               <span className={inlineLink}>Read this guide</span>
             </Link>
-            <Link href="/guides/shower-leaking-into-ceiling-below" className={`${box} group block p-6 transition hover:-translate-y-0.5 hover:border-[#2F63CC] hover:shadow-[0_8px_20px_rgba(15,23,42,0.08)]`}>
-              <h3 className={cardTitle}>Shower Leaking Into the Ceiling Below?</h3>
-              <p className={cardText}>What to do first, how to find the source, and who is responsible in a house, a rental property or a unit.</p>
+            <Link href="/guides/shower-sealing-resealing-or-regrouting" className={`${box} group block p-6 transition hover:-translate-y-0.5 hover:border-[#2F63CC] hover:shadow-[0_8px_20px_rgba(15,23,42,0.08)]`}>
+              <h3 className={cardTitle}>Shower Sealing, Resealing or Regrouting?</h3>
+              <p className={cardText}>Three jobs get called shower sealing. What each one fixes, and a two minute check to see which one your shower needs.</p>
               <span className={inlineLink}>Read this guide</span>
             </Link>
           </div>

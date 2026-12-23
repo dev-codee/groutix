@@ -186,17 +186,16 @@ export default async function RootLayout({
         />
 
         {/* Site-wide LocalBusiness structured data */}
-        <Script
+        <script
           id="local-business-jsonld"
           type="application/ld+json"
-          strategy="afterInteractive"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(
               localBusinessJsonLd(
                 rating,
                 content.business
               )
-            ),
+            ).replace(/</g, "\\u003c"),
           }}
         />
 
