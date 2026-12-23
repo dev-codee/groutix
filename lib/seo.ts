@@ -14,9 +14,9 @@ export const OG_IMAGE = "/new_logo.jpeg";
 // Social share image (Open Graph / Twitter) — a real job photo, not the logo.
 export const OG_SHARE_IMAGE = "/dark-grey-shower-floor-regrouting.webp";
 
-// Shared marketing review count; keep every badge and metadata label consistent.
-export const GOOGLE_REVIEW_COUNT = 301;
-export const GOOGLE_REVIEW_COUNT_LABEL = `${GOOGLE_REVIEW_COUNT}+`;
+// Backup review count, used only while live Google data is unavailable.
+// Checked against the Google Business Profile on 23 December 2026.
+export const GOOGLE_REVIEW_COUNT = 310;
 
 export const BUSINESS = {
   name: "Groutix",

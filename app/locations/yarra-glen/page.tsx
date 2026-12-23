@@ -4,20 +4,24 @@ import Footer from "@/components/Footer";
 import YarraGlenHubClient from "@/app/locations/YarraGlenHubClient";
 import type { SuburbGroup } from "@/app/locations/YarraGlenHubClient";
 import { getReviews, getBusinessRating } from "@/lib/reviews";
+import { ratingSummary } from "@/lib/googleRating";
 
-export const metadata: Metadata = {
-  title: "Shower Regrouting Yarra Glen",
-  description:
-    "Shower regrouting in Yarra Glen by Groutix. Leaking shower repairs, epoxy grout and silicone replacement. Rated 5.0 from 301 Google reviews.",
-  alternates: { canonical: "/locations/yarra-glen" },
-  openGraph: {
-    title: "Shower Regrouting Yarra Glen | Groutix",
+export async function generateMetadata(): Promise<Metadata> {
+  const rating = await getBusinessRating();
+  return {
+    title: "Shower Regrouting Yarra Glen",
     description:
-      "Yarra Glen shower regrouting, grout repair and leaking shower services with specialist workmanship and free quotes.",
-    url: "/locations/yarra-glen",
-    type: "website",
-  },
-};
+      `Shower regrouting in Yarra Glen by Groutix. Leaking shower repairs, epoxy grout and silicone replacement. Rated ${ratingSummary(rating, "Google reviews")}.`,
+    alternates: { canonical: "/locations/yarra-glen" },
+    openGraph: {
+      title: "Shower Regrouting Yarra Glen | Groutix",
+      description:
+        "Yarra Glen shower regrouting, grout repair and leaking shower services with specialist workmanship and free quotes.",
+      url: "/locations/yarra-glen",
+      type: "website",
+    },
+  };
+}
 
 const yarraglenSuburbs: SuburbGroup[] = [
   {
@@ -75,7 +79,7 @@ const yarraGlenFaqs = [
   },
 ];
 
-const serviceAreaText = `Yarra Glen sits on the Yarra River flats at the heart of the Yarra Valley, and its homes place their own demands on grout and silicone. Farmhouses and weatherboard cottages around the town, family homes along the Melba Highway corridor and newer builds at Tarrawarra all share the same pattern. Cold winters and warm summers expand and contract silicone seals until they split, valley damp feeds mould into porous cement grout, and daily use wears the base joints where the shower floor meets the walls.
+const serviceAreaText = (ratingText: string) => `Yarra Glen sits on the Yarra River flats at the heart of the Yarra Valley, and its homes place their own demands on grout and silicone. Farmhouses and weatherboard cottages around the town, family homes along the Melba Highway corridor and newer builds at Tarrawarra all share the same pattern. Cold winters and warm summers expand and contract silicone seals until they split, valley damp feeds mould into porous cement grout, and daily use wears the base joints where the shower floor meets the walls.
 
 The first question on any leaking shower in Yarra Glen is what has actually failed. Most leaks here are failed grout and perished silicone, and those are fixed by regrouting and resealing with the tiles left in place. Epoxy grout suits valley homes especially well because it is non porous, so damp and mould have nowhere to live and it never needs sealing. Cement grout with a penetrating sealer costs less and suits drier bathrooms. If the waterproofing membrane under the tiles has failed, regrouting alone will not stop the leak, and we will tell you that honestly before any work starts.
 
@@ -83,7 +87,7 @@ Our process is built to fix the cause, not cover it. The old grout is removed me
 
 Groutix covers shower regrouting, leaking shower repair, tile regrouting, epoxy grout, silicone recaulking and balcony regrouting across Yarra Glen, Christmas Hills, Dixons Creek, Steels Creek and Tarrawarra. The same service suits the family bathroom, the farmhouse ensuite and the guest bathroom in a holiday stay or rental property, where a leaking shower cannot wait for a full renovation.
 
-Most standard single showers cost about $550 to $1,500 to regrout, and your exact price is quoted free before any work starts. Every complete job is backed by a 10 year waterproof warranty, and Groutix is rated 5.0 from 301 Google reviews. Find your suburb below or call (03) 7023 8094 for a free quote.`;
+Most standard single showers cost about $550 to $1,500 to regrout, and your exact price is quoted free before any work starts. Every complete job is backed by a 10 year waterproof warranty, and Groutix is rated ${ratingText}. Find your suburb below or call (03) 7023 8094 for a free quote.`;
 
 export default async function YarraglenPage() {
   const [reviews, rating] = await Promise.all([getReviews(4), getBusinessRating()]);
@@ -95,7 +99,7 @@ export default async function YarraglenPage() {
         cityName="Yarra Glen"
         heroHeading="Shower Regrouting Yarra Glen"
         heroSubtitle="Cold valley winters, warm summers and homes that move with the seasons are hard on grout in Yarra Glen. We regrout leaking and mouldy showers across Yarra Glen, Christmas Hills, Dixons Creek, Steels Creek and Tarrawarra, tiles in place, with a 10 year waterproof warranty on eligible shower regrouting."
-        serviceAreaText={serviceAreaText}
+        serviceAreaText={serviceAreaText(ratingSummary(rating, "Google reviews"))}
         serviceAreaMapImage="/balcony-centre-watermark.webp"
         heroImage="/dark-grey-shower-floor-regrouting.webp"
         suburbGroups={yarraglenSuburbs}

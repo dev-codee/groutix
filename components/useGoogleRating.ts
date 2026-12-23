@@ -18,7 +18,7 @@ export function useGoogleRating() {
     count,
     /** e.g. "5.0" */
     ratingLabel: formatRating(value),
-    /** e.g. "297+" */
+    /** e.g. "310" */
     countLabel: formatReviewCount(count),
     stars: Math.round(value),
   };

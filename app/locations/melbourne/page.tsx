@@ -4,22 +4,26 @@ import Footer from "@/components/Footer";
 import MelbourneHubClient from "@/app/locations/MelbourneHubClient";
 import type { SuburbGroup } from "@/app/locations/MelbourneHubClient";
 import { getReviews, getBusinessRating } from "@/lib/reviews";
+import { formatRating, formatReviewCount, ratingSummary } from "@/lib/googleRating";
 import { OG_SHARE_IMAGE } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Regrouting Melbourne | Shower & Balcony Grout Repair",
-  description:
-    "Showers, balconies and tiled floors regrouted and resealed across Melbourne, tiles kept in place. 5.0 stars from 301 reviews, 10 year warranty. Free quote.",
-  alternates: { canonical: "/locations/melbourne" },
-  openGraph: {
+export async function generateMetadata(): Promise<Metadata> {
+  const rating = await getBusinessRating();
+  return {
     title: "Regrouting Melbourne | Shower & Balcony Grout Repair",
     description:
-      "Showers, balconies and tiled floors regrouted and resealed across Melbourne, tiles kept in place. 5.0 stars from 301 reviews, 10 year warranty. Free quote.",
-    url: "/locations/melbourne",
-    type: "website",
-    images: [{ url: OG_SHARE_IMAGE, width: 1920, height: 1440, alt: "Shower regrouting in Melbourne by Groutix" }],
-  },
-};
+      `Showers, balconies and tiled floors regrouted and resealed across Melbourne, tiles kept in place. ${formatRating(rating.value)} stars from ${formatReviewCount(rating.count)} reviews, 10 year warranty. Free quote.`,
+    alternates: { canonical: "/locations/melbourne" },
+    openGraph: {
+      title: "Regrouting Melbourne | Shower & Balcony Grout Repair",
+      description:
+        `Showers, balconies and tiled floors regrouted and resealed across Melbourne, tiles kept in place. ${formatRating(rating.value)} stars from ${formatReviewCount(rating.count)} reviews, 10 year warranty. Free quote.`,
+      url: "/locations/melbourne",
+      type: "website",
+      images: [{ url: OG_SHARE_IMAGE, width: 1920, height: 1440, alt: "Shower regrouting in Melbourne by Groutix" }],
+    },
+  };
+}
 
 const melbourneSuburbs: SuburbGroup[] = [
   {
@@ -125,7 +129,7 @@ const melbourneSuburbs: SuburbGroup[] = [
   }
 ];
 
-const serviceAreaText = `Regrouting in Melbourne is the work Groutix does every day. From period homes in the inner city and bayside to apartments, townhouses and family homes across the north, west and south east, we restore failed grout and silicone so showers and balconies look right and stay watertight. [Shower regrouting in Melbourne](/shower-regrouting) homes is our core work, and the same specialist crew handles [balcony regrouting](/balcony-leak-repairs), [leaking shower repairs](/leaking-shower-repair), [tile regrouting](/tile-regrouting) and [silicone recaulking](/silicone-recaulking) across the metro area.
+const serviceAreaText = (ratingText: string) => `Regrouting in Melbourne is the work Groutix does every day. From period homes in the inner city and bayside to apartments, townhouses and family homes across the north, west and south east, we restore failed grout and silicone so showers and balconies look right and stay watertight. [Shower regrouting in Melbourne](/shower-regrouting) homes is our core work, and the same specialist crew handles [balcony regrouting](/balcony-leak-repairs), [leaking shower repairs](/leaking-shower-repair), [tile regrouting](/tile-regrouting) and [silicone recaulking](/silicone-recaulking) across the metro area.
 
 Most jobs start with the same signs. Grout that is cracked, crumbling or missing. Mould that keeps coming back no matter how much you scrub. Silicone that has perished and lifted at the corners. A musty smell that never leaves, damp walls beside the shower, or water showing up where it should not. These are signs the grout and seals have failed and water is getting behind the tiles, where it quietly damages the wall and floor underneath.
 
@@ -135,7 +139,7 @@ Our process is built to fix the cause, not cover it. The old grout is removed me
 
 Beyond showers, Groutix regrouts and reseals balconies for homeowners and owners corporations, regrouts kitchen and laundry tiles, replaces drummy or cracked tiles and renews silicone throughout the bathroom. Landlords and property managers across Melbourne use us to turn leaking bathrooms around between tenants without a renovation.
 
-Most standard single showers cost about $550 to $1,500 to regrout, and your exact price is quoted free before any work starts. Every complete job is backed by a 10 year waterproof warranty, and Groutix is rated 5.0 from 301 Google reviews by Melbourne customers. Find your suburb below or call (03) 7023 8094 for a free quote.`;
+Most standard single showers cost about $550 to $1,500 to regrout, and your exact price is quoted free before any work starts. Every complete job is backed by a 10 year waterproof warranty, and Groutix is rated ${ratingText} by Melbourne customers. Find your suburb below or call (03) 7023 8094 for a free quote.`;
 
 
 const melbourneFaqs: Array<{ question: string; answer: string }> = [
@@ -216,7 +220,7 @@ export default async function MelbournePage() {
         cityName="Melbourne"
         heroHeading="Shower Regrouting Melbourne"
         heroSubtitle="Groutix restores leaking, mouldy and cracked grout in showers and balconies across Melbourne. Waterproof epoxy grout, no tiles removed, most jobs finished in a single visit, and every full regrout backed by a 10 year waterproof warranty."
-        serviceAreaText={serviceAreaText}
+        serviceAreaText={serviceAreaText(ratingSummary(rating, "Google reviews"))}
         heroImage="/shower-regrouting-tiled-interior.webp"
         faqs={melbourneFaqs}
         suburbGroups={melbourneSuburbs}

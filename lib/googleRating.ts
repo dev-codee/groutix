@@ -2,12 +2,17 @@
 // The rating itself is fetched once a day in lib/reviews.ts (getBusinessRating)
 // and shared with every page through the root layout.
 
-/** 297 → "297+" (same style the site has always used, e.g. "292+ Google reviews"). */
+/** 310 → "310". The exact number shown on the Google Business Profile, with no "+". */
 export function formatReviewCount(count: number): string {
-  return `${Math.max(0, Math.floor(count)).toLocaleString("en-AU")}+`;
+  return `${Math.max(0, Math.floor(count)).toLocaleString("en-AU")}`;
 }
 
 /** 5 → "5.0", 4.86 → "4.9" */
 export function formatRating(value: number): string {
   return value.toFixed(1);
+}
+
+/** "5.0 from 310 reviews", for meta descriptions and page copy. */
+export function ratingSummary(rating: { value: number; count: number }, label = "reviews"): string {
+  return `${formatRating(rating.value)} from ${formatReviewCount(rating.count)} ${label}`;
 }

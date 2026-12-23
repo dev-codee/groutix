@@ -129,6 +129,9 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+// Rebuild static pages every 6 hours so the review count follows Google.
+export const revalidate = 21600;
+
 export default async function RootLayout({
   children,
 }: Readonly<{

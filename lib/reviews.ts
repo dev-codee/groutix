@@ -132,6 +132,11 @@ export async function getReviews(limit = 3): Promise<Review[]> {
   }
 }
 
+// After a failed request, wait before asking Google again so a broken API key
+// does not slow down every page view.
+const RATING_RETRY_MS = 10 * 60 * 1000;
+let ratingRetryAt = 0;
+
 /**
  * Fetch the aggregate rating (average stars + total review count) from the
  * configured Google Business Profile.
@@ -142,7 +147,7 @@ export async function getBusinessRating(): Promise<BusinessRating> {
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   const placeId = process.env.GOOGLE_PLACE_ID;
 
-  if (!apiKey || !placeId) return FALLBACK_RATING;
+  if (!apiKey || !placeId || Date.now() < ratingRetryAt) return FALLBACK_RATING;
 
   try {
     const res = await fetch(
@@ -150,15 +155,18 @@ export async function getBusinessRating(): Promise<BusinessRating> {
       {
         headers: {
           "X-Goog-Api-Key": apiKey,
-          "X-Goog-FieldMask": "rating,userRatingCount",
+          // The field order is part of the cache key. It was changed so an old
+          // stored count is not served again.
+          "X-Goog-FieldMask": "userRatingCount,rating",
         },
-        // Cache the result and refresh once a day to stay well within quota.
-        next: { revalidate: 86400 },
+        // Refresh every 6 hours so the count follows the Google profile.
+        next: { revalidate: 21600 },
       }
     );
 
     if (!res.ok) {
       console.error(`Google Places API error: ${res.status} ${await res.text()}`);
+      ratingRetryAt = Date.now() + RATING_RETRY_MS;
       return FALLBACK_RATING;
     }
 
@@ -173,6 +181,7 @@ export async function getBusinessRating(): Promise<BusinessRating> {
     };
   } catch (err) {
     console.error("Failed to fetch Google rating:", err);
+    ratingRetryAt = Date.now() + RATING_RETRY_MS;
     return FALLBACK_RATING;
   }
 }

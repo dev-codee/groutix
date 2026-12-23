@@ -21,6 +21,7 @@ import {
 import { motion } from "framer-motion";
 import AnimatedSection from "@/components/AnimatedSection";
 import { useContact, useSiteContent } from "@/components/SiteContentProvider";
+import { useGoogleRating } from "@/components/useGoogleRating";
 
 const FAQS = [
   {
@@ -77,6 +78,7 @@ const WORK_PHOTOS = [
 
 export default function ContactClient() {
   const { phone, tel, email, mailto } = useContact();
+  const { ratingLabel, countLabel } = useGoogleRating();
   const { business } = useSiteContent();
   const areasLine =
     business.areasServed?.join(", ") ||
@@ -202,7 +204,7 @@ export default function ContactClient() {
                 </li>
                 <li className="flex gap-2.5">
                   <Star className="h-5 w-5 flex-shrink-0 text-white/80" />
-                  <span><strong>5.0-star rated</strong> from 301+ Google reviews</span>
+                  <span><strong>{ratingLabel}-star rated</strong> from {countLabel} Google reviews</span>
                 </li>
               </ul>
               <div className="mt-5 bg-white rounded-xl p-3 flex items-center justify-center">

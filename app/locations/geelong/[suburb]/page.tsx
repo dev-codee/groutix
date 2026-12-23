@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!(GEELONG_SUBURB_SLUGS as readonly string[]).includes(suburb)) notFound();
   if (suburb === "lorne") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Lorne | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Lorne, Anglesea and Aireys Inlet. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "breakwater") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Breakwater | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Breakwater, South Geelong and East Geelong. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -68,7 +68,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "newtown") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Newtown | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Newtown, Chilwell and Geelong West. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -84,7 +84,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "thomson") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Thomson | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Thomson, East Geelong and Breakwater. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -100,7 +100,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "anglesea") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Anglesea | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Anglesea, Aireys Inlet and Fairhaven. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -116,7 +116,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "leopold") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Leopold | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Leopold, Ocean Grove and Barwon Heads. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -132,7 +132,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "corio") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Corio | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Corio, Norlane and North Geelong. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -148,7 +148,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "south-geelong") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting South Geelong | Free Quote",
       description: `Shower, bathroom and balcony regrouting in South Geelong, Breakwater and Belmont. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -164,7 +164,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "highton") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Highton | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Highton, Belmont and Grovedale. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -180,7 +180,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "anakie") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Anakie | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Anakie, Staughton Vale and Lara. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -196,7 +196,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "drumcondra") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Drumcondra | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Drumcondra, Geelong West and North Geelong. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
@@ -212,7 +212,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (suburb === "whittington") {
     const rating = await getBusinessRating();
-    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count}+ reviews`;
+    const reviewsText = `${rating.value.toFixed(1)} stars from ${rating.count} reviews`;
     return {
       title: "Shower & Balcony Regrouting Whittington | Free Quote",
       description: `Shower, bathroom and balcony regrouting in Whittington, Newcomb and St Albans Park. No tile removal, 10 year waterproof warranty, ${reviewsText}. Free quote.`,
