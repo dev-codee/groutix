@@ -91,7 +91,7 @@ export function prefillSmartQuoteAreas(lead: {
   additionalBalconies?: QuoteBalcony[];
   additionalShowers?: AdditionalShower[];
 }): SmartQuoteArea[] {
-  const saved = parseSmartQuoteAreas(lead.quoteChecklist?.[SMART_QUOTE_KEY]);
+  const saved = parseSmartQuoteAreas(lead.quoteChecklist?.[SMART_QUOTE_KEY], { preserveStoredAnswers: true });
   if (saved.length) return saved;
   if (!lead.quoteChecklist) return [];
 
@@ -173,7 +173,7 @@ export function additionalAreaLabel(area: AdditionalShower, index: number) {
 }
 
 export function jobChecklistText(answers: Record<string, string | string[]> | undefined, leaking = "", additionalBalconies: QuoteBalcony[] = [], additionalShowers: AdditionalShower[] = [], customAnswers: JobChecklistAnswer[] = []) {
-  const smartAreas = parseSmartQuoteAreas(answers?.[SMART_QUOTE_KEY]);
+  const smartAreas = parseSmartQuoteAreas(answers?.[SMART_QUOTE_KEY], { preserveStoredAnswers: true });
   if (smartAreas.length) {
     const message = describeSmartQuote(smartAreas, typeof answers?.summaryNotes === "string" ? answers.summaryNotes : "", customAnswers).message;
     return [message, checklistPhotoText(answers?.photoLabels)].filter(Boolean).join("\n\n");

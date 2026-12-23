@@ -359,7 +359,7 @@ export function getQuoteMatchesForLead(lead: QuoteMatchingInput, templates: Serv
   const newerJobChecklist = lead.quoteChecklist && detailed?.submittedAt && lead.checklistSubmittedAt
     && lead.checklistSubmittedAt > detailed.submittedAt;
   const detailedItems = detailed?.answers && !newerJobChecklist ? checklistToQuoteItems(detailed.answers, lead) : [];
-  const smartAreas = parseSmartQuoteAreas(lead.quoteChecklist?.[SMART_QUOTE_KEY]);
+  const smartAreas = parseSmartQuoteAreas(lead.quoteChecklist?.[SMART_QUOTE_KEY], { preserveStoredAnswers: true });
   if (smartAreas.length && !detailedItems.length) {
     return { items: smartAreas.flatMap(area => matchSmartArea(area, templates)), unmatched: [] };
   }
@@ -432,8 +432,10 @@ function matchSmartArea(area: SmartQuoteArea, templates: ServiceTemplate[]): Mat
       : [fromTemplate(null, type)];
   } else {
     const selective = answers.selective === "Yes";
-    const heights = Array.isArray(answers.wallHeight) ? answers.wallHeight : [];
-    const wallHeight = heights.length !== 1 ? "" : heights[0] === "Up to shower screen height" ? "To screen (~2.1 m)" : heights[0];
+    const height = Array.isArray(answers.wallHeight)
+      ? (answers.wallHeight.length === 1 ? answers.wallHeight[0] : "")
+      : answers.wallHeight || "";
+    const wallHeight = height === "Up to shower screen height" ? "To screen (~2.1 m)" : height;
     const work = answers.work === "Both" ? "Grout and silicone" : String(answers.work || "");
     const scope = answers.scope === "Walls & Floor" ? "Walls and floor" : answers.scope === "Walls Only" ? "Walls only" : "Floor only";
     const location = type === "Ensuite" ? "Ensuite shower" : "Main bathroom shower";

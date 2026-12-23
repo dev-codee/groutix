@@ -75,13 +75,15 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
     "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-error` : undefined,
   };
   const photoChoices = field.key === "showerType";
+  const radio = field.key === "wallHeight" || field.key === "selective";
   const joint = field.key === "vertical" || field.key === "horizontal";
   const minimum = field.minimum ?? 1;
   const count = Math.trunc(Number(value)) || 0;
   return (
     <div className="min-w-0">
       {field.options && field.key !== "leakDuration" ? (
-        <div role="group" aria-labelledby={`${id}-label`} aria-describedby={attrs["aria-describedby"]}
+        <div role={radio ? "radiogroup" : "group"} aria-labelledby={`${id}-label`} aria-describedby={attrs["aria-describedby"]}
+          aria-required={radio ? field.required : undefined}
           className={`${field.key === "leaking" ? "flex flex-wrap items-center gap-2" : ""} ${error ? "rounded-lg border border-red-600 bg-red-50 p-1.5 text-[#132443]" : ""}`}>
           <span id={`${id}-label`} className={inline || photoChoices ? "sr-only" : field.key === "leaking" ? "text-xs font-semibold" : "mb-1 block text-xs font-semibold"}>{field.label}</span>
           <div className={photoChoices ? "grid grid-cols-3 gap-1.5" : field.key === "wallHeight" ? "grid grid-cols-2 gap-1.5" : field.key === "scope" ? "grid grid-cols-3 gap-1.5" : "flex flex-wrap gap-1.5"}>
@@ -90,7 +92,9 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
               const selected = Array.isArray(answer) ? answer : value ? [value] : [];
               const checked = (both && optionIndex < 2) || selected.includes(option);
               const toggle = () => {
-                if (joint && optionIndex < 2) {
+                if (radio) {
+                  onChange(option);
+                } else if (joint && optionIndex < 2) {
                   const remaining = field.options![1 - optionIndex];
                   onChange(both ? remaining : value === remaining ? field.options![2] : checked ? "" : option);
                 } else {
@@ -102,7 +106,8 @@ function FieldControl({ field, id, answer, error, onChange, inline = false }: {
               return <label key={option} className={`${choice} ${photoChoices ? "min-w-0 flex-col items-stretch overflow-hidden p-0" : ""} ${field.key === "wallHeight" || field.key === "scope" ? "min-w-0" : ""}`}>
                 {photoChoices && <Image src={imagePath(showerImages[option])} alt="" width={130} height={76} unoptimized className="h-16 w-full object-cover" />}
                 <span className={photoChoices ? "flex items-center gap-1 px-1.5 pb-1.5" : "contents"}>
-                  <input type="checkbox" className="size-3.5 shrink-0 accent-[#168343]" checked={checked} aria-invalid={Boolean(error)}
+                  <input type={radio ? "radio" : "checkbox"} name={radio ? id : undefined}
+                    className="size-3.5 shrink-0 accent-[#168343]" checked={checked} aria-invalid={Boolean(error)}
                     aria-describedby={attrs["aria-describedby"]} onChange={toggle} />
                   {option}
                 </span>
@@ -168,7 +173,7 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
           <p className="mt-1 inline-block rounded-full bg-linear-to-r from-[#e77700] to-[#d45400] px-2.5 py-0.5 text-xs font-bold text-white">Receive Your Quote the Same Day!</p>
         </div>
       </div>
-      <p className="text-center text-xs text-slate-600">Select an area and complete its checklist. Tap a selected option again to unselect it.</p>
+      <p className="text-center text-xs text-slate-600">Select an area and complete its checklist. Tap a checked box again to unselect it.</p>
       {areas.map(({ type, answers }, index) => {
         const prefix = `smart-${index}-`;
         const update = (area: SmartQuoteArea) => onChange(areas.map((item, i) => i === index ? area : item));
@@ -229,7 +234,12 @@ export default function SmartQuoteChecklist({ id, areas, errors, onChange, photo
                 const sectionWidth = group.id === "walls" ? "col-span-2" : group.id === "wall-height" ? "col-span-4" : type === "Balcony" || full ? "col-span-full" : "col-span-3";
                 const renderField = (field: Field, inline = false) => (
                   <FieldControl field={field} id={id + prefix + field.key} answer={answers[field.key]} error={errors[prefix + field.key]} inline={inline}
-                    onChange={value => update({ type, answers: { ...answers, [field.key]: value } })} />
+                    onChange={value => {
+                      const nextAnswers = { ...answers, [field.key]: value };
+                      if (field.key === "selective" && value === "Yes") delete nextAnswers.scope;
+                      if (field.key === "scope" && value) nextAnswers.selective = "No";
+                      update({ type, answers: nextAnswers });
+                    }} />
                 );
                 return (
                   <section key={group.id} data-smart-photo-section={upload ? true : undefined} className={`min-w-0 overflow-hidden rounded-lg border ${invalid ? "border-red-500" : "border-[#d5e6fc]"} ${sectionWidth}`}>

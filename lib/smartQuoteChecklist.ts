@@ -63,7 +63,7 @@ const bathroom: Group[] = [
     { key: "walls", label: "Number of tiled walls", kind: "count", placeholder: "Enter number", required: true },
   ] },
   { id: "wall-height", title: "3. Wall Height", fields: [
-    { key: "wallHeight", label: "Wall height", options: ["Up to shower screen height", "To ceiling", "Above shower height but not to ceiling"], kind: "multi", required: true },
+    { key: "wallHeight", label: "Wall height", options: ["Up to shower screen height", "To ceiling", "Above shower height but not to ceiling"], required: true },
   ] },
   { id: "shower", title: "4. Select Shower Type", fields: [
     { key: "showerType", label: "Shower type", options: ["Single Shower", "Extended Shower", "Double Shower"], required: true },
@@ -117,7 +117,7 @@ export function smartQuoteGroups(type: SmartQuoteArea["type"]) {
 export const smartFieldVisible = (field: Field, answers: SmartQuoteArea["answers"]) =>
   !field.when || answers[field.when[0]] === field.when[1];
 
-export function cleanSmartAreas(value: unknown): SmartQuoteArea[] {
+export function cleanSmartAreas(value: unknown, { preserveStoredAnswers = false } = {}): SmartQuoteArea[] {
   if (!Array.isArray(value)) return [];
   return value.map(area => {
     const type = SMART_QUOTE_AREAS.find(type => type === area?.type) || "";
@@ -126,7 +126,15 @@ export function cleanSmartAreas(value: unknown): SmartQuoteArea[] {
     for (const { fields } of smartQuoteGroups(type)) {
       for (const field of fields) {
         if (!smartFieldVisible(field, answers)) continue;
-        const raw = input[field.key] ?? (field.minimum === 0 ? "0" : undefined);
+        let raw = input[field.key] ?? (field.minimum === 0 ? "0" : undefined);
+        if (field.key === "wallHeight" && Array.isArray(raw)) {
+          const heights = field.options!.filter(option => raw.includes(option));
+          if (preserveStoredAnswers) {
+            answers[field.key] = heights;
+            continue;
+          }
+          raw = heights[0];
+        }
         if (field.kind === "multi") {
           if (Array.isArray(raw)) answers[field.key] = field.options!.filter(option => raw.includes(option));
         } else if (typeof raw === "string") {
@@ -138,6 +146,7 @@ export function cleanSmartAreas(value: unknown): SmartQuoteArea[] {
         }
       }
     }
+    if (!preserveStoredAnswers && answers.selective === "Yes") delete answers.scope;
     return { type, answers };
   });
 }
@@ -151,6 +160,7 @@ export function smartQuoteErrors(areas: SmartQuoteArea[]) {
     for (const { fields } of smartQuoteGroups(type)) {
       for (const field of fields) {
         if (!field.required || !smartFieldVisible(field, answers)) continue;
+        if (field.key === "scope" && answers.selective === "Yes") continue;
         const value = answers[field.key];
         if (field.kind === "count" || field.kind === "decimal") {
           const minimum = field.minimum ?? (field.kind === "count" ? 1 : 0.1);
@@ -176,10 +186,10 @@ export function smartQuoteErrors(areas: SmartQuoteArea[]) {
   return errors;
 }
 
-export function parseSmartQuoteAreas(value: unknown) {
+export function parseSmartQuoteAreas(value: unknown, options?: Parameters<typeof cleanSmartAreas>[1]) {
   if (typeof value !== "string") return [];
   try {
-    return cleanSmartAreas(JSON.parse(value));
+    return cleanSmartAreas(JSON.parse(value), options);
   } catch {
     return [];
   }

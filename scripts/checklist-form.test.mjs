@@ -27,7 +27,8 @@ test("Smart Quote renders the reference HTML checkbox groups and colored section
   assert.match(html, /aria-label="Decrease: Cracked tiles · wall quantity"/);
   assert.match(html, /aria-label="Increase: Cracked tiles · floor quantity"/);
   assert.match(html, /Both \(Inside &amp; Outside\)<\/span><\/label><label[^>]*><span[^>]*><input type="checkbox"[^>]*aria-invalid="false"\/>No/);
-  assert.doesNotMatch(html, /type="radio"/);
+  const radios = [...html.matchAll(/<input type="radio"[^>]*name="([^"]+)"[^>]*>/g)].map(match => match[1]);
+  assert.deepEqual(radios, Array(3).fill("quotesmart-0-wallHeight").concat(Array(2).fill("quotesmart-0-selective")));
   const selects = [...html.matchAll(/<select[^>]*>/g)].map(match => match[0]);
   assert.equal(selects.length, 1);
   assert.match(selects[0], /leakDuration/);
@@ -35,6 +36,24 @@ test("Smart Quote renders the reference HTML checkbox groups and colored section
   for (const id of ["quotesmart-0-shower-photo", "quotesmart-0-shower-leak-photo"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
+});
+
+test("Smart Quote keeps one wall height and requires a scope or selective details", () => {
+  const { parseSmartQuoteAreas, smartQuoteErrors } = loadTs("lib/smartQuoteChecklist.ts");
+  const input = [{ type: "Ensuite", answers: {
+    wallHeight: ["Up to shower screen height", "To ceiling"], scope: "Walls Only", selective: "Yes",
+  } }];
+  const stored = parseSmartQuoteAreas(JSON.stringify(input), { preserveStoredAnswers: true });
+  assert.equal(stored[0].answers.wallHeight.length, 2);
+  const selective = parseSmartQuoteAreas(JSON.stringify(input));
+  assert.equal(selective[0].answers.wallHeight, "Up to shower screen height");
+  assert.equal(selective[0].answers.scope, undefined);
+  assert.equal(smartQuoteErrors(selective)["smart-0-scope"], undefined);
+  assert.ok(smartQuoteErrors(selective)["smart-0-selectiveDetails"]);
+
+  const standard = parseSmartQuoteAreas(JSON.stringify([{ type: "Ensuite", answers: { selective: "No" } }]));
+  assert.ok(smartQuoteErrors(standard)["smart-0-scope"]);
+  assert.equal(smartQuoteErrors(standard)["smart-0-selectiveDetails"], undefined);
 });
 
 test("photo reminders target the shower and only the areas reporting a leak", () => {
