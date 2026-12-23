@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 import { CONSOLIDATED_SUBURBS } from "./lib/consolidatedSuburbs";
 
 const nextConfig: NextConfig = {
+  // Always send the title, description and canonical inside <head>.
+  // By default Next.js streams them into <body> on dynamic pages, and Google
+  // ignores a canonical tag that is not in <head>.
+  htmlLimitedBots: /.*/,
+
   async redirects() {
     return [
       // Template suburb pages merged into their area page.
