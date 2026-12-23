@@ -484,9 +484,6 @@ export default function HawthornPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Hawthorn East", href: "/locations/melbourne/hawthorn-east" },
-                { name: "Kew", href: "/locations/melbourne/kew" },
-                { name: "Kew East", href: "/locations/melbourne/kew-east" },
                 { name: "Camberwell", href: "/locations/melbourne/camberwell" },
                 { name: "Richmond", href: "/locations/melbourne/richmond" },
               ].map((l) => (

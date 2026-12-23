@@ -465,11 +465,6 @@ export default function BoxHillPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Box Hill North", href: "/locations/melbourne/box-hill-north" },
-                { name: "Nunawading", href: "/locations/melbourne/nunawading" },
-                { name: "Forest Hill", href: "/locations/melbourne/forest-hill" },
-                { name: "Vermont", href: "/locations/melbourne/vermont" },
-                { name: "Vermont South", href: "/locations/melbourne/vermont-south" },
                 { name: "Camberwell", href: "/locations/melbourne/camberwell" },
                 { name: "Doncaster", href: "/locations/melbourne/doncaster" },
               ].map((l) => (

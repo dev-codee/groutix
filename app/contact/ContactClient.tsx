@@ -2,6 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
+import { INSPECTIONS_PAUSED } from "@/lib/inspectionCta";
 import {
   Phone,
   Mail,
@@ -57,7 +58,9 @@ const STEPS = [
   {
     icon: <ClipboardCheck className="h-5 w-5 text-primary" />,
     title: "2. We review your enquiry",
-    text: "We look at your photos and details, then book your free inspection at a time from the form that suits you.",
+    text: INSPECTIONS_PAUSED
+      ? "We look at your photos and details, then contact you about your quote."
+      : "We look at your photos and details, then book your free inspection at a time from the form that suits you.",
   },
   {
     icon: <CalendarCheck2 className="h-5 w-5 text-primary" />,
@@ -136,7 +139,7 @@ export default function ContactClient() {
               <h2 className="text-2xl font-black text-neutral-900">Get your free quote</h2>
               <p className="text-neutral-600 mt-1.5 leading-relaxed">
                 Choose the service, describe the problem and add photos — that&apos;s everything we
-                need to review your job and book your free inspection.
+                need to review your job{INSPECTIONS_PAUSED ? " and prepare your quote" : " and book your free inspection"}.
               </p>
               <div className="mt-5">
                 <QuoteFormV2 idPrefix="contactqf" variant="hero" />
@@ -195,7 +198,7 @@ export default function ContactClient() {
                 </li>
                 <li className="flex gap-2.5">
                   <BadgeCheck className="h-5 w-5 flex-shrink-0 text-white/80" />
-                  <span><strong>Free inspections</strong> and upfront quotes across Melbourne &amp; Victoria</span>
+                  <span><strong>{INSPECTIONS_PAUSED ? "Free quotes" : "Free inspections"}</strong> {INSPECTIONS_PAUSED ? "with upfront pricing" : "and upfront quotes"} across Melbourne &amp; Victoria</span>
                 </li>
                 <li className="flex gap-2.5">
                   <Star className="h-5 w-5 flex-shrink-0 text-white/80" />
@@ -315,7 +318,7 @@ export default function ContactClient() {
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
           <h2 className="text-3xl sm:text-4xl font-black tracking-tight">Ready to fix your shower properly?</h2>
           <p className="text-white/80 text-lg">
-            Send your photos today and book a free inspection — or talk to us first on {phone}.
+            {INSPECTIONS_PAUSED ? "Send your photos today for a free quote" : "Send your photos today and book a free inspection"} — or talk to us first on {phone}.
             Your details go straight to the Groutix team and nowhere else.
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-1">

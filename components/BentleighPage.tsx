@@ -492,10 +492,6 @@ export default function BentleighPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Bentleigh East", href: "/locations/melbourne/bentleigh-east" },
-                { name: "McKinnon", href: "/locations/melbourne/mckinnon" },
-                { name: "Ormond", href: "/locations/melbourne/ormond" },
-                { name: "Moorabbin", href: "/locations/melbourne/moorabbin" },
                 { name: "Brighton", href: "/locations/melbourne/brighton" },
                 { name: "Carnegie", href: "/locations/melbourne/carnegie" },
               ].map((l) => (

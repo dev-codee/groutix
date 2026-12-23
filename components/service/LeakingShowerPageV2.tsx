@@ -26,6 +26,7 @@ import {
 } from "@/components/v2/ui";
 import HeroContactBadges from "@/components/HeroContactBadges";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
+import { INSPECTION_CTA } from "@/lib/inspectionCta";
 
 const googleReviewsUrl = "https://www.google.com/maps/place/Groutix";
 const SITE_URL = "https://groutix.com";
@@ -112,6 +113,13 @@ const sources: Array<[string, string, string]> = [
   ["Pipes, mixer or fittings behind the wall", "Water that keeps flowing when the shower is off, wet wall around the tap", "Licensed plumber"],
 ];
 
+const showerRepairs: Array<{ title: string; text: string; href: string; link: string }> = [
+  { title: "Worn or cracked grout", text: "The failed grout is removed and the joints are rebuilt with waterproof epoxy grout.", href: "/shower-regrouting", link: "Shower regrouting" },
+  { title: "Split or mouldy silicone", text: "Shower resealing replaces the silicone at the corners, the floor junction and the screen base. It suits a shower where the grout is still sound.", href: "/silicone-recaulking", link: "Shower resealing" },
+  { title: "A cracked or leaking shower base", text: "We check the base, the joints around it and the drain edge, then explain which repair suits the damage.", href: "/shower-base-repair", link: "Shower base repair" },
+  { title: "Loose or cracked shower tiles", text: "Damaged tiles are refixed or replaced, and the grout around them is made good.", href: "/small-tiling-jobs", link: "Small tiling jobs" },
+];
+
 const damage: Array<{ Icon: LucideIcon; title: string; description: string; img?: string; imgAlt?: string }> = [
   { Icon: House, title: "Walls and plasterboard", description: "Swelling, bubbling paint, crumbling lining", img: "/damp-patch-leak-before.webp", imgAlt: "Damp and water staining spreading through the walls around a leaking shower in Melbourne" },
   { Icon: Layers, title: "Timber framing and floor", description: "Rot can start out of sight while water tracks behind the tiles" },
@@ -159,7 +167,7 @@ export default function LeakingShowerPageV2({ reviews }: { reviews: Review[] }) 
     name: "Leaking Shower Repair Melbourne",
     description: "Leaking shower repair in Melbourne: failed grout and silicone removed, joints rebuilt with waterproof epoxy grout and resealed, without removing tiles.",
     areaServed: { "@type": "City", name: "Melbourne" },
-    provider: { "@type": "LocalBusiness", name: "Groutix", url: SITE_URL },
+    provider: { "@id": `${SITE_URL}/#localbusiness` },
     url: `${SITE_URL}/leaking-shower-repair`,
   };
 
@@ -241,7 +249,7 @@ export default function LeakingShowerPageV2({ reviews }: { reviews: Review[] }) 
                   <h3 className="text-[clamp(22px,2.4vw,30px)] font-bold leading-snug text-slate-900">{r.heading}</h3>
                   <p className="mt-3 text-[17px] leading-relaxed text-slate-600">{r.text}</p>
                   <div className="mt-6 flex flex-wrap gap-3">
-                    <Link href="#quote-form" className={btnNavy}>Book a Free Inspection</Link>
+                    <Link href="#quote-form" className={btnNavy}>{INSPECTION_CTA}</Link>
                     <a href={tel} className={btnGold}><Phone className="h-4 w-4" aria-hidden="true" />{phone}</a>
                   </div>
                 </div>
@@ -312,6 +320,25 @@ export default function LeakingShowerPageV2({ reviews }: { reviews: Review[] }) 
               A shower is only as watertight as its weakest junction, which is why we check the corners, the floor junction and the screen seals, not just the grout lines. Plumbing work in Victoria must be done by a licensed plumber. If we suspect a pipe leak, we say so and do not charge for a repair that will not fix it.
             </Callout>
           </div>
+        </Section>
+
+        {/* 4b. SHOWER REPAIRS */}
+        <Section id="shower-repairs">
+          <SectionHead k="Shower Repairs" title="Which Shower Repairs Do We Do?">
+            <p className={lead}>We repair the tiled parts of a shower: grout, silicone, the base and the tiles. Some showers need one of these repairs, others need two done together.</p>
+          </SectionHead>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {showerRepairs.map((r) => (
+              <div key={r.href} className={card}>
+                <h3 className={cardTitle}>{r.title}</h3>
+                <p className={cardText}>{r.text}</p>
+                <Link href={r.href} className="mt-3 inline-block text-sm font-bold text-[#2F63CC] hover:underline">{r.link} →</Link>
+              </div>
+            ))}
+          </div>
+          <p className={`${lead} mx-auto mt-8 max-w-3xl md:text-center`}>
+            Dripping taps, shower heads, mixers and pipes are plumbing repairs, so call a licensed plumber for those.
+          </p>
         </Section>
 
         {/* 5. DAMAGE */}

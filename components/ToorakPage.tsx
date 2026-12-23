@@ -465,6 +465,7 @@ export default function ToorakPage({
               {[
                 { name: "South Yarra", href: "/locations/melbourne/south-yarra" },
                 { name: "Malvern", href: "/locations/melbourne/malvern" },
+                { name: "Armadale", href: "/locations/melbourne/armadale" },
               ].map((l) => (
                 <Link
                   key={l.name}

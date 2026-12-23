@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import ReviewCard from "@/components/ReviewCard";
 import { Phone, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Check } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import HeroQuoteForm from "@/components/HeroQuoteForm";
@@ -166,18 +166,16 @@ function FaqItem({ q, a }: { q: string; a: string }) {
         <span className="font-semibold text-neutral-900 text-base leading-snug">{q}</span>
         {open ? <ChevronUp className="h-4 w-4 text-[#2F63CC] flex-shrink-0" /> : <ChevronDown className="h-4 w-4 text-neutral-400 flex-shrink-0" />}
       </div>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.3 }}
-          >
-            <p className="px-5 pb-4 text-base text-neutral-600 leading-relaxed border-t border-neutral-100 pt-3">{a}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Always in the HTML, so search engines can read the answer before a click. */}
+      <motion.div
+        initial={false}
+        animate={open ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }}
+        transition={{ duration: 0.3 }}
+        className="overflow-hidden"
+        aria-hidden={!open}
+      >
+        <p className="px-5 pb-4 text-base text-neutral-600 leading-relaxed border-t border-neutral-100 pt-3">{a}</p>
+      </motion.div>
     </motion.li>
   );
 }

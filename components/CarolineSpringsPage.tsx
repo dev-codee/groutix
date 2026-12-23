@@ -455,9 +455,7 @@ export default function CarolineSpringsPage({
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
                 { name: "Point Cook", href: "/locations/melbourne/point-cook" },
-                { name: "Sydenham", href: "/locations/melbourne/sydenham" },
-                { name: "Deer Park", href: "/locations/melbourne/deer-park" },
-                { name: "Keilor Downs", href: "/locations/melbourne/keilor-downs" },
+                { name: "Sydenham", href: "/locations/melbourne/st-albans" },
               ].map((l) => (
                 <Link
                   key={l.name}

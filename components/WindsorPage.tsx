@@ -479,7 +479,7 @@ export default function WindsorPage({
               {[
                 { name: "St Kilda", href: "/locations/melbourne/st-kilda" },
                 { name: "South Yarra", href: "/locations/melbourne/south-yarra" },
-                { name: "Prahran", href: "/locations/melbourne/prahran" },
+                { name: "Armadale", href: "/locations/melbourne/armadale" },
                 { name: "Balaclava", href: "/locations/melbourne/balaclava" },
                 { name: "Richmond", href: "/locations/melbourne/richmond" },
               ].map((l) => (

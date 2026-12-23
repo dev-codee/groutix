@@ -478,7 +478,6 @@ export default function RichmondPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Cremorne", href: "/locations/melbourne/cremorne" },
                 { name: "Fitzroy", href: "/locations/melbourne/fitzroy" },
                 { name: "Hawthorn", href: "/locations/melbourne/hawthorn" },
                 { name: "Melbourne CBD", href: "/locations/melbourne/melbourne-cbd" },

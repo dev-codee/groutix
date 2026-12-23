@@ -1,4 +1,4 @@
-export const SILICONE_META_TITLE = "Silicone Replacement Melbourne | Shower & Bath Recaulking | Groutix";
+export const SILICONE_META_TITLE = "Silicone Replacement & Shower Resealing Melbourne | Groutix";
 
 // Answers are shared by visible FAQs and JSON-LD. The 24 hour cure time, the
 // silicone service life and the 2 year workmanship warranty were confirmed by
@@ -16,6 +16,7 @@ export const siliconeFaqs = [
   { q: "Can you replace silicone around a bath or vanity?", a: "Yes. We replace silicone anywhere two wet area surfaces meet." },
   { q: "How long does new silicone last?", a: "Premium sanitary-grade silicone can last several years when professionally installed and properly maintained. At Groutix, we use high-quality, mould-resistant silicone specifically designed for long-term durability, flexibility and moisture resistance. Our thorough surface preparation and professional installation help maximise the lifespan of your silicone. All eligible silicone replacement works are backed by our 2-year workmanship warranty." },
   { q: "Why does silicone go black?", a: "Silicone typically turns black due to mould growth caused by prolonged moisture exposure, poor ventilation and the accumulation of soap residue. Once mould penetrates the silicone, regular cleaning is unlikely to eliminate it completely. At Groutix, we remove the affected silicone, thoroughly clean and treat the joints, and apply premium mould-resistant silicone to restore a clean, hygienic and professionally sealed finish while helping minimise future mould growth." },
+  { q: "What is shower resealing?", a: "Shower resealing means removing the old silicone at the corners, the wall and floor junction and the screen base, then applying a fresh bead. It suits a shower where the silicone has failed but the grout is still sound. If the grout is cracked or soft as well, the shower needs regrouting and resealing together." },
 ];
 
 export const siliconePhotoSlots = ["Shower corner", "Bath edge", "Screen base", "Vanity"];

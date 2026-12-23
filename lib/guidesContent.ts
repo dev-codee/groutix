@@ -19,6 +19,9 @@ export interface GuideSection {
 
 export interface Guide {
   slug: string;
+  /** ISO dates. Change `updated` only when the content really changes. */
+  published: string;
+  updated: string;
   metaTitle: string;
   metaDescription: string;
   h1: string;
@@ -38,6 +41,8 @@ export interface Guide {
 export const GUIDES: Guide[] = [
   {
     slug: "shower-still-leaking-after-regrouting",
+    published: "2026-12-01",
+    updated: "2026-12-01",
     metaTitle: "Shower Still Leaking After Regrouting? Causes, Tests and Fixes",
     metaDescription:
       "Shower still leaking after regrouting? The six causes, simple tests that separate grout from waterproofing from plumbing, and what to do next in Melbourne.",
@@ -290,6 +295,8 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "shower-leaking-into-ceiling-below",
+    published: "2026-12-01",
+    updated: "2026-12-01",
     metaTitle: "Shower Leaking Through the Ceiling? What To Do First",
     metaDescription:
       "Shower leaking through the ceiling? Make it safe, find the real source, and repair the grout, silicone or waterproofing that is letting the water through.",
@@ -438,6 +445,172 @@ export const GUIDES: Guide[] = [
         question: "How long will the ceiling take to dry after the leak is fixed?",
         answer:
           "It depends how long the leak ran and how much water the ceiling and floor absorbed. A short leak can dry in days. A long running one can take weeks, especially inside a closed ceiling cavity. Plaster should not be closed up or painted until the timber and lining are properly dry, because sealing damp in is how mould starts. Drying time is the part of the job that sets your real timeline.",
+      },
+    ],
+  },
+  {
+    slug: "shower-sealing-resealing-or-regrouting",
+    published: "2026-12-23",
+    updated: "2026-12-23",
+    metaTitle: "Shower Sealing, Resealing or Regrouting? How To Choose",
+    metaDescription:
+      "Shower sealing can mean three different jobs. See what grout sealer, new silicone and regrouting each fix, and how to tell which one your shower needs.",
+    h1: "Shower Sealing, Resealing or Regrouting: Which One Do You Need?",
+    intro:
+      "Ask three people about shower sealing and you may get three different jobs. One means a clear sealer brushed onto the grout. One means new silicone in the corners. One means cutting out the grout and starting again. They cost different amounts and fix different problems, so it pays to know which one you are being quoted for.",
+    quickAnswer:
+      "If the silicone is split, peeling or black but the grout is still hard and complete, the shower needs resealing. If the grout is cracked, soft or missing, it needs regrouting, with new silicone at the same time. A clear grout sealer helps sound cement grout resist stains and moisture. It does not repair cracked grout and it does not stop a leak.",
+    heroImage: "/leaking-shower-mouldy-corner-peeling-sealant.webp",
+    heroAlt: "Shower corner with split, peeling sealant and black mould along the edge of the base",
+    cardText:
+      "Three jobs get called shower sealing. What each one fixes, a two minute check you can do yourself, and when none of them is enough.",
+    serviceHref: "/silicone-recaulking",
+    serviceLabel: "Silicone Replacement and Resealing",
+    ctaHeading: "Not sure which one your shower needs?",
+    ctaText:
+      "Send us close photos of the corners, the floor junction and the grout lines. We will tell you whether it looks like a reseal, a regrout or something else.",
+    sections: [
+      {
+        id: "three-jobs",
+        heading: "What Does Shower Sealing Mean?",
+        blocks: [
+          {
+            type: "p",
+            text: "The term covers three jobs. When you compare quotes, ask which one is included, because a low price for sealing may only cover one of them.",
+          },
+          {
+            type: "table",
+            head: ["The job", "What it does"],
+            rows: [
+              ["Grout sealer", "A clear liquid applied to sound cement grout. It slows down how quickly the grout takes in water and stains."],
+              ["Resealing", "The old silicone is cut out of the corners, the floor junction and the screen base, and a fresh bead goes in."],
+              ["Regrouting", "The failed grout is removed from the tile joints and replaced. The silicone is normally renewed as part of the same job."],
+            ],
+          },
+        ],
+      },
+      {
+        id: "check",
+        heading: "How To Tell Which One You Need",
+        blocks: [
+          {
+            type: "p",
+            text: "Dry the shower, turn on a bright light and check these four things. It takes about two minutes.",
+          },
+          {
+            type: "list",
+            items: [
+              { lead: "Press the grout with a fingernail.", text: "Sound grout is hard. If it crumbles, powders or has gaps, sealing over it will not help and it needs regrouting." },
+              { lead: "Follow the silicone around the base.", text: "Look for splits, lifted edges and black spots that do not clean off. If the grout beside it is still hard, a reseal may be all you need." },
+              { lead: "Tap a few tiles.", text: "A hollow sound can mean the tile has come away underneath. That should be checked before any grout or silicone work." },
+              { lead: "Look outside the shower.", text: "Check the wall behind it, the skirting and the ceiling below. Damp in any of these places means you need the cause found first." },
+            ],
+          },
+          {
+            type: "table",
+            head: ["What you see", "What usually suits it"],
+            rows: [
+              ["Hard, complete cement grout that stains easily", "Clean it, let it dry, then apply a grout sealer"],
+              ["Split, peeling or black silicone beside hard grout", "Resealing"],
+              ["Cracked, soft or missing grout", "Regrouting with new silicone"],
+              ["Damp walls, or a stain on the ceiling below", "Find the source of the leak before choosing a repair"],
+            ],
+          },
+        ],
+      },
+      {
+        id: "grout-sealer",
+        heading: "Will a Grout Sealer Stop a Shower Leaking?",
+        blocks: [
+          {
+            type: "p",
+            text: "No. A sealer makes sound cement grout less absorbent. It cannot fill a crack, hold a loose joint together or replace silicone that has pulled away. It also does nothing for the waterproofing layer under the tiles.",
+          },
+          {
+            type: "p",
+            text: "A sealer is worth using when the grout is cement based and in good condition. New grout has to cure first. [Selleys says at least 72 hours is typical](https://directory.selleys.com.au/tiling/tile-grout/selleys-white-for-life-grout-sealer-125ml-guide/), and some cement grouts need up to 28 days, so follow the instructions on the product you use.",
+          },
+          {
+            type: "p",
+            text: "[Epoxy grout](/epoxy-grout) is different. It is made from resin and does not soak up water the way cement grout does, so it does not normally need a sealer.",
+          },
+        ],
+      },
+      {
+        id: "resealing",
+        heading: "When Resealing Is Enough",
+        blocks: [
+          {
+            type: "p",
+            text: "Silicone goes wherever two surfaces meet and can move: the internal corners, the line where the wall meets the floor or base, and around the screen. It wears out before good grout does, so a shower can need new silicone while the grout is still fine.",
+          },
+          {
+            type: "p",
+            text: "The old bead has to come out completely. New silicone does not bond well to old silicone, so a fresh bead over the top soon peels. After a [silicone replacement](/silicone-recaulking), our silicone needs 24 hours to cure before the shower is used.",
+          },
+          {
+            type: "image",
+            src: "/leaking-shower-base-resealed-after.webp",
+            alt: "White shower base with fresh silicone where the tiled walls meet the base",
+            caption: "A shower base after resealing, with fresh silicone where the walls meet the base.",
+          },
+        ],
+      },
+      {
+        id: "regrouting",
+        heading: "When You Need Regrouting Instead",
+        blocks: [
+          {
+            type: "p",
+            text: "Once grout has cracked or turned soft, water has a path through it. New silicone at the edges leaves that path open. [Shower regrouting](/shower-regrouting) removes the failed grout and rebuilds the joints, and the silicone is replaced while the shower is dry and open. Sound tiles stay where they are.",
+          },
+          {
+            type: "p",
+            text: "If only a small part of the grout looks bad, check the rest before you agree to a patch. Grout in the same shower is usually the same age and has had the same use.",
+          },
+        ],
+      },
+      {
+        id: "not-enough",
+        heading: "When Neither Job Will Fix It",
+        blocks: [
+          {
+            type: "p",
+            text: "Resealing and regrouting repair the surface. They cannot repair a failed waterproofing membrane, a leaking drain connection or a pipe in the wall. If water still appears after the surface has been repaired, read our guide on [a shower that still leaks after regrouting](/guides/shower-still-leaking-after-regrouting). If there is damp now, start with [leaking shower repair](/leaking-shower-repair) so the cause is found first.",
+          },
+          {
+            type: "callout",
+            title: "Before you accept a quote",
+            text: "Ask three questions. Will the old silicone be removed completely? Is any grout being replaced, and where? What does the warranty cover, and for how long?",
+          },
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: "Is shower sealing the same as waterproofing?",
+        answer:
+          "No. Waterproofing is a membrane that sits under the tiles. Sealing works on the surface, on the grout or the silicone joints. A sealed surface sends less water to the membrane, but it does not replace one.",
+      },
+      {
+        question: "Can I reseal a shower without regrouting it?",
+        answer:
+          "Yes, if the grout is hard, complete and free of cracks. If the grout is failing as well, do both jobs together. Otherwise water can still get in through the tile joints.",
+      },
+      {
+        question: "Can I put grout sealer over cracked grout?",
+        answer:
+          "It will not repair it. A sealer soaks into sound grout and cannot bridge a crack or fill a gap. Replace the cracked grout first.",
+      },
+      {
+        question: "Does epoxy grout need to be sealed?",
+        answer:
+          "Not normally. Epoxy grout is made from resin, so it does not absorb water like cement grout. The silicone in the corners and around the base still wears and will need replacing over time.",
+      },
+      {
+        question: "What does shower resealing cost?",
+        answer:
+          "It depends on how many joints need new silicone, how hard the old silicone is to remove and whether the grout needs work too. Send photos and we can quote for your shower.",
       },
     ],
   },

@@ -508,9 +508,6 @@ export default function ChelseaPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Cheltenham", href: "/locations/melbourne/cheltenham" },
-                { name: "Mentone", href: "/locations/melbourne/mentone" },
-                { name: "Patterson Lakes", href: "/locations/melbourne/patterson-lakes" },
                 { name: "Brighton", href: "/locations/melbourne/brighton" },
                 { name: "Dandenong", href: "/locations/melbourne/dandenong" },
               ].map((l) => (

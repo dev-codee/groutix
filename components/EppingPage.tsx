@@ -449,12 +449,6 @@ export default function EppingPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "South Morang", href: "/locations/melbourne/south-morang" },
-                { name: "Mill Park", href: "/locations/melbourne/mill-park" },
-                { name: "Lalor", href: "/locations/melbourne/lalor" },
-                { name: "Thomastown", href: "/locations/melbourne/thomastown" },
-                { name: "Wollert", href: "/locations/melbourne/wollert" },
-                { name: "Bundoora", href: "/locations/melbourne/bundoora" },
                 { name: "Craigieburn", href: "/locations/melbourne/craigieburn" },
                 { name: "Heidelberg", href: "/locations/melbourne/heidelberg" },
               ].map((l) => (

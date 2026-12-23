@@ -557,7 +557,6 @@ export default function WyndhamValePage({
               {[
                 { name: "Tarneit", href: "/locations/melbourne/tarneit" },
                 { name: "Werribee", href: "/locations/melbourne/werribee" },
-                { name: "Hoppers Crossing", href: "/locations/melbourne/hoppers-crossing" },
                 { name: "All Melbourne Areas", href: "/locations/melbourne" },
               ].map((l) => (
                 <Link

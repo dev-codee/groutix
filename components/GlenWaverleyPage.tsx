@@ -457,11 +457,6 @@ export default function GlenWaverleyPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Mount Waverley", href: "/locations/melbourne/mount-waverley" },
-                { name: "Wheelers Hill", href: "/locations/melbourne/wheelers-hill" },
-                { name: "Mulgrave", href: "/locations/melbourne/mulgrave" },
-                { name: "Oakleigh", href: "/locations/melbourne/oakleigh" },
-                { name: "Clayton", href: "/locations/melbourne/clayton" },
                 { name: "Ringwood", href: "/locations/melbourne/ringwood" },
               ].map((l) => (
                 <Link

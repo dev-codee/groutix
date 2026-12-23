@@ -459,15 +459,6 @@ export default function RingwoodPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Ringwood East", href: "/locations/melbourne/ringwood-east" },
-                { name: "Ringwood North", href: "/locations/melbourne/ringwood-north" },
-                { name: "Croydon", href: "/locations/melbourne/croydon" },
-                { name: "Kilsyth", href: "/locations/melbourne/kilsyth" },
-                { name: "Bayswater", href: "/locations/melbourne/bayswater" },
-                { name: "Boronia", href: "/locations/melbourne/boronia" },
-                { name: "Ferntree Gully", href: "/locations/melbourne/ferntree-gully" },
-                { name: "Wantirna", href: "/locations/melbourne/wantirna" },
-                { name: "Wantirna South", href: "/locations/melbourne/wantirna-south" },
                 { name: "Box Hill", href: "/locations/melbourne/box-hill" },
               ].map((l) => (
                 <Link

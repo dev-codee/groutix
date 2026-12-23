@@ -458,9 +458,6 @@ export default function CamberwellPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Canterbury", href: "/locations/melbourne/canterbury" },
-                { name: "Balwyn", href: "/locations/melbourne/balwyn" },
-                { name: "Balwyn North", href: "/locations/melbourne/balwyn-north" },
                 { name: "Box Hill", href: "/locations/melbourne/box-hill" },
               ].map((l) => (
                 <Link

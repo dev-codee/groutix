@@ -429,8 +429,7 @@ export default function PointCookPage({
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
                 { name: "Werribee", href: "/locations/melbourne/werribee" },
-                { name: "Hoppers Crossing", href: "/locations/melbourne/hoppers-crossing" },
-                { name: "Altona Meadows", href: "/locations/melbourne/altona-meadows" },
+                { name: "Altona Meadows", href: "/locations/melbourne/hobsons-bay" },
                 { name: "Laverton", href: "/locations/melbourne/laverton" },
               ].map((l) => (
                 <Link

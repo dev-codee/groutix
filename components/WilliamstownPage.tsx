@@ -588,8 +588,6 @@ export default function WilliamstownPage({
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
                 { name: "Williamstown North", href: "/locations/melbourne/williamstown-north" },
-                { name: "Altona", href: "/locations/melbourne/altona" },
-                { name: "Altona North", href: "/locations/melbourne/altona-north" },
                 { name: "Hobsons Bay", href: "/locations/melbourne/hobsons-bay" },
                 { name: "All Melbourne Areas", href: "/locations/melbourne" },
               ].map((l) => (

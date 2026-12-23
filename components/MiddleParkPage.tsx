@@ -479,7 +479,6 @@ export default function MiddleParkPage({
                 { name: "Albert Park", href: "/locations/melbourne/albert-park" },
                 { name: "South Melbourne", href: "/locations/melbourne/south-melbourne" },
                 { name: "St Kilda", href: "/locations/melbourne/st-kilda" },
-                { name: "Port Melbourne", href: "/locations/melbourne/port-melbourne" },
               ].map((l) => (
                 <Link
                   key={l.name}

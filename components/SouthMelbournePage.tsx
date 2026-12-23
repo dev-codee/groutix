@@ -466,7 +466,6 @@ export default function SouthMelbournePage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Port Melbourne", href: "/locations/melbourne/port-melbourne" },
                 { name: "Albert Park", href: "/locations/melbourne/albert-park" },
                 { name: "Middle Park", href: "/locations/melbourne/middle-park" },
                 { name: "Melbourne CBD", href: "/locations/melbourne/melbourne-cbd" },

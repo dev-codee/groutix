@@ -459,10 +459,9 @@ export default function EssendonPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Moonee Ponds", href: "/locations/melbourne/moonee-ponds" },
-                { name: "Ascot Vale", href: "/locations/melbourne/ascot-vale" },
-                { name: "Strathmore", href: "/locations/melbourne/strathmore" },
-                { name: "Flemington", href: "/locations/melbourne/flemington" },
+                { name: "Brunswick", href: "/locations/melbourne/brunswick" },
+                { name: "Broadmeadows", href: "/locations/melbourne/broadmeadows" },
+                { name: "Maribyrnong", href: "/locations/melbourne/maribyrnong" },
               ].map((l) => (
                 <Link
                   key={l.name}

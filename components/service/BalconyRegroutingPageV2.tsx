@@ -33,6 +33,7 @@ import {
 } from "@/components/v2/ui";
 import HeroContactBadges from "@/components/HeroContactBadges";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
+import { INSPECTION_CARD_TITLE, INSPECTION_CTA, INSPECTIONS_PAUSED } from "@/lib/inspectionCta";
 import { useGoogleRating } from "@/components/useGoogleRating";
 
 type IconCard = { title: string; body: string; Icon: ComponentType<{ className?: string }> };
@@ -95,7 +96,7 @@ export default function BalconyRegroutingPageV2({ rating, reviews }: { rating: B
   const isBalcony = (r: Review) => /balcon(?:y|ies)/i.test(r.review);
   const orderedReviews = [...reviews.filter(isBalcony), ...reviews.filter((r) => !isBalcony(r))];
 
-  const inspectionCta = (label = "Book Your Free Inspection") => (
+  const inspectionCta = (label = INSPECTION_CTA) => (
     <div className="mt-8 flex flex-wrap items-center justify-center gap-5">
       <a href="#quote-form" className={btnNavy}>{label} →</a>
       <a href={tel} className="inline-flex items-center gap-2 font-bold text-[#001F97] hover:underline"><Phone className="h-4 w-4" aria-hidden="true" />{phone}</a>
@@ -106,7 +107,7 @@ export default function BalconyRegroutingPageV2({ rating, reviews }: { rating: B
     { title: "10 Year Warranty", body: "On eligible completed work. Scope and terms confirmed in your written quote.", Icon: ShieldCheck },
     { title: `${rating.value.toFixed(1)} Star Google Rating`, body: `Based on ${gr.countLabel} Google reviews through our existing business review source.`, Icon: Sparkles },
     { title: "Grout and Leak Specialists", body: "Regrouting and sealing tiled balconies and wet areas is the work we do every day.", Icon: Wrench },
-    { title: "Free Inspections", body: "Fixed written quotes before the agreed work starts. No obligation.", Icon: Search },
+    { title: INSPECTION_CARD_TITLE, body: "Fixed written quotes before the agreed work starts. No obligation.", Icon: Search },
     { title: "Real Customer Reviews", body: "Read existing feedback from customers we have helped across Melbourne.", Icon: ClipboardCheck },
     { title: "Finished Work Walkthrough", body: "We explain the completed work and the cure time before we leave.", Icon: Eye },
   ];
@@ -304,7 +305,7 @@ export default function BalconyRegroutingPageV2({ rating, reviews }: { rating: B
           <div className="mt-7 flex flex-col items-start gap-6 rounded-xl bg-[linear-gradient(120deg,#06124F_0%,#001F97_100%)] p-7 text-white sm:flex-row sm:items-center sm:justify-between sm:p-9">
             <div>
               <h3 className="text-2xl font-bold">A Clear Quote First</h3>
-              <p className="mt-2 text-[#D6DCF5]">Free inspection, then a fixed written quote before any work starts.</p>
+              <p className="mt-2 text-[#D6DCF5]">{INSPECTIONS_PAUSED ? "You get a fixed written quote before any work starts." : "Free inspection, then a fixed written quote before any work starts."}</p>
             </div>
             <a href="#quote-form" className={`${btnGold} shrink-0`}>Get a Free Quote</a>
           </div>
@@ -366,7 +367,7 @@ export default function BalconyRegroutingPageV2({ rating, reviews }: { rating: B
               </Link>
             ))}
           </div>
-          <p className={`${lead} mt-7 text-center`}>Not sure if your balcony needs regrouting or a leak repair? Call us to arrange a free inspection.</p>
+          <p className={`${lead} mt-7 text-center`}>Not sure if your balcony needs regrouting or a leak repair? {INSPECTIONS_PAUSED ? "Call us or send photos for a free quote." : "Call us to arrange a free inspection."}</p>
           {inspectionCta()}
         </Section>
 
@@ -392,7 +393,7 @@ export default function BalconyRegroutingPageV2({ rating, reviews }: { rating: B
           <div className={`${wrap} relative text-center`}>
             <h2 className="mx-auto max-w-[720px] text-[clamp(28px,3.4vw,44px)] font-black leading-[1.12] [text-wrap:balance]">Book Your Free Balcony Regrouting Quote</h2>
             <p className="mx-auto mt-4 max-w-[640px] text-[17px] leading-relaxed text-[#D6DCF5]">For balcony regrouting across Melbourne, call <a href={tel} className="font-bold text-white underline">{phone}</a> now. Or request a quote online.</p>
-            <p className="mt-2 text-[15px] font-semibold text-[#FBBC04]">Free inspection · Fixed written quote · 10 year warranty on eligible work</p>
+            <p className="mt-2 text-[15px] font-semibold text-[#FBBC04]">{INSPECTIONS_PAUSED ? "Free quote" : "Free inspection"} · Fixed written quote · 10 year warranty on eligible work</p>
             <div className="mt-8 flex flex-wrap justify-center gap-3.5">
               <Link href="#quote-form" className={btnGold}>Get a Free Quote →</Link>
               <a href={tel} className={btnGhost}><Phone className="h-4 w-4" aria-hidden="true" />{phone}</a>

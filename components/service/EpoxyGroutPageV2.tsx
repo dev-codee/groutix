@@ -25,6 +25,7 @@ import {
 } from "@/components/v2/ui";
 import HeroContactBadges from "@/components/HeroContactBadges";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
+import { INSPECTION_CTA, INSPECTIONS_PAUSED } from "@/lib/inspectionCta";
 
 const SITE_URL = "https://groutix.com";
 
@@ -219,7 +220,7 @@ export default function EpoxyGroutPageV2({ reviews = [], rating }: { reviews?: R
     serviceType: "Epoxy grouting",
     name: "Epoxy Grout Melbourne",
     areaServed: { "@type": "City", name: "Melbourne" },
-    provider: { "@type": "LocalBusiness", name: "Groutix", url: SITE_URL },
+    provider: { "@id": `${SITE_URL}/#localbusiness` },
     url: `${SITE_URL}/epoxy-grout`,
   };
 
@@ -303,7 +304,7 @@ export default function EpoxyGroutPageV2({ reviews = [], rating }: { reviews?: R
                   <h3 className="text-[clamp(22px,2.4vw,30px)] font-bold leading-snug text-slate-900">{r.heading}</h3>
                   <p className="mt-3 text-[17px] leading-relaxed text-slate-600">{r.text}</p>
                   <div className="mt-6 flex flex-wrap gap-3">
-                    <Link href="#quote-form" className={btnNavy}>Book a Free Inspection</Link>
+                    <Link href="#quote-form" className={btnNavy}>{INSPECTION_CTA}</Link>
                     <a href={tel} className={btnGold}><Phone className="h-4 w-4" aria-hidden="true" />{phone}</a>
                   </div>
                 </div>
@@ -363,8 +364,8 @@ export default function EpoxyGroutPageV2({ reviews = [], rating }: { reviews?: R
               <p className={lead}>We assess every shower or tiled area before recommending epoxy grout to ensure it is the right fit for the surface and conditions.</p>
               <p className="mt-5 text-lg font-bold text-slate-900">Want a longer-lasting grout solution?</p>
               <div className="mt-4 flex flex-wrap gap-3">
-                <Link href="/contact" className={btnGold}>Get a Free Quote</Link>
-                <Link href="#quote-form" className={btnNavy}>Book an Inspection</Link>
+                <Link href="#quote-form" className={btnGold}>Get a Free Quote</Link>
+                {!INSPECTIONS_PAUSED && <Link href="#quote-form" className={btnNavy}>Book an Inspection</Link>}
               </div>
             </div>
           </div>

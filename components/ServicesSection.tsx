@@ -128,7 +128,7 @@ export default function ServicesSection() {
                   {service.description}
                 </p>
                 <Link
-                  href={`/${service.id}`}
+                  href={service.id === "cracked-grout-or-a-leaking-shower" ? "/leaking-shower-repair" : `/${service.id}`}
                   className="inline-flex items-center gap-1.5 text-accent group-hover:text-primary font-semibold text-base tracking-wide transition-colors mt-2"
                 >
                   <span>Learn more</span>

@@ -552,7 +552,7 @@ export default function DrumcondraPage({
               {[
                 { name: "Geelong West", href: "/locations/geelong/geelong-west" },
                 { name: "North Geelong", href: "/locations/geelong/north-geelong" },
-                { name: "Geelong", href: "/locations/geelong/geelong" },
+                { name: "Geelong", href: "/locations/geelong" },
                 { name: "All Geelong Areas", href: "/locations/geelong" },
               ].map((l) => (
                 <Link

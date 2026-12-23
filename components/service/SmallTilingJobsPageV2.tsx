@@ -28,6 +28,7 @@ import {
 } from "@/components/v2/ui";
 import HeroContactBadges from "@/components/HeroContactBadges";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
+import { INSPECTION_CTA } from "@/lib/inspectionCta";
 
 type IconCard = { title: string; body: ReactNode; Icon: ComponentType<{ className?: string }> };
 
@@ -208,7 +209,7 @@ export default function SmallTilingJobsPageV2({ rating, reviews }: { rating: Bus
             Most small tiling jobs are one tile, one corner or one patch. Fixing them early stops water getting under the surrounding tiles, which is what turns a small repair into a <Link href="/leaking-shower-repair" className={inlineLink}>leaking shower repair</Link>.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="#quote-form" className={btnNavy}>Book a Free Inspection</Link>
+            <Link href="#quote-form" className={btnNavy}>{INSPECTION_CTA}</Link>
             <a href={tel} className={btnGold}><Phone className="h-4 w-4" aria-hidden="true" />{phone}</a>
           </div>
         </Section>

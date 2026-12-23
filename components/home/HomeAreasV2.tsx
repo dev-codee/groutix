@@ -38,7 +38,7 @@ const POPULAR: [string, string][] = [
   ["Windsor", "/locations/melbourne/windsor"],
   ["Middle Park", "/locations/melbourne/middle-park"],
   ["Balaclava", "/locations/melbourne/balaclava"],
-  ["Bentleigh East", "/locations/melbourne/bentleigh-east"],
+  ["Bentleigh East", "/locations/melbourne/bentleigh"],
   ["Sunbury", "/locations/melbourne/sunbury"],
   ["Elwood", "/locations/melbourne/elwood"],
   ["Point Cook", "/locations/melbourne/point-cook"],

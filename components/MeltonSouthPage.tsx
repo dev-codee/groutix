@@ -557,7 +557,7 @@ export default function MeltonSouthPage({
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
                 { name: "Melton", href: "/locations/melbourne/melton" },
-                { name: "Plumpton", href: "/locations/melbourne/plumpton" },
+                { name: "Plumpton", href: "/locations/melbourne/caroline-springs" },
                 { name: "All Melbourne Areas", href: "/locations/melbourne" },
               ].map((l) => (
                 <Link

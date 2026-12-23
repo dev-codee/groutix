@@ -37,6 +37,7 @@ import {
 } from "@/components/v2/ui";
 import HeroContactBadges from "@/components/HeroContactBadges";
 import QuoteFormV2 from "@/components/home/QuoteFormV2";
+import { INSPECTION_CTA } from "@/lib/inspectionCta";
 
 type ResultBlock = { heading: string; text: string; before: string; after: string; beforeAlt: string; afterAlt: string };
 type IconCard = { title: string; body: ReactNode; Icon: ComponentType<{ className?: string }> };
@@ -254,7 +255,7 @@ export default function TileRegroutingPageV2({ rating, reviews }: { rating: Busi
                   <h3 className="text-[clamp(22px,2.4vw,30px)] font-bold leading-snug text-slate-900">{r.heading}</h3>
                   <p className="mt-3 text-[17px] leading-relaxed text-slate-600">{r.text}</p>
                   <div className="mt-6 flex flex-wrap gap-3">
-                    <Link href="#quote-form" className={btnNavy}>Book a Free Inspection</Link>
+                    <Link href="#quote-form" className={btnNavy}>{INSPECTION_CTA}</Link>
                     <a href={tel} className={btnGold}><Phone className="h-4 w-4" aria-hidden="true" />{phone}</a>
                   </div>
                 </div>

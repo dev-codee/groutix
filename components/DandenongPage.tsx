@@ -478,9 +478,6 @@ export default function DandenongPage({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <span className="text-sm font-bold text-neutral-500">Also nearby:</span>
               {[
-                { name: "Noble Park", href: "/locations/melbourne/noble-park" },
-                { name: "Springvale", href: "/locations/melbourne/springvale" },
-                { name: "Keysborough", href: "/locations/melbourne/keysborough" },
                 { name: "Glen Waverley", href: "/locations/melbourne/glen-waverley" },
                 { name: "Chelsea", href: "/locations/melbourne/chelsea" },
               ].map((l) => (

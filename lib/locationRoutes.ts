@@ -1,3 +1,5 @@
+import { CONSOLIDATED_SUBURBS } from "./consolidatedSuburbs";
+
 // Groutix central location routing.
 // Shared source for suburb allowlists, canonical location links
 // and XML sitemap location routes.
@@ -207,6 +209,8 @@ export const LOCATION_REGIONS = [
 export const LOCATION_REDIRECTS: Readonly<
   Record<string, string>
 > = {
+  ...CONSOLIDATED_SUBURBS,
+
   "/locations/melbourne/st-kilda-east":
     "/locations/melbourne/st-kilda",
 

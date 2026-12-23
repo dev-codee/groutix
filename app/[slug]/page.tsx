@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ServicePageTemplate from "@/components/ServicePageTemplate";
 import { getBusinessRating, getReviews } from "@/lib/reviews";
-import { faqJsonLd } from "@/lib/seo";
+import { BUSINESS_ID, faqJsonLd, serviceJsonLd } from "@/lib/seo";
 // Old layout kept in components/SmallTilingJobsPage.tsx; point this import back there to roll back.
 import SmallTilingJobsPage from "@/components/service/SmallTilingJobsPageV2";
 import { SMALL_TILING_META_TITLE, smallTilingFaqs } from "@/lib/smallTilingContent";
@@ -13,7 +13,7 @@ import { SILICONE_META_TITLE, siliconeFaqs } from "@/lib/siliconeRecaulkingConte
 // Old layout kept in components/TileRegroutingPage.tsx; point this import back there to roll back.
 import TileRegroutingPage from "@/components/service/TileRegroutingPageV2";
 import { tileRegroutingFaqs } from "@/lib/tileRegroutingContent";
-import { abs, SITE_URL, OG_SHARE_IMAGE } from "@/lib/seo";
+import { abs, OG_SHARE_IMAGE } from "@/lib/seo";
 // Old layout kept in components/BalconyLeakRepairsPage.tsx; point this import back there to roll back.
 import BalconyLeakRepairsPage from "@/components/service/BalconyLeakRepairsPageV2";
 import { BALCONY_META_TITLE, BALCONY_META_DESCRIPTION, balconyFaqs } from "@/lib/balconyLeakContent";
@@ -95,7 +95,7 @@ const services: Record<string, {
 
   "shower-base-repair": {
     title: "Shower Base Repair",
-    metaTitle: "Shower Base Repair Victoria | Leak-Proof Solutions | Groutix",
+    metaTitle: "Shower Base Repair Melbourne | Leaking Shower Floors",
     metaDesc: "Fix a leaking or cracked shower base fast. Groutix offers reliable shower base repairs across Victoria with no full renovation required.",
     h1Desc: "A cracked or leaking shower base is more than a cosmetic issue. Left unattended, it can lead to serious water damage below the floor. Groutix provides expert shower base repairs, identifying the source of the leak and resealing or restoring the base to a fully watertight standard. We work with tiled bases, acrylic bases and shower trays, offering a cost-effective alternative to ripping out and replacing your entire shower.",
     heroCards: [
@@ -361,7 +361,7 @@ const services: Record<string, {
 
   "real-estate-property-services": {
     title: "Real Estate & Property Services",
-    metaTitle: "Regrouting & Maintenance for Real Estate Agents Victoria | Groutix",
+    metaTitle: "Regrouting for Real Estate Agents & Strata Melbourne",
     metaDesc: "Trusted regrouting, silicone and tiling maintenance for real estate agents and property managers in Victoria. Fast, reliable, inspection-ready results.",
     h1Desc: "Groutix partners with real estate agents, property managers and landlords across Victoria to keep rental and sale properties in top condition. From pre-sale regrouting and silicone refreshes to routine maintenance and leak repairs between tenancies, we help properties present their best and pass inspections with confidence. Flexible scheduling and clear reporting make us a reliable go-to for ongoing property maintenance needs.",
     heroTitle: "Real Estate & Property Services",
@@ -497,9 +497,9 @@ export default async function ServicePage({ params }: Props) {
   if (slug === "balcony-leak-repairs") {
     const [rating, reviews] = await Promise.all([getBusinessRating(), getReviews(5)]);
     const schema = [
-      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/balcony-leak-repairs/#service"), name: "Balcony Leak Repair", serviceType: "Balcony leak repair", url: abs("/balcony-leak-repairs/"), areaServed: { "@type": "City", name: "Melbourne VIC" }, provider: { "@id": `${SITE_URL}/#business` } },
+      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/balcony-leak-repairs#service"), name: "Balcony Leak Repair", serviceType: "Balcony leak repair", url: abs("/balcony-leak-repairs"), areaServed: { "@type": "City", name: "Melbourne VIC" }, provider: { "@id": BUSINESS_ID } },
       faqJsonLd(balconyFaqs),
-      { "@context": "https://schema.org", "@type": "WebPage", "@id": abs("/balcony-leak-repairs/#webpage"), url: abs("/balcony-leak-repairs/"), name: BALCONY_META_TITLE, speakable: { "@type": "SpeakableSpecification", cssSelector: ["#balcony-intro", ".balcony-faq-answer"] } },
+      { "@context": "https://schema.org", "@type": "WebPage", "@id": abs("/balcony-leak-repairs#webpage"), url: abs("/balcony-leak-repairs"), name: BALCONY_META_TITLE, speakable: { "@type": "SpeakableSpecification", cssSelector: ["#balcony-intro", ".balcony-faq-answer"] } },
     ];
     return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} /><BalconyLeakRepairsPage rating={rating} reviews={reviews} /></>;
   }
@@ -507,9 +507,9 @@ export default async function ServicePage({ params }: Props) {
   if (slug === "balcony-regrouting") {
     const [rating, reviews] = await Promise.all([getBusinessRating(), getReviews(5)]);
     const schema = [
-      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/balcony-regrouting/#service"), name: "Balcony Regrouting Melbourne", serviceType: "Balcony regrouting", url: abs("/balcony-regrouting/"), areaServed: { "@type": "City", name: "Melbourne VIC" }, provider: { "@id": `${SITE_URL}/#business` } },
+      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/balcony-regrouting#service"), name: "Balcony Regrouting Melbourne", serviceType: "Balcony regrouting", url: abs("/balcony-regrouting"), areaServed: { "@type": "City", name: "Melbourne VIC" }, provider: { "@id": BUSINESS_ID } },
       faqJsonLd(balconyRegroutingFaqs),
-      { "@context": "https://schema.org", "@type": "WebPage", "@id": abs("/balcony-regrouting/#webpage"), url: abs("/balcony-regrouting/"), name: BALCONY_REGROUTING_META_TITLE, speakable: { "@type": "SpeakableSpecification", cssSelector: ["#balcony-regrouting-intro", ".balcony-regrouting-faq-answer"] } },
+      { "@context": "https://schema.org", "@type": "WebPage", "@id": abs("/balcony-regrouting#webpage"), url: abs("/balcony-regrouting"), name: BALCONY_REGROUTING_META_TITLE, speakable: { "@type": "SpeakableSpecification", cssSelector: ["#balcony-regrouting-intro", ".balcony-regrouting-faq-answer"] } },
     ];
     return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} /><BalconyRegroutingPage rating={rating} reviews={reviews} /></>;
   }
@@ -517,7 +517,7 @@ export default async function ServicePage({ params }: Props) {
   if (slug === "small-tiling-jobs") {
     const [rating, reviews] = await Promise.all([getBusinessRating(), getReviews(3)]);
     const schema = [
-      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/small-tiling-jobs/#service"), name: "Small Tiling Jobs Melbourne", serviceType: "Tile repair", url: abs("/small-tiling-jobs/"), areaServed: { "@type": "City", name: "Melbourne" }, provider: { "@id": `${SITE_URL}/#business` } },
+      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/small-tiling-jobs#service"), name: "Small Tiling Jobs Melbourne", serviceType: "Tile repair", url: abs("/small-tiling-jobs"), areaServed: { "@type": "City", name: "Melbourne" }, provider: { "@id": BUSINESS_ID } },
       faqJsonLd(smallTilingFaqs),
     ];
     return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} /><SmallTilingJobsPage rating={rating} reviews={reviews} /></>;
@@ -526,7 +526,7 @@ export default async function ServicePage({ params }: Props) {
   if (slug === "silicone-recaulking") {
     const [rating, reviews] = await Promise.all([getBusinessRating(), getReviews(3)]);
     const schema = [
-      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/silicone-recaulking/#service"), name: "Silicone Replacement Melbourne", serviceType: "Silicone replacement", url: abs("/silicone-recaulking/"), areaServed: { "@type": "City", name: "Melbourne" }, provider: { "@id": `${SITE_URL}/#business` } },
+      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/silicone-recaulking#service"), name: "Silicone Replacement Melbourne", serviceType: "Silicone replacement", url: abs("/silicone-recaulking"), areaServed: { "@type": "City", name: "Melbourne" }, provider: { "@id": BUSINESS_ID } },
       faqJsonLd(siliconeFaqs),
     ];
     return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} /><SiliconeRecaulkingPage rating={rating} reviews={reviews} /></>;
@@ -535,7 +535,7 @@ export default async function ServicePage({ params }: Props) {
   if (slug === "tile-regrouting") {
     const [rating, reviews] = await Promise.all([getBusinessRating(), getReviews(3)]);
     const schema = [
-      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/tile-regrouting/#service"), name: "Tile Regrouting Melbourne", serviceType: "Tile regrouting", url: abs("/tile-regrouting/"), areaServed: { "@type": "City", name: "Melbourne" }, provider: { "@id": `${SITE_URL}/#business` } },
+      { "@context": "https://schema.org", "@type": "Service", "@id": abs("/tile-regrouting#service"), name: "Tile Regrouting Melbourne", serviceType: "Tile regrouting", url: abs("/tile-regrouting"), areaServed: { "@type": "City", name: "Melbourne" }, provider: { "@id": BUSINESS_ID } },
       faqJsonLd(tileRegroutingFaqs),
     ];
     return <><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} /><TileRegroutingPage rating={rating} reviews={reviews} /></>;
@@ -546,9 +546,10 @@ export default async function ServicePage({ params }: Props) {
   if (slug === "shower-regrouting") {
     return (
       <>
+        {/* The FAQ schema is added by the page component, next to the visible questions. */}
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd(s.faqs)) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd(slug, "Shower Regrouting Melbourne", "Shower regrouting")) }}
         />
         <ShowerRegroutingPage reviews={reviews} />
       </>
@@ -559,7 +560,7 @@ export default async function ServicePage({ params }: Props) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd(s.faqs)) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify([serviceJsonLd(slug, s.title, s.title), faqJsonLd(s.faqs)]) }}
       />
       <ServicePageTemplate
         reviews={reviews}
