@@ -4,6 +4,7 @@ import { getDb, getMongoClient } from "@/lib/mongodb";
 import { listTechnicians } from "@/lib/technicians";
 import type { Lead } from "@/components/admin/types";
 import { EarningsError, validateEarningsTotal, calculateEarnings, applyDailyEarningsCaps, earningsBody, earningsCompletionDate, earningsId, earningsInteger, earningsJob, earningsText, invoiceForEarnings, isCancelledEarningsJob, parseEarningsShares, sameEarningsInvoice, sumInvoiceShares, type EarningsData, type EarningsExpense, type EarningsLedger, type EarningsMember, type EarningsPayment, type EarningsEvent, type EarningsSourceLead } from "./teamEarnings";
+import { matchesRegisterFilter } from "./teamEarningsRegister";
 import { defaultTeamEarningsSettings, validateTeamEarningsSettings, type TeamEarningsSettings } from "./teamEarningsSettings";
 
 type LedgerDoc = Omit<EarningsLedger, "id"> & { _id: string };
@@ -83,20 +84,20 @@ export async function listTeamEarnings(): Promise<EarningsData> {
   const invoicesByLead = new Map<string, typeof invoices>();
   for (const invoice of invoices) { const rows = invoicesByLead.get(invoice.leadId) || []; rows.push(invoice); invoicesByLead.set(invoice.leadId, rows); }
   const records = new Map(docs.map(doc => [doc._id, serialize(doc)]));
-  const expensesByLead = new Map(expenseDocs.map(doc => [doc._id, doc.items || []]));
+  const expensesByLead = new Map(expenseDocs.map(doc => [doc._id, doc]));
   const jobs = sources.filter(doc => doc.type !== "support_ticket").map(doc => {
     const id = doc._id.toString();
     const lead = { ...doc, earningsInvoices: (invoicesByLead.get(id) || []).map(invoice => ({ ...invoice.values, earningsKey: String(invoice._id) })), id, createdAt: String(doc.createdAt || ""), bookings: (byLead.get(id) || []).map(b => ({ ...b, bookingId: b.bookingId || b._id.toString() })) } as unknown as EarningsSourceLead;
     const job = earningsJob(lead, roster, records.get(id) || null, settings);
-    job.expenses = expensesByLead.get(id) || [];
-    job.expenseVersion = expenseDocs.find(expense => expense._id === id)?.version || 0;
+    job.expenses = expensesByLead.get(id)?.items || [];
+    job.expenseVersion = expensesByLead.get(id)?.version || 0;
     return job;
   });
   const present = new Set(jobs.map(job => job.id));
   for (const ledger of records.values()) if (!present.has(ledger.id)) {
     const job = earningsJob(missingLead(ledger), roster, ledger, settings);
-    job.expenses = expensesByLead.get(ledger.id) || [];
-    job.expenseVersion = expenseDocs.find(expense => expense._id === ledger.id)?.version || 0;
+    job.expenses = expensesByLead.get(ledger.id)?.items || [];
+    job.expenseVersion = expensesByLead.get(ledger.id)?.version || 0;
     jobs.push(job);
   }
   // Removed members stay identifiable in financial history and summaries.
@@ -118,24 +119,28 @@ export async function listTeamEarnings(): Promise<EarningsData> {
       return capCents === undefined ? [] : [{ memberId, capCents, usedCents: Math.max(0, (used?.get(memberId) || 0) - ownApprovedCents) }];
     });
   }
+  const today = earningsToday();
+  const activeRules = settings.automaticExpenses.filter(rule => rule.active && rule.activeFrom <= today);
   for (const job of jobs) {
     if (isCancelledEarningsJob(job.status) || ["Lost", "Source unavailable"].includes(job.status)) continue;
-    const rules = settings.automaticExpenses.filter(rule => rule.active && job.completionDate >= rule.activeFrom);
-    const current = expensesByLead.get(job.id) || [];
-    let expenseVersion = expenseDocs.find(expense => expense._id === job.id)?.version || 0;
-    for (const rule of rules) {
-      if (current.some(expense => expense.autoRuleId === rule.id)) continue;
-      await expenses.updateOne({ _id: job.id }, { $setOnInsert: { _id: job.id, version: 0, items: [] } }, { upsert: true });
+    const jobDate = matchesRegisterFilter(job, "Completed") ? job.completionDate : job.scheduledAt?.slice(0, 10);
+    if (!jobDate || jobDate > today) continue;
+    const appliedRules = new Set(job.expenses.map(expense => expense.autoRuleId));
+    const pending = activeRules.filter(rule => jobDate >= rule.activeFrom && !appliedRules.has(rule.id));
+    if (!pending.length) continue;
+    await expenses.updateOne({ _id: job.id }, { $setOnInsert: { version: 0, items: [] } }, { upsert: true });
+    for (const rule of pending) {
       const item: EarningsExpense = {
-        id: `auto-${rule.id}`, autoRuleId: rule.id, name: rule.name, amountCents: rule.amountCents,
-        date: job.completionDate, source: "automatic", createdAt: `${rule.activeFrom}T00:00:00.000Z`,
+        id: "auto-" + rule.id, autoRuleId: rule.id, name: rule.name, amountCents: rule.amountCents,
+        date: jobDate, source: "automatic", createdAt: new Date().toISOString(),
         createdBy: settings.updatedBy || "system",
       };
-      const result = await expenses.updateOne({ _id: job.id, "items.autoRuleId": { $ne: rule.id } }, { $push: { items: item }, $inc: { version: 1 } });
-      if (result.matchedCount) { current.push(item); expenseVersion++; }
+      await expenses.updateOne({ _id: job.id, "items.autoRuleId": { $ne: rule.id } }, { $push: { items: item }, $inc: { version: 1 } });
     }
-    job.expenses = current;
-    job.expenseVersion = expenseVersion;
+    // Read the stored version and items together because other requests can also write expenses.
+    const stored = await expenses.findOne({ _id: job.id });
+    job.expenses = stored?.items || [];
+    job.expenseVersion = stored?.version || 0;
   }
   return {
     members: roster, jobs: jobs.filter(job => !isCancelledEarningsJob(job.status)), settings,
@@ -145,9 +150,13 @@ export async function listTeamEarnings(): Promise<EarningsData> {
   };
 }
 
+function earningsToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
 function validMoneyDate(value: unknown, label: string) {
   const date = earningsText(value, label, 10, true);
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const today = earningsToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date || date > today) throw new EarningsError(`Enter a valid ${label.toLowerCase()}, today or earlier.`);
   return date;
 }
@@ -176,7 +185,7 @@ export async function mutateTeamEarningsExpense(id: string, value: unknown, acto
   const requestId = earningsId(body.requestId);
   const version = earningsInteger(body.version, "expense version");
   const action = earningsText(body.action, "Action", 20, true);
-  if (action !== "add" && action !== "remove") throw new EarningsError("Invalid expense action.");
+  if (action !== "add" && action !== "edit" && action !== "remove") throw new EarningsError("Invalid expense action.");
   const requestHash = createHash("sha256").update(JSON.stringify({ id, body })).digest("hex");
   const { expenses, expenseEvents } = await collections();
   const session = (await getMongoClient()).startSession();
@@ -195,21 +204,33 @@ export async function mutateTeamEarningsExpense(id: string, value: unknown, acto
       if (!lead || lead.type === "support_ticket") throw new EarningsError("The original lead is unavailable.", 409);
       const now = new Date().toISOString();
       current ||= { _id: id, version: 0, items: [] };
-      let detail = "";
-      if (action === "add") {
+      const fields = action === "remove" ? null : {
+        name: earningsText(body.name, "Expense name", 100, true),
+        amountCents: earningsInteger(body.amountCents, "expense amount", 1),
+        date: body.date,
+      };
+      const describe = (item: EarningsExpense) => `${item.name}: AUD ${(item.amountCents / 100).toFixed(2)} on ${item.date}`;
+      let detail: string;
+      if (action === "add" && fields) {
         const item: EarningsExpense = {
-          id: requestId, name: earningsText(body.name, "Expense name", 100, true),
-          amountCents: earningsInteger(body.amountCents, "expense amount", 1),
-          date: validMoneyDate(body.date, "Expense date"), source: "manual", createdAt: now, createdBy: actor,
+          ...fields, date: validMoneyDate(fields.date, "Expense date"), id: requestId, source: "manual", createdAt: now, createdBy: actor,
         };
         current.items.push(item);
-        detail = `Added ${item.name}: AUD ${(item.amountCents / 100).toFixed(2)} on ${item.date}.`;
+        detail = `Added ${describe(item)}.`;
       } else {
         const expenseId = earningsText(body.expenseId, "Expense", 100, true);
         const item = current.items.find(expense => expense.id === expenseId && !expense.voidedAt);
         if (!item) throw new EarningsError("Expense was not found or is already removed.", 409);
-        item.voidedAt = now; item.voidedBy = actor;
-        detail = `Removed ${item.name}: AUD ${(item.amountCents / 100).toFixed(2)}.`;
+        if (fields) {
+          const before = describe(item);
+          const date = fields.date === item.date ? item.date : validMoneyDate(fields.date, "Expense date");
+          Object.assign(item, fields, { date, updatedAt: now, updatedBy: actor });
+          detail = `Edited ${before} to ${describe(item)}.`;
+        } else {
+          item.voidedAt = now;
+          item.voidedBy = actor;
+          detail = `Removed ${describe(item)}.`;
+        }
       }
       current.version++;
       if (current.version === 1) await expenses.insertOne(current, { session });

@@ -1,4 +1,4 @@
-import { earningsPaymentBalance, isCancelledEarningsJob, type EarningsJob } from "./teamEarnings";
+import { earningsExpenseTotal, earningsPaymentBalance, isCancelledEarningsJob, type EarningsJob } from "./teamEarnings";
 import { estimatedEarningsShares } from "./teamEarningsCsv";
 import { melbournePaymentInput } from "./invoicePaymentTime";
 
@@ -43,6 +43,7 @@ export function registerTotals(jobs: EarningsJob[]) {
     if (isCancelledEarningsJob(job.status)) return sum;
     sum.invoices += job.receipts?.length || job.invoice?.items?.length || (job.invoice ? 1 : 0);
     sum.value += job.invoice?.totalCents || 0;
+    sum.expenses += earningsExpenseTotal(job.expenses);
     sum.received += (job.receipts || []).reduce((total, invoice) => total + invoice.paidCents, 0);
     for (const share of estimatedEarningsShares(job)) {
       if (job.ledger?.status === "approved") { sum.earned += share.earnedCents; sum.paid += share.paidCents; }
@@ -52,7 +53,7 @@ export function registerTotals(jobs: EarningsJob[]) {
     sum.outstanding += balance.due;
     sum.paidAboveShares += balance.aboveShares;
     return sum;
-  }, { invoices: 0, value: 0, received: 0, earned: 0, paid: 0, estimated: 0, outstanding: 0, paidAboveShares: 0 });
+  }, { invoices: 0, value: 0, received: 0, earned: 0, paid: 0, estimated: 0, outstanding: 0, paidAboveShares: 0, expenses: 0 });
 }
 
 export function memberPaymentEntries(jobs: EarningsJob[], memberId: string) {

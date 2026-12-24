@@ -46,8 +46,13 @@ export interface EarningsPayment {
 }
 export interface EarningsExpense {
   id: string; name: string; amountCents: number; date: string; source: "manual" | "automatic";
-  autoRuleId?: string; createdAt: string; createdBy: string; voidedAt?: string; voidedBy?: string;
+  autoRuleId?: string; createdAt: string; createdBy: string;
+  updatedAt?: string; updatedBy?: string; voidedAt?: string; voidedBy?: string;
 }
+export function earningsExpenseTotal(expenses: EarningsExpense[] = []) {
+  return expenses.reduce((sum, expense) => sum + (expense.voidedAt ? 0 : expense.amountCents), 0);
+}
+
 export interface EarningsEvent { id: string; action: string; actor: string; createdAt: string; detail: string }
 export interface EarningsData { members: EarningsMember[]; jobs: EarningsJob[]; settings?: TeamEarningsSettings; payments?: (EarningsPayment & { jobId: string; jobLabel: string })[] }
 export function earningsBody(value: unknown): Record<string, unknown> {

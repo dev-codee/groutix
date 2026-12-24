@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BriefcaseBusiness, CheckCircle2, CircleDollarSign, Clock3, Download, History, Layers3, Loader2, Plus, Search, TrendingUp, Users, Wallet, X } from "lucide-react";
-import { applyDailyEarningsCaps, calculateEarnings, distributeTeamPool, earningsPaymentBalance, formatEarningsMoney as money, type EarningsShare, type EarningsBasis, type EarningsData, type EarningsEvent, type EarningsJob, type EarningsLedger, type EarningsMember, type EarningsPayment } from "@/lib/teamEarnings";
+import { applyDailyEarningsCaps, calculateEarnings, distributeTeamPool, earningsPaymentBalance, formatEarningsMoney as money, type EarningsShare, type EarningsBasis, type EarningsData, type EarningsEvent, type EarningsExpense, type EarningsJob, type EarningsLedger, type EarningsMember, type EarningsPayment } from "@/lib/teamEarnings";
 import { defaultTeamEarningsSettings, type TeamEarningsSettings } from "@/lib/teamEarningsSettings";
 import { melbournePaymentInput } from "@/lib/invoicePaymentTime";
 
@@ -10,7 +10,7 @@ import { compareRegisterJobs, customerInvoicesForRegister, earningsRegisterDate,
 import { earningsMembersCsv, estimatedEarningsShares as estimatedShares } from "@/lib/teamEarningsCsv";
 import { teamEarningsReport } from "@/lib/teamEarningsReport";
 import type { EarningsExportFormat } from "@/lib/teamEarningsExport";
-import { Settings, Trash2 } from "lucide-react";
+import { Pencil, Settings, Trash2 } from "lucide-react";
 
 const input = "w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs focus:border-blue-500 focus:outline-none disabled:opacity-60";
 const button = "inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
@@ -110,7 +110,7 @@ function WorkBreakdown({ job }: { job: EarningsJob }) {
   </div>)}</div>;
 }
 interface HistoryData { events: EarningsEvent[]; payments: EarningsPayment[]; hasMore: boolean }
-function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseChanged, initialMember, invoiceKey }: { job: EarningsJob; members: EarningsMember[]; settings?: TeamEarningsSettings; onClose: () => void; onChanged: (ledger: EarningsLedger) => void; onExpenseChanged: () => void; initialMember?: string; invoiceKey?: string }) {
+function EarningsDetail({ job, members, settings, onClose, onChanged, initialMember, invoiceKey }: { job: EarningsJob; members: EarningsMember[]; settings?: TeamEarningsSettings; onClose: () => void; onChanged: (ledger: EarningsLedger) => void; initialMember?: string; invoiceKey?: string }) {
   const allocation = job.ledger?.invoiceShares?.find(item => item.invoiceKey === invoiceKey);
   const selectedShares = invoiceKey ? allocation?.shares : job.ledger?.shares;
   const activeShares = selectedShares?.filter(share => !share.paidOnly);
@@ -190,7 +190,7 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
   const shareChanges = { basis, notes, invoiceKey, poolBps, manualShares, shares: rows.map(sharePayload) };
   const receiptIndex = (job.invoice?.items || (job.invoice ? [{ ...job.invoice, key: "primary" }] : [])).findIndex(item => item.key === invoiceKey);
   const jobReceived = invoiceKey ? job.receipts?.[receiptIndex]?.paidCents || 0 : registerTotals([job]).received;
-  const managerBalance = jobReceived - totalEarned - paidAboveShares;
+  const cashBalance = jobReceived - totalEarned - paidAboveShares;
   useEffect(() => {
     const controller = new AbortController();
     queueMicrotask(() => { if (!controller.signal.aborted) { setHistory(null); setHistoryError(""); } });
@@ -314,19 +314,15 @@ function EarningsDetail({ job, members, settings, onClose, onChanged, onExpenseC
       {!job.eligible && <p className="text-xs text-amber-700">{job.unavailableReason}</p>}
       {job.eligible && <p className="text-xs text-slate-500">Calculated from the job invoice and the share settings above. Saving updates Team Summary and pending dues; use Pay after money is sent.</p>}
     </form>
-    {/* Manager balance + Job Expenses side by side, Record Payment below */}
-    <div className="grid gap-2 md:grid-cols-2">
-      <div className="rounded-lg border border-slate-200 bg-amber-50/40 p-2">
-        <h4 className="text-sm font-bold text-slate-800">Manager (Groutix)</h4>
-        <dl className="mt-1.5 space-y-1.5 text-sm">
-          <div className="flex justify-between"><dt className="text-slate-600">Amount Received:</dt><dd className="font-semibold">{money(jobReceived)}</dd></div>
-          <div className="flex justify-between"><dt className="text-slate-600">Less: Team Share:</dt><dd className="font-semibold text-rose-600">- {money(totalEarned)}</dd></div>
-          {paidAboveShares > 0 && <div className="flex justify-between"><dt className="text-slate-600">Less: Payments above shares</dt><dd className="font-semibold text-rose-600">- {money(paidAboveShares)}</dd></div>}
-          <div className="flex justify-between border-t border-amber-200 pt-1.5"><dt className="font-bold text-slate-800">Manager Balance:</dt><dd className="font-bold text-slate-900">{money(managerBalance)}</dd></div>
-        </dl>
-      </div>
-      <JobExpensesInline job={job} onChanged={onExpenseChanged} />
-    </div>
+    <section className="rounded-lg border border-slate-200 bg-amber-50/40 p-2">
+      <h4 className="text-sm font-bold text-slate-800">{invoiceKey ? "Invoice cash balance" : "Job cash balance before expenses"}</h4>
+      <dl className="mt-1.5 space-y-1.5 text-sm">
+        <div className="flex justify-between"><dt>Amount received</dt><dd className="font-semibold">{money(jobReceived)}</dd></div>
+        <div className="flex justify-between"><dt>Team share</dt><dd className="font-semibold text-rose-600">{money(-totalEarned)}</dd></div>
+        {paidAboveShares > 0 && <div className="flex justify-between"><dt>Payments above shares</dt><dd className="font-semibold text-rose-600">{money(-paidAboveShares)}</dd></div>}
+        <div className="flex justify-between border-t border-amber-200 pt-1.5"><dt className="font-bold">Cash balance</dt><dd className="font-bold">{money(cashBalance)}</dd></div>
+      </dl>
+    </section>
     {approved ? <form onSubmit={recordPayment} className="rounded-lg border border-blue-200 bg-blue-50/50 p-2">
       <h4 className="flex items-center gap-1.5 text-sm font-bold text-slate-800"><Wallet className="h-4 w-4 text-blue-600" />Record Payment</h4>
       <p className="mb-1 text-xs text-slate-500">Log money already paid to a team member. Select a row&apos;s <b>Pay</b> button to prefill the amount, or enter it manually.</p>
@@ -418,7 +414,7 @@ function EarningsSettingsDialog({ members, current, onClose, onSaved, onManageTe
           {onManageTeam && <button type="button" className={button} onClick={onManageTeam}><Plus className="h-4 w-4" />Manage CRM employees</button>}
         </section>
         <section className="space-y-2 rounded-xl border border-slate-200 p-2.5">
-          <div><h3 className="font-bold">Automatic Job Expenses</h3><p className="mt-1 text-xs text-slate-500">Active fixed expenses are added once to each eligible job from the rule&apos;s start date. Changing a rule will not rewrite expenses already recorded.</p></div>
+          <div><h3 className="font-bold">Automatic Job Expenses</h3><p className="mt-1 text-xs text-slate-500">Active rules add a fixed cost once per job. The scheduled date (or completion date for completed jobs) must be on or after the start date and have arrived. Edit or remove an applied expense from the job.</p></div>
           {rules.map((rule, index) => <div key={rule.id} className="grid gap-1.5 rounded-lg bg-slate-50 p-2 sm:grid-cols-[minmax(180px,1fr)_160px_150px_auto_auto] sm:items-end">
             <Field name="Expense name"><input className={input} required maxLength={100} placeholder="e.g. Fuel" value={rule.name} onChange={e => setRules(old => old.map((item, i) => i === index ? { ...item, name: e.target.value } : item))} /></Field>
             <Field name="Amount (AUD)"><input className={input} type="number" min="0.01" step="0.01" required value={rule.amount} onChange={e => setRules(old => old.map((item, i) => i === index ? { ...item, amount: e.target.value } : item))} /></Field>
@@ -434,34 +430,78 @@ function EarningsSettingsDialog({ members, current, onClose, onSaved, onManageTe
   </div>;
 }
 
-function JobExpensesInline({ job, onChanged }: { job: EarningsJob; onChanged: () => void }) {
-  const [name, setName] = useState("");
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(today());
+type ExpenseUpdate = { version: number; items: EarningsExpense[] };
+type ExpenseDraft = { id?: string; name: string; amount: string; date: string };
+const emptyExpense = (): ExpenseDraft => ({ name: "", amount: "", date: today() });
+
+function JobExpensesInline({ job, onChanged }: { job: EarningsJob; onChanged: (update: ExpenseUpdate) => void }) {
+  const [draft, setDraft] = useState(emptyExpense);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const activeExpenses = (job.expenses || []).filter(expense => !expense.voidedAt);
-  const totalExpenses = activeExpenses.reduce((sum, expense) => sum + expense.amountCents, 0);
+  const totals = registerTotals([job]);
+  const balance = totals.value - totals.earned - totals.paidAboveShares - totals.expenses;
+  const unavailable = job.status === "Source unavailable";
+  const originalDate = activeExpenses.find(expense => expense.id === draft.id)?.date || "";
+  const latestDate = today();
   async function mutate(payload: Record<string, unknown>) {
-    setBusy(true); setError("");
+    if (busy) return;
+    setBusy(true);
+    setError("");
     try {
-      await api(`/api/admin/team-earnings/${job.id}/expenses`, { method: "POST", body: JSON.stringify({ ...payload, version: job.expenseVersion || 0, requestId: crypto.randomUUID() }) });
-      setName(""); setAmount(""); onChanged();
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+      const update = await api<ExpenseUpdate>(`/api/admin/team-earnings/${job.id}/expenses`, {
+        method: "POST",
+        body: JSON.stringify({ ...payload, version: job.expenseVersion || 0, requestId: crypto.randomUUID() }),
+      });
+      if (payload.action !== "remove" || draft.id === payload.expenseId) setDraft(emptyExpense());
+      onChanged(update);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
-  return <div className="rounded-lg border border-slate-200 bg-white p-2">
-    <div className="flex items-center justify-between gap-2"><h4 className="text-sm font-bold text-slate-800">Job Expenses</h4><span className="text-sm font-semibold">{money(totalExpenses)}</span></div>
-    <div className="mt-1.5 divide-y divide-slate-100">{activeExpenses.map(expense => <div key={expense.id} className="flex items-center justify-between gap-1.5 py-1 text-sm"><span>{expense.name}<span className="ml-2 text-xs text-slate-400">{expense.source === "automatic" ? "Auto" : "Manual"} · {expense.date}</span></span><span className="flex items-center gap-1.5 font-semibold">{money(expense.amountCents)}<button className="rounded-md p-1 text-rose-500 hover:bg-rose-50 disabled:opacity-30" type="button" disabled={busy} aria-label={`Remove expense ${expense.name}`} onClick={() => void mutate({ action: "remove", expenseId: expense.id })}><Trash2 className="h-3.5 w-3.5" /></button></span></div>)}
+
+  function editExpense(expense: EarningsExpense) {
+    setError("");
+    setDraft({ id: expense.id, name: expense.name, amount: (expense.amountCents / 100).toFixed(2), date: expense.date });
+  }
+
+  return <section aria-label="Job expenses" className="space-y-2 rounded-lg border border-slate-200 bg-white p-2">
+    <div className="flex items-center justify-between gap-2"><h4 className="text-sm font-bold text-slate-800">Job Expenses</h4><span className="text-sm font-semibold">{money(totals.expenses)}</span></div>
+    <div className="divide-y divide-slate-100">
+      {activeExpenses.map(expense => <div key={expense.id} className="flex flex-wrap items-center justify-between gap-1.5 py-1 text-sm">
+        <span>{expense.name}<span className="ml-2 text-xs text-slate-500">{expense.source === "automatic" ? expense.updatedAt ? "Auto · Edited" : "Auto" : "Manual"} · {expense.date}</span></span>
+        <div className="flex items-center gap-1.5">
+          <span className="font-semibold">{money(expense.amountCents)}</span>
+          {!unavailable && <>
+            <button className={button} type="button" disabled={busy} aria-label={`Edit expense ${expense.name}`} onClick={() => editExpense(expense)}><Pencil className="h-3.5 w-3.5" /></button>
+            <button className={`${button} text-rose-600`} type="button" disabled={busy} aria-label={`Remove expense ${expense.name}`} onClick={() => void mutate({ action: "remove", expenseId: expense.id })}><Trash2 className="h-3.5 w-3.5" /></button>
+          </>}
+        </div>
+      </div>)}
       {!activeExpenses.length && <p className="py-1 text-xs text-slate-500">No job expenses recorded.</p>}
     </div>
     <ErrorBox error={error} />
-    <form className="mt-1.5 grid gap-1.5 sm:grid-cols-[1fr_90px_130px_auto]" onSubmit={event => { event.preventDefault(); void mutate({ action: "add", name, amountCents: Math.round(Number(amount) * 100), date }); }}>
-      <input className={input} aria-label="Expense name" required maxLength={100} placeholder="e.g. Materials" value={name} onChange={e => setName(e.target.value)} />
-      <input className={input} aria-label="Expense amount" required type="number" min="0.01" step="0.01" placeholder="AUD" value={amount} onChange={e => setAmount(e.target.value)} />
-      <input className={input} aria-label="Expense date" required type="date" max={today()} value={date} onChange={e => setDate(e.target.value)} />
-      <button className={button} type="submit" disabled={busy}><Plus className="h-3.5 w-3.5" />Add</button>
-    </form>
-  </div>;
+    {!unavailable && <form aria-label={draft.id ? "Edit job expense" : "Add job expense"} onSubmit={event => {
+      event.preventDefault();
+      void mutate({ action: draft.id ? "edit" : "add", expenseId: draft.id, name: draft.name, amountCents: Math.round(Number(draft.amount) * 100), date: draft.date });
+    }}>
+      <fieldset disabled={busy} className="grid gap-1.5 sm:grid-cols-3">
+        <Field name="Expense name"><input className={input} required maxLength={100} placeholder="e.g. Materials" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></Field>
+        <Field name="Amount (AUD)"><input className={input} required type="number" min="0.01" step="0.01" value={draft.amount} onChange={e => setDraft({ ...draft, amount: e.target.value })} /></Field>
+        <Field name="Expense date"><input className={input} required type="date" max={originalDate > latestDate ? originalDate : latestDate} value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })} /></Field>
+        <div className="flex gap-1.5 sm:col-span-3">
+          <button className={button} type="submit">{draft.id ? "Save expense" : "Add expense"}</button>
+          {draft.id && <button className={button} type="button" onClick={() => { setDraft(emptyExpense()); setError(""); }}>Cancel edit</button>}
+        </div>
+      </fieldset>
+    </form>}
+    <div className="flex flex-wrap justify-between gap-1.5 border-t border-slate-200 pt-2 text-sm font-semibold">
+      <span>Job balance after expenses</span><span>{money(balance)}</span>
+    </div>
+    <p className="text-xs text-slate-500">Invoice value less approved team earnings, payments above shares and job expenses.</p>
+  </section>;
 }
 
 export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvoices, onAddJob, onManageTeam, refreshKey }: {
@@ -521,7 +561,7 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
   const activeItems = customerInvoicesForRegister(activeJob);
   const legacyApproval = activeJob?.ledger?.status === "approved" && !activeJob.ledger.invoiceShares?.length;
   const selectedInvoiceKey = legacyApproval && !activeInvoiceKey ? undefined : activeItems.some(({ item }) => item.key === activeInvoiceKey) ? activeInvoiceKey : activeItems[0]?.item.key;
-  const expenseTotal = filtered.reduce((sum, job) => sum + (job.expenses || []).filter(expense => !expense.voidedAt).reduce((value, expense) => value + expense.amountCents, 0), 0);
+  const expenseTotal = totals.expenses;
   const managerGross = totals.value - totals.earned - totals.paidAboveShares;
   const managerFinal = managerGross - expenseTotal;
   const memberRows = data.members.filter(m => !memberId || m.id === memberId).map(member => {
@@ -627,8 +667,12 @@ export function TeamEarningsView({ query, onQueryChange, onOpenJob, onManageInvo
             {receipt.payments?.map(payment => <CustomerPaymentTime key={payment.requestId || "legacy"} invoiceId={invoiceId} payment={payment} onSaved={() => { setNotice("Payment time updated."); void load(); }} />)}
           </div>;
         })}</div>{legacyApproval && <p className="text-xs text-amber-700">The existing approval covers the whole job. Selecting an invoice and saving shares replaces that approval. Reverse any recorded team payments first.</p>}</section>}
-        {editorOpen ? <EarningsDetail key={`${activeJob.id}:${selectedInvoiceKey || "legacy"}:${activeJob.ledger?.version || 0}:${selected?.id === activeJob.id ? selected.memberId || "details" : "details"}`} job={activeJob} invoiceKey={selectedInvoiceKey} initialMember={selected?.id === activeJob.id ? selected.memberId : undefined} members={data.members} settings={data.settings} onClose={() => { setEditorOpen(false); setSelected(null); }} onChanged={saved} onExpenseChanged={() => { setNotice("Expense saved to the job record."); void load(); }} />
+        {editorOpen ? <EarningsDetail key={`${activeJob.id}:${selectedInvoiceKey || "legacy"}:${activeJob.ledger?.version || 0}:${selected?.id === activeJob.id ? selected.memberId || "details" : "details"}`} job={activeJob} invoiceKey={selectedInvoiceKey} initialMember={selected?.id === activeJob.id ? selected.memberId : undefined} members={data.members} settings={data.settings} onClose={() => { setEditorOpen(false); setSelected(null); }} onChanged={saved} />
           : <button className={primary} onClick={() => setEditorOpen(true)}>Manage team shares and payments</button>}
+        <JobExpensesInline key={activeJob.id} job={activeJob} onChanged={update => {
+          setData(current => ({ ...current, jobs: current.jobs.map(job => job.id === activeJob.id ? { ...job, expenses: update.items, expenseVersion: update.version } : job) }));
+          setNotice("Job expenses updated.");
+        }} />
         <details className="rounded-xl border border-slate-200 bg-white p-2"><summary className="cursor-pointer text-sm font-semibold">Assigned work & visit progress</summary><div className="mt-2"><WorkBreakdown job={activeJob} /></div></details>
       </section> : tab === "jobs" ? <section className={`${panel} p-4 text-center text-sm text-slate-500`}>Select a job to see earnings and payment details.</section> : null}
       <aside className="space-y-2.5">

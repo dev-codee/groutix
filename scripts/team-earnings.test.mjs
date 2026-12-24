@@ -15,6 +15,7 @@ function fixture() {
   const get = (obj, key) => key.split(".").reduce((a, k) => Array.isArray(a) ? a.flatMap(item => item?.[k] ?? []) : a?.[k], obj);
   const matches = (doc, query) => Object.entries(query).every(([key, value]) => {
     const actual = get(doc, key);
+    if (value && typeof value === "object" && "$exists" in value) return (actual !== undefined) === value.$exists;
     if (value && typeof value === "object" && "$ne" in value) return Array.isArray(actual) ? !actual.includes(value.$ne) : actual !== value.$ne;
     return value instanceof ObjectId ? String(actual) === String(value) : actual === value;
   });
@@ -198,6 +199,41 @@ test("automatic expenses are snapshotted once per eligible job and manual expens
   assert.equal(removed.items.find(expense => expense.source === "manual").voidedBy, "manager");
   assert.equal(f.state.team_earnings_expense_events.length, 2);
 });
+test("job expense edits retain rule identity and audit details, and removed defaults stay removed", async () => {
+  const f = fixture();
+  const rule = { id: randomUUID(), name: "Fuel", amountCents: 2500, active: true, activeFrom: "2026-01-01" };
+  f.state.settings[0].automaticExpenses = [rule];
+  const { jobs: [job] } = await f.api.listTeamEarnings();
+  const expenseId = job.expenses[0].id;
+  const edit = { action: "edit", requestId: randomUUID(), version: 1, expenseId, name: "Fuel and tolls", amountCents: 3275, date: "2026-01-02" };
+  const updated = await f.api.mutateTeamEarningsExpense(leadId, edit, "manager");
+  assert.equal(updated.version, 2);
+  assert.equal(updated.items[0].amountCents, 3275);
+  assert.equal(updated.items[0].autoRuleId, rule.id);
+  assert.equal(updated.items[0].updatedBy, "manager");
+  assert.equal((await f.api.mutateTeamEarningsExpense(leadId, edit, "manager")).version, 2);
+  await assert.rejects(f.api.mutateTeamEarningsExpense(leadId, { ...edit, requestId: randomUUID() }, "manager"), /Expenses changed/);
+  assert.match((await f.api.earningsExpenses(leadId)).events[0].detail, /25\.00.*32\.75/);
+  const remove = { action: "remove", requestId: randomUUID(), version: 2, expenseId };
+  await f.api.mutateTeamEarningsExpense(leadId, remove, "manager");
+  const again = (await f.api.listTeamEarnings()).jobs[0];
+  assert.equal(again.expenses.length, 1);
+  assert.equal(rules.earningsExpenseTotal(again.expenses), 0);
+});
+
+test("automatic expenses apply to due bookings and skip unscheduled leads and future jobs", async () => {
+  const f = fixture();
+  f.state.settings[0].automaticExpenses = [{ id: randomUUID(), name: "Fuel", amountCents: 2500, active: true, activeFrom: "2026-01-01" }];
+  const source = f.state.submissions[0];
+  Object.assign(source, { status: "Job Booked", invoiceNumber: undefined, invoiceAmount: undefined });
+  f.state.submissions.push(
+    { ...source, _id: new ObjectId(secondId), status: "New", jobAt: undefined },
+    { ...source, _id: new ObjectId(memberId), jobAt: "2999-01-01T08:00" },
+  );
+  const result = await f.api.listTeamEarnings();
+  assert.deepEqual(result.jobs.map(job => job.expenses.length), [1, 0, 0]);
+});
+
 test("partial payments reduce due, prevent overpayment, and log actor and reference", async () => {
   const f = fixture(); let a = await approved(f);
   a = await f.mutate("pay", a.version, pay()); assert.equal(a.shares[0].paidCents, 10000);

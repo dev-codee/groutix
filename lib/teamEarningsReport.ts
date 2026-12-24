@@ -1,4 +1,4 @@
-import type { EarningsJob } from "./teamEarnings";
+import { earningsExpenseTotal, type EarningsJob } from "./teamEarnings";
 import { matchesRegisterFilter } from "./teamEarningsRegister";
 
 export const EARNINGS_REPORT_COLUMNS = [
@@ -16,7 +16,7 @@ export function teamEarningsReport(jobs: EarningsJob[]) {
   const rows = jobs.filter(job => matchesRegisterFilter(job, "All Jobs")).map((job, index) => {
     const shares = job.ledger?.status === "approved" ? job.ledger.shares : [];
     const technicianCents = shares.reduce((sum, share) => sum + share.earnedCents, 0);
-    const expenseCents = (job.expenses ?? []).reduce((sum, expense) => sum + (expense.voidedAt ? 0 : expense.amountCents), 0);
+    const expenseCents = earningsExpenseTotal(job.expenses);
     return {
       number: index + 1,
       name: job.customer,
